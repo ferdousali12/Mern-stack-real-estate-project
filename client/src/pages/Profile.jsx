@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useUser } from "../context/user-context.js";
+import { RoleBadge } from "../components/RoleBadge.jsx";
+import { roleLabel } from "../utils/roles.js";
 
 function ProfileForm({ user, onUpdate }) {
   const [formData, setFormData] = useState({
@@ -60,7 +62,14 @@ function ProfileForm({ user, onUpdate }) {
         <div className="h-20 w-20 rounded-full bg-slate-300 flex items-center justify-center text-3xl font-semibold text-slate-600">
           {user.username?.charAt(0).toUpperCase()}
         </div>
+        <p className="flex items-center gap-2 font-semibold text-slate-800">
+          {user.username}
+          <RoleBadge role={user.role} />
+        </p>
         <p className="text-slate-600">{user.email}</p>
+        <p className="text-slate-600">
+          Account type: {roleLabel(user.role)}
+        </p>
       </div>
 
       <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
@@ -98,7 +107,7 @@ function ProfileForm({ user, onUpdate }) {
         {success && <p className="text-green-600">Profile updated.</p>}
       </form>
 
-      {["admin", "agent", "owner"].includes(user.role) && (
+      {["agent", "owner"].includes(user.role || "buyer") && (
         <Link
           to="/create-listing"
           className="block mt-7 text-center bg-slate-200 p-3 rounded-lg hover:bg-slate-300"

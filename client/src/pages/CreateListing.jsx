@@ -26,7 +26,7 @@ export const CreateListing = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const role = user?.role;
-  const canCreateSale = ["agent", "admin"].includes(role);
+  const canCreateSale = role === "agent";
 
   useEffect(() => {
     if (!id) return;
@@ -229,7 +229,7 @@ export const CreateListing = () => {
         </div>
 
         <div className="flex gap-6">
-          {["owner", "agent", "admin"].includes(role) && (
+          {["owner", "agent"].includes(role) && (
             <label className="flex items-center gap-2">
               <input
                 type="radio"

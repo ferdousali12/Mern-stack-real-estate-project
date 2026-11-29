@@ -24,7 +24,7 @@ export default function App() {
 
         <Route element={<RequireAuth />}>
           <Route path="/profile" element={<Profile />} />
-          <Route element={<RequireRole roles={["admin", "agent", "owner"]} />}>
+          <Route element={<RequireRole roles={["agent", "owner"]} />}>
             <Route path="/create-listing" element={<CreateListing />} />
             <Route path="/update-listing/:id" element={<CreateListing />} />
           </Route>

@@ -13,7 +13,7 @@ const router = express.Router();
 router.get("/", getListings);
 router.get("/get", getListings);
 router.get("/:id", getListing);
-router.post("/create", verifyUser, requireRole("admin", "agent", "owner"), createListing);
+router.post("/create", verifyUser, requireRole("agent", "owner"), createListing);
 router.put("/update/:id", verifyUser, requireRole("admin", "agent", "owner"), updateListing);
 router.delete("/delete/:id", verifyUser, requireRole("admin", "agent", "owner"), deleteListing);
 

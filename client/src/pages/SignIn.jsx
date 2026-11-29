@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useUser } from "../context/user-context.js";
+import { roleLabel } from "../utils/roles.js";
 
 export const SignIn = () => {
   const navigate = useNavigate();
@@ -38,8 +39,14 @@ export const SignIn = () => {
         throw new Error(data.message || "Sign in failed");
       }
 
-      setUser(data);
-      navigate("/profile");
+      const signedInUser = { ...data, role: data.role || "buyer" };
+      setUser(signedInUser);
+
+      navigate(signedInUser.role === "buyer" ? "/" : "/profile", {
+        state: {
+          welcomeMessage: `Welcome back, ${signedInUser.username} (${roleLabel(signedInUser.role)})`,
+        },
+      });
     } catch (err) {
       setError(err.message);
     } finally {

@@ -1,16 +1,24 @@
 import { useState } from "react";
 import { FaSearch } from "react-icons/fa";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import { useUser } from "../context/user-context.js";
+import { RoleBadge } from "./RoleBadge.jsx";
 
 export const Header = () => {
   const { user, setUser } = useUser();
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [searchTerm, setSearchTerm] = useState(
     searchParams.get("searchTerm") || "",
   );
   const [signingOut, setSigningOut] = useState(false);
+  const userRole = user?.role || "buyer";
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -76,25 +84,29 @@ export const Header = () => {
 
           {user ? (
             <>
-              {["admin", "agent", "owner"].includes(user.role) && (
+              <li className="flex items-center gap-2 text-slate-700">
+                <span>{user.username}</span>
+                <RoleBadge role={userRole} />
+              </li>
+              <Link to="/profile">
+                <li className="text-slate-700 hover:underline cursor-pointer">
+                  Profile
+                </li>
+              </Link>
+              {["agent", "owner"].includes(userRole) && (
                 <Link to="/create-listing">
                   <li className="hidden sm:inline text-slate-700 hover:underline cursor-pointer">
-                    Create listing
+                    Create Listing
                   </li>
                 </Link>
               )}
-              {user.role === "admin" && (
+              {userRole === "admin" && (
                 <Link to="/admin">
                   <li className="hidden sm:inline text-slate-700 hover:underline cursor-pointer">
                     Admin
                   </li>
                 </Link>
               )}
-              <Link to="/profile">
-                <li className="text-slate-700 hover:underline cursor-pointer">
-                  {user.username}
-                </li>
-              </Link>
               <li>
                 <button
                   type="button"
@@ -122,6 +134,15 @@ export const Header = () => {
           )}
         </ul>
       </div>
+      {location.state?.welcomeMessage && (
+        <p
+          className="max-w-6xl mx-auto px-3 pb-3 text-sm text-slate-700"
+          role="status"
+          aria-live="polite"
+        >
+          {location.state.welcomeMessage}
+        </p>
+      )}
     </header>
   );
 };

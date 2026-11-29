@@ -100,35 +100,21 @@ const validateListingId = (id) =>
 
 export const createListing = async (req, res, next) => {
   try {
+    const role = req.authUser.role;
+    const listingType = req.body.type;
+
+    if (!["agent", "owner"].includes(role)) {
+      return next(errorHandler(403, "Only agents and owners can create listings"));
+    }
+
+    if (role === "owner" && listingType === "sale") {
+      return next(errorHandler(403, "Owners can create rent listings only"));
+    }
+
     const validationMessage = validateListing(req.body);
 
     if (validationMessage) {
       return next(errorHandler(400, validationMessage));
-    }
-
-    if (
-      mergedData.type === "sale" &&
-      !["agent", "admin"].includes(req.authUser.role)
-    ) {
-      return next(errorHandler(403, "Only agents and admins can manage sale listings"));
-    }
-
-    if (
-      mergedData.type === "rent" &&
-      !["owner", "agent", "admin"].includes(req.authUser.role)
-    ) {
-      return next(errorHandler(403, "Only owners, agents, and admins can manage rent listings"));
-    }
-
-    const role = req.authUser.role;
-    const listingType = req.body.type;
-
-    if (listingType === "sale" && !["agent", "admin"].includes(role)) {
-      return next(errorHandler(403, "Only agents and admins can create sale listings"));
-    }
-
-    if (listingType === "rent" && !["owner", "agent", "admin"].includes(role)) {
-      return next(errorHandler(403, "Only owners, agents, and admins can create rent listings"));
     }
 
     const listing = new Listing(buildListingData(req.body, req.user.id));

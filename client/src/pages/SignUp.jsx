@@ -5,7 +5,7 @@ import { useUser } from "../context/user-context.js";
 export const SignUp = () => {
   const navigate = useNavigate();
   const { setUser } = useUser();
-  const [formData, setFormData] = useState({});
+  const [formData, setFormData] = useState({ role: "buyer" });
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -72,6 +72,16 @@ export const SignUp = () => {
           id="password"
           onChange={handleChange}
         />
+        <select
+          id="role"
+          value={formData.role}
+          onChange={handleChange}
+          className="border p-3 rounded-lg"
+        >
+          <option value="buyer">Buyer</option>
+          <option value="owner">Property owner (rentals)</option>
+          <option value="agent">Real estate agent (rentals and sales)</option>
+        </select>
         <button
           disabled={loading}
           className="bg-slate-700 text-white p-3 rounded-lg uppercase hover:opacity-95 disabled:opacity-80"

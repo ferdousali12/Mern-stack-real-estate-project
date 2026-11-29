@@ -46,5 +46,6 @@ A MERN real-estate app: Express + MongoDB API in `api/`, React + Vite client in 
 ## Notes
 
 - Signup and signin both set an httpOnly `access_token` cookie; the client stores the user in React context and rehydrates it via `/api/auth/me`.
+- Signup supports buyer, property owner, and agent accounts; admin accounts must be assigned separately. Only owners and agents can create listings: owners can create rentals, while agents can create rentals and sales.
 - `/profile`, `/create-listing`, and `/update-listing/:id` are protected on the client by `RequireAuth`; the API independently verifies the cookie on every protected route.
 - Client checks: `cd client && npm run lint` and `npm run build`.

@@ -33,7 +33,12 @@ export const requireRole =
       }
 
       if (!roles.includes(user.role)) {
-        return next(errorHandler(403, "You do not have permission to perform this action"));
+        return next(
+          errorHandler(
+            403,
+            `This action requires one of these roles: ${roles.join(", ")}`,
+          ),
+        );
       }
 
       req.authUser = user;

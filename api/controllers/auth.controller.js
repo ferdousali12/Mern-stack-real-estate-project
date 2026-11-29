@@ -12,11 +12,23 @@ const cookieOptions = {
 const createToken = (user) =>
   jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: "7d" });
 
+const toPublicUser = (user) => {
+  const publicUser = user.toObject();
+  delete publicUser.password;
+  publicUser.role = publicUser.role || "buyer";
+  return publicUser;
+};
+
 export const signup = async (req, res, next) => {
   const { username, email, password } = req.body;
+  const role = req.body.role ?? "buyer";
 
   if (!username || !email || !password) {
     return next(errorHandler(400, "Username, email, and password are required"));
+  }
+
+  if (!["buyer", "owner", "agent"].includes(role)) {
+    return next(errorHandler(400, "Role must be buyer, owner, or agent"));
   }
 
   if (password.length < 6) {
@@ -31,16 +43,19 @@ export const signup = async (req, res, next) => {
     }
 
     const hashedPassword = bcrypt.hashSync(password, 10);
-    const newUser = new User({ username, email, password: hashedPassword });
+    const newUser = new User({
+      username,
+      email,
+      password: hashedPassword,
+      role,
+    });
 
     await newUser.save();
-
-    const { password: pass, ...rest } = newUser._doc;
 
     res
       .cookie("access_token", createToken(newUser), cookieOptions)
       .status(201)
-      .json(rest);
+      .json(toPublicUser(newUser));
   } catch (err) {
     next(err);
   }
@@ -71,9 +86,10 @@ export const signin = async (req, res, next) => {
     }
 
     const token = createToken(validUser);
-    const { password: pass, ...rest } = validUser._doc;
-
-    res.cookie("access_token", token, cookieOptions).status(200).json(rest);
+    res
+      .cookie("access_token", token, cookieOptions)
+      .status(200)
+      .json(toPublicUser(validUser));
   } catch (err) {
     next(err);
   }
@@ -98,7 +114,7 @@ export const getMe = async (req, res, next) => {
       return next(errorHandler(403, "Your account has been disabled"));
     }
 
-    res.status(200).json(user);
+    res.status(200).json(toPublicUser(user));
   } catch (err) {
     next(err);
   }
