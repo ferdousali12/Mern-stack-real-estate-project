@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "start": "node api/index",
-    "dev": "nodemon api/index"
+    "dev": "nodemon api/index",
+    "create-admin": "node scripts/create-admin.js",
+    "test:api": "node scripts/smoke-test.js"
   },
   "keywords": [],
   "author": "",

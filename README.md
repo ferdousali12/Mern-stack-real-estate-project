@@ -26,6 +26,30 @@ A MERN real-estate app: Express + MongoDB API in `api/`, React + Vite client in 
    cd client && npm run dev    # Vite client, proxies /api to port 3000
    ```
 
+4. Optional: with both servers and MongoDB running, exercise the main API
+   flows (auth, roles, listing CRUD, filters, admin actions) against a
+   disposable dataset:
+
+   ```bash
+   npm run test:api
+   ```
+
+   The smoke test creates temporary users and listings and deletes them when
+   it finishes.
+
+## Admin access
+
+Admin accounts cannot be created from the signup form. Promote an existing
+user or create a new admin from the command line:
+
+```powershell
+npm run create-admin -- admin admin@example.com your-password
+```
+
+If the username or email already exists, that account is promoted and the
+password argument is ignored. New accounts need a password of at least 6
+characters.
+
 ## Environment variables
 
 | Variable | Required | Default | Purpose |
@@ -41,7 +65,7 @@ A MERN real-estate app: Express + MongoDB API in `api/`, React + Vite client in 
 - `GET /api/listing/get`, `GET /api/listing/:id`
 - `POST /api/listing/create`, `PUT /api/listing/update/:id`, `DELETE /api/listing/delete/:id` — require auth, owner only for update/delete
 
-`GET /api/listing/get` supports `searchTerm`, `offer`, `furnished`, `parking`, `type`, `minPrice`, `maxPrice`, `beds`, `baths`, `sort`, `limit`, and `startIndex`.
+`GET /api/listing/get` supports `searchTerm`, `offer`, `furnished`, `parking`, `type`, `minPrice`, `maxPrice`, `beds`, `baths`, `sort`, `limit`, and `startIndex`. The Home page exposes these as a filter panel and keeps the selected filters in the URL, so filtered results can be shared or bookmarked.
 
 ## Notes
 
