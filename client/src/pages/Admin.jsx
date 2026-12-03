@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { friendlyErrorMessage } from "../utils/errors.js";
 
 const roles = ["admin", "agent", "owner", "buyer"];
 const statuses = ["active", "disabled"];
@@ -18,7 +19,7 @@ export const Admin = () => {
         if (!res.ok) throw new Error(data.message || "Could not load users");
         if (active) setUsers(data);
       } catch (err) {
-        if (active) setError(err.message);
+        if (active) setError(friendlyErrorMessage(err));
       } finally {
         if (active) setLoading(false);
       }
@@ -46,7 +47,7 @@ export const Admin = () => {
         current.map((item) => (item._id === userId ? data : item)),
       );
     } catch (err) {
-      setError(err.message);
+      setError(friendlyErrorMessage(err));
     }
   };
 

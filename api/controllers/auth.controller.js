@@ -20,7 +20,13 @@ const toPublicUser = (user) => {
 };
 
 export const signup = async (req, res, next) => {
-  const { username, email, password } = req.body;
+  const username =
+    typeof req.body.username === "string" ? req.body.username.trim() : "";
+  const email =
+    typeof req.body.email === "string"
+      ? req.body.email.trim().toLowerCase()
+      : "";
+  const { password } = req.body;
   const role = req.body.role ?? "buyer";
 
   if (!username || !email || !password) {
@@ -62,7 +68,11 @@ export const signup = async (req, res, next) => {
 };
 
 export const signin = async (req, res, next) => {
-  const { email, password } = req.body;
+  const email =
+    typeof req.body.email === "string"
+      ? req.body.email.trim().toLowerCase()
+      : "";
+  const { password } = req.body;
 
   if (!email || !password) {
     return next(errorHandler(400, "Email and password are required"));

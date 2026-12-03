@@ -165,6 +165,13 @@ const run = async () => {
   res = await request(searchRoute());
   expect("list all created listings", res.data?.total === 3, `total ${res.data?.total}`);
 
+  res = await request("/api/listing/mine", { cookie: ownerCookie });
+  expect(
+    "my listings endpoint",
+    res.status === 200 && res.data?.total === 3,
+    `total ${res.data?.total}`,
+  );
+
   res = await request(searchRoute({ beds: "3" }));
   expect(
     "filter beds >= 3",
@@ -231,6 +238,10 @@ const run = async () => {
     res.status === 200 && res.data?.regularPrice === 1600,
     `status ${res.status}`,
   );
+  expect(
+    "update keeps the original owner",
+    String(res.data?.userRef) === String(ownerId),
+  );
 
   // 3. Session lifecycle.
   res = await request("/api/auth/signout", {
@@ -245,10 +256,10 @@ const run = async () => {
 
   res = await request("/api/auth/signin", {
     method: "POST",
-    body: { email: ownerUser.email, password },
+    body: { email: `  ${ownerUser.email.toUpperCase()}  `, password },
   });
   ownerCookie = res.cookie;
-  expect("sign in", res.status === 200, `status ${res.status}`);
+  expect("sign in with mixed-case email", res.status === 200, `status ${res.status}`);
   expect("restore user from session", res.data?.email === ownerUser.email);
 
   // 4. Admin endpoints and the create-admin script.
@@ -294,6 +305,42 @@ const run = async () => {
 
   res = await request("/api/admin/users", { cookie: buyerCookie });
   expect("non-admin is blocked", res.status === 403, `status ${res.status}`);
+
+  // Admin can edit any listing, but ownership must not change.
+  const agentListing = await request("/api/listing/create", {
+    method: "POST",
+    cookie: buyerCookie,
+    body: listingPayload({
+      name: `Smoke Test ${suffix} Agent Sale`,
+      regularPrice: 300000,
+      type: "sale",
+    }),
+  });
+  expect(
+    "agent can create a sale listing",
+    agentListing.status === 201,
+    `status ${agentListing.status}`,
+  );
+  if (agentListing.data?._id) createdListingIds.push(agentListing.data._id);
+
+  res = await request(`/api/listing/update/${agentListing.data?._id}`, {
+    method: "PUT",
+    cookie: ownerCookie,
+    body: listingPayload({
+      name: `Smoke Test ${suffix} Admin Edited`,
+      regularPrice: 310000,
+      type: "sale",
+    }),
+  });
+  expect(
+    "admin can edit any listing",
+    res.status === 200 && res.data?.regularPrice === 310000,
+    `status ${res.status}`,
+  );
+  expect(
+    "admin edit keeps the original owner",
+    String(res.data?.userRef) === String(buyerId),
+  );
 
   // 5. Delete listings through the API.
   for (const id of createdListingIds) {

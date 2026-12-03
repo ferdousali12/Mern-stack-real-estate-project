@@ -7,7 +7,13 @@ export const updateUser = async (req, res, next) => {
     return next(errorHandler(403, "You can only update your own profile"));
   }
 
-  const { username, email, password } = req.body;
+  const username =
+    typeof req.body.username === "string" ? req.body.username.trim() : "";
+  const email =
+    typeof req.body.email === "string"
+      ? req.body.email.trim().toLowerCase()
+      : "";
+  const { password } = req.body;
 
   if (!username && !email && !password) {
     return next(errorHandler(400, "Nothing to update"));

@@ -5,6 +5,7 @@ import { About } from "./pages/About";
 import { CreateListing } from "./pages/CreateListing";
 import { Home } from "./pages/Home";
 import { Listing } from "./pages/Listing";
+import { NotFound } from "./pages/NotFound";
 import { Profile } from "./pages/Profile";
 import { SignIn } from "./pages/SignIn";
 import { SignUp } from "./pages/SignUp";
@@ -26,12 +27,16 @@ export default function App() {
           <Route path="/profile" element={<Profile />} />
           <Route element={<RequireRole roles={["agent", "owner"]} />}>
             <Route path="/create-listing" element={<CreateListing />} />
+          </Route>
+          <Route element={<RequireRole roles={["agent", "owner", "admin"]} />}>
             <Route path="/update-listing/:id" element={<CreateListing />} />
           </Route>
           <Route element={<RequireRole roles={["admin"]} />}>
             <Route path="/admin" element={<Admin />} />
           </Route>
         </Route>
+
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </BrowserRouter>
   );

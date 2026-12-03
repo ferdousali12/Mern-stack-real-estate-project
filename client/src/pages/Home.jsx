@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { friendlyErrorMessage } from "../utils/errors.js";
+import { formatMoney } from "../utils/format.js";
 
 const LIST_LIMIT = 12;
 
@@ -30,13 +32,6 @@ const DEFAULT_FILTERS = {
   sort: "createdAt_desc",
 };
 
-const formatPrice = (price) =>
-  new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(price || 0);
-
 const readFilters = (params) => ({
   type: params.get("type") || "all",
   offer: params.get("offer") || "",
@@ -57,25 +52,35 @@ export const Home = () => {
   const [syncedFiltersKey, setSyncedFiltersKey] = useState(filtersKey);
   const [listings, setListings] = useState([]);
   const [total, setTotal] = useState(0);
+  const [startIndex, setStartIndex] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
 
   // Keep the form in sync when the URL changes (search box, back button, etc).
   if (filtersKey !== syncedFiltersKey) {
     setSyncedFiltersKey(filtersKey);
     setFilters(readFilters(new URLSearchParams(filtersKey)));
+    setListings([]);
+    setStartIndex(0);
   }
 
   useEffect(() => {
     const controller = new AbortController();
+    const isFirstPage = startIndex === 0;
 
     const fetchListings = async () => {
       try {
-        setLoading(true);
-        setError(null);
+        if (isFirstPage) {
+          setLoading(true);
+          setError(null);
+        } else {
+          setLoadingMore(true);
+        }
 
         const params = new URLSearchParams(filtersKey);
         params.set("limit", String(LIST_LIMIT));
+        params.set("startIndex", String(startIndex));
 
         const res = await fetch(`/api/listing/get?${params.toString()}`, {
           signal: controller.signal,
@@ -86,15 +91,18 @@ export const Home = () => {
         }
 
         const data = await res.json();
-        setListings(data.listings || []);
-        setTotal(data.total ?? data.listings?.length ?? 0);
+        const page = data.listings || [];
+
+        setListings((current) => (isFirstPage ? page : [...current, ...page]));
+        setTotal(data.total ?? page.length);
       } catch (err) {
         if (err.name !== "AbortError") {
-          setError(err.message);
+          setError(friendlyErrorMessage(err));
         }
       } finally {
         if (!controller.signal.aborted) {
           setLoading(false);
+          setLoadingMore(false);
         }
       }
     };
@@ -102,7 +110,7 @@ export const Home = () => {
     fetchListings();
 
     return () => controller.abort();
-  }, [filtersKey]);
+  }, [filtersKey, startIndex]);
 
   const updateFilter = (key) => (event) => {
     const value =
@@ -297,6 +305,7 @@ export const Home = () => {
                       <img
                         src={listing.images[0]}
                         alt={listing.name}
+                        loading="lazy"
                         className="w-full h-full object-cover"
                       />
                     ) : (
@@ -311,7 +320,9 @@ export const Home = () => {
                       {listing.address}
                     </p>
                     <p className="font-semibold text-slate-800">
-                      {formatPrice(listing.discountPrice || listing.regularPrice)}
+                      {formatMoney(
+                        listing.discountPrice || listing.regularPrice,
+                      )}
                       {listing.type === "rent" && " / month"}
                     </p>
                     <div className="flex flex-wrap gap-3 text-xs text-slate-600">
@@ -324,6 +335,19 @@ export const Home = () => {
                 </Link>
               ))}
             </div>
+
+            {listings.length < total && (
+              <div className="flex justify-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStartIndex(listings.length)}
+                  disabled={loadingMore}
+                  className="border border-slate-300 bg-white px-5 py-2 rounded-lg hover:bg-slate-50 disabled:opacity-60"
+                >
+                  {loadingMore ? "Loading..." : "Load more listings"}
+                </button>
+              </div>
+            )}
           </>
         )}
       </section>

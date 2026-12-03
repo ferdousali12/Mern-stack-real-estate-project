@@ -216,6 +216,18 @@ export const getListings = async (req, res, next) => {
   }
 };
 
+export const getMyListings = async (req, res, next) => {
+  try {
+    const listings = await Listing.find({ userRef: req.user.id }).sort({
+      createdAt: -1,
+    });
+
+    res.status(200).json({ listings, total: listings.length });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const updateListing = async (req, res, next) => {
   try {
     const idError = validateListingId(req.params.id);

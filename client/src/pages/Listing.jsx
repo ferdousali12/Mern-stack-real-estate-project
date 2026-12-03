@@ -1,13 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useUser } from "../context/user-context.js";
-
-const formatPrice = (price) =>
-  new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(price || 0);
+import { friendlyErrorMessage } from "../utils/errors.js";
+import { formatDate, formatMoney } from "../utils/format.js";
 
 export const Listing = () => {
   const { id } = useParams();
@@ -39,7 +34,7 @@ export const Listing = () => {
         setListing(data);
       } catch (err) {
         if (err.name !== "AbortError") {
-          setError(err.message);
+          setError(friendlyErrorMessage(err));
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -72,7 +67,7 @@ export const Listing = () => {
 
       navigate("/");
     } catch (err) {
-      setError(err.message);
+      setError(friendlyErrorMessage(err));
     } finally {
       setDeleting(false);
     }
@@ -108,12 +103,12 @@ export const Listing = () => {
         <h1 className="text-3xl font-semibold">{listing.name}</h1>
         <p className="text-slate-600">{listing.address}</p>
         <p className="text-2xl font-semibold">
-          {formatPrice(listing.discountPrice || listing.regularPrice)}
+          {formatMoney(listing.discountPrice || listing.regularPrice)}
           {listing.type === "rent" && " / month"}
         </p>
         {listing.discountPrice && (
           <p className="text-sm text-slate-500 line-through">
-            {formatPrice(listing.regularPrice)}
+            {formatMoney(listing.regularPrice)}
           </p>
         )}
       </div>
@@ -172,7 +167,7 @@ export const Listing = () => {
         </p>
         <p>
           <span className="font-semibold">Listed:</span>{" "}
-          {new Date(listing.createdAt).toLocaleDateString()}
+          {formatDate(listing.createdAt)}
         </p>
       </div>
 

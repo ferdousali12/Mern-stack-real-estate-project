@@ -7,6 +7,7 @@ import userrouter from "./routes/user.route.js";
 import listingrouter from "./routes/listing.route.js";
 import adminrouter from "./routes/admin.route.js";
 import User from "./model/user.model.js";
+import { normalizeEmails } from "./migrations/normalizeEmails.js";
 
 const app = express();
 
@@ -28,6 +29,12 @@ mongoose
         { $set: { status: "active" } },
       ),
     ]);
+
+    try {
+      await normalizeEmails();
+    } catch (err) {
+      console.error("Email migration error:", err);
+    }
   })
   .catch((err) => console.error("Connection error:", err));
 

@@ -60,6 +60,7 @@ export const Header = () => {
           <input
             type="text"
             placeholder="Search..."
+            aria-label="Search listings"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="bg-transparent focus:outline-none w-full"

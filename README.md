@@ -63,13 +63,18 @@ characters.
 - `POST /api/auth/signup`, `POST /api/auth/signin`, `POST /api/auth/signout`, `GET /api/auth/me`
 - `PUT /api/user/:userId/update` — requires auth, owner only
 - `GET /api/listing/get`, `GET /api/listing/:id`
-- `POST /api/listing/create`, `PUT /api/listing/update/:id`, `DELETE /api/listing/delete/:id` — require auth, owner only for update/delete
+- `GET /api/listing/mine` — requires auth, returns the signed-in user's listings
+- `POST /api/listing/create`, `PUT /api/listing/update/:id`, `DELETE /api/listing/delete/:id` — require auth, owner or admin for update/delete
 
 `GET /api/listing/get` supports `searchTerm`, `offer`, `furnished`, `parking`, `type`, `minPrice`, `maxPrice`, `beds`, `baths`, `sort`, `limit`, and `startIndex`. The Home page exposes these as a filter panel and keeps the selected filters in the URL, so filtered results can be shared or bookmarked.
 
 ## Notes
 
 - Signup and signin both set an httpOnly `access_token` cookie; the client stores the user in React context and rehydrates it via `/api/auth/me`.
-- Signup supports buyer, property owner, and agent accounts; admin accounts must be assigned separately. Only owners and agents can create listings: owners can create rentals, while agents can create rentals and sales.
-- `/profile`, `/create-listing`, and `/update-listing/:id` are protected on the client by `RequireAuth`; the API independently verifies the cookie on every protected route.
+- Emails are trimmed and lowercased on signup, signin, and profile update. On startup, a repeatable migration normalizes existing emails and logs any duplicates it has to skip instead of crashing.
+- Signup supports buyer, property owner, and agent accounts; admin accounts must be assigned separately. Only owners and agents can create listings: owners can create rentals, while agents can create rentals and sales. Admins can edit or delete any listing but never change its owner.
+- `/profile`, `/create-listing`, and `/update-listing/:id` are protected on the client by `RequireAuth`; `/update-listing/:id` also allows admins. The API independently verifies the cookie on every protected route.
+- Home keeps filters in the URL and loads pages of 12 listings with a "Load more" button (`startIndex` under the hood).
+- Profile includes a "My Listings" section with edit and delete actions.
+- Money, dates, numbers, and areas are formatted through `client/src/utils/format.js`. Client-side rendering errors are caught by a global error boundary.
 - Client checks: `cd client && npm run lint` and `npm run build`.
