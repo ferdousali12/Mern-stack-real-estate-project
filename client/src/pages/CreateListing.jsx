@@ -1,16 +1,34 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useUser } from "../context/user-context.js";
+import { LocationPicker } from "../components/LocationPicker.jsx";
 import { friendlyErrorMessage } from "../utils/errors.js";
+import {
+  AREA_UNIT_OPTIONS,
+  fromSquareMeters,
+  SUPPORTED_CURRENCIES,
+  toSquareMeters,
+} from "../utils/format.js";
 
 const initialFormData = {
   name: "",
   description: "",
   address: "",
+  location: {},
   regularPrice: "",
   discountPrice: "",
+  currency: "USD",
   beds: "1",
   baths: "1",
+  areaValue: "",
+  areaUnit: "sqm",
+  floors: "",
+  yearBuilt: "",
+  propertyKind: "house",
+  furnishing: "unfurnished",
+  amenities: "",
+  listingStatus: "active",
+  rentPeriod: "month",
   furnished: false,
   parking: false,
   type: "rent",
@@ -20,6 +38,40 @@ const initialFormData = {
 
 const inputClass = (hasError) =>
   `border p-3 rounded-lg ${hasError ? "border-red-500" : ""}`;
+
+const PROPERTY_KINDS = [
+  { value: "house", label: "House" },
+  { value: "apartment", label: "Apartment" },
+  { value: "villa", label: "Villa" },
+  { value: "townhouse", label: "Townhouse" },
+  { value: "plot", label: "Plot / Land" },
+  { value: "commercial", label: "Commercial" },
+  { value: "office", label: "Office" },
+  { value: "shop", label: "Shop" },
+  { value: "warehouse", label: "Warehouse" },
+];
+
+const LISTING_STATUSES = [
+  { value: "draft", label: "Draft" },
+  { value: "pending", label: "Pending" },
+  { value: "active", label: "Active" },
+  { value: "sold", label: "Sold" },
+  { value: "rented", label: "Rented" },
+  { value: "archived", label: "Archived" },
+];
+
+const FURNISHING_OPTIONS = [
+  { value: "unfurnished", label: "Unfurnished" },
+  { value: "semi", label: "Semi-furnished" },
+  { value: "furnished", label: "Furnished" },
+];
+
+const RENT_PERIODS = [
+  { value: "month", label: "Per month" },
+  { value: "week", label: "Per week" },
+  { value: "year", label: "Per year" },
+  { value: "night", label: "Per night" },
+];
 
 const validateForm = (formData) => {
   const errors = {};
@@ -34,6 +86,10 @@ const validateForm = (formData) => {
 
   if (!formData.address.trim()) {
     errors.address = "Address is required.";
+  }
+
+  if (!formData.location?.country) {
+    errors.locationCountry = "Country is required.";
   }
 
   const regularPrice = Number(formData.regularPrice);
@@ -57,15 +113,35 @@ const validateForm = (formData) => {
   }
 
   const beds = Number(formData.beds);
-
   if (!Number.isFinite(beds) || beds < 1) {
     errors.beds = "Bedrooms must be at least 1.";
   }
 
   const baths = Number(formData.baths);
-
   if (!Number.isFinite(baths) || baths < 1) {
     errors.baths = "Bathrooms must be at least 1.";
+  }
+
+  if (formData.areaValue !== "") {
+    const area = Number(formData.areaValue);
+    if (!Number.isFinite(area) || area <= 0) {
+      errors.areaValue = "Area must be greater than 0.";
+    }
+  }
+
+  if (formData.floors !== "") {
+    const floors = Number(formData.floors);
+    if (!Number.isInteger(floors) || floors < 0) {
+      errors.floors = "Floors must be a whole number (0 or more).";
+    }
+  }
+
+  if (formData.yearBuilt !== "") {
+    const year = Number(formData.yearBuilt);
+    const maxYear = new Date().getUTCFullYear() + 1;
+    if (!Number.isInteger(year) || year < 1800 || year > maxYear) {
+      errors.yearBuilt = `Year built must be between 1800 and ${maxYear}.`;
+    }
   }
 
   return errors;
@@ -110,14 +186,34 @@ export const CreateListing = () => {
           throw new Error("You can only edit your own listings");
         }
 
+        const areaUnit = "sqm";
+        const areaValue =
+          data.areaSqm !== undefined && data.areaSqm !== null
+            ? String(fromSquareMeters(data.areaSqm, areaUnit) ?? "")
+            : "";
+
         setFormData({
           name: data.name || "",
           description: data.description || "",
           address: data.address || "",
+          location: data.location || {},
           regularPrice: data.regularPrice ?? "",
           discountPrice: data.discountPrice ?? "",
+          currency: data.currency || "USD",
           beds: data.beds ?? "1",
           baths: data.baths ?? "1",
+          areaValue,
+          areaUnit,
+          floors: data.floors ?? "",
+          yearBuilt: data.yearBuilt ?? "",
+          propertyKind: data.propertyKind || "house",
+          furnishing:
+            data.furnishing || (data.furnished ? "furnished" : "unfurnished"),
+          amenities: Array.isArray(data.amenities)
+            ? data.amenities.join(", ")
+            : "",
+          listingStatus: data.listingStatus || "active",
+          rentPeriod: data.rentPeriod || "month",
           furnished: Boolean(data.furnished),
           parking: Boolean(data.parking),
           type: data.type || "rent",
@@ -148,11 +244,35 @@ export const CreateListing = () => {
       delete next[e.target.id];
       return next;
     });
-    setFormData({
-      ...formData,
-      [e.target.id]:
-        e.target.type === "checkbox" ? e.target.checked : e.target.value,
+    const { id: field, type, checked, value } = e.target;
+
+    setFormData((current) => {
+      const next = {
+        ...current,
+        [field]: type === "checkbox" ? checked : value,
+      };
+
+      // Keep legacy furnished boolean in sync with furnishing selector.
+      if (field === "furnishing") {
+        next.furnished = value === "furnished";
+      }
+      if (field === "furnished") {
+        next.furnishing = checked ? "furnished" : "unfurnished";
+      }
+
+      return next;
     });
+  };
+
+  const handleLocationChange = (nextLocation) => {
+    setError(null);
+    setFieldErrors((current) => {
+      if (!current.locationCountry) return current;
+      const next = { ...current };
+      delete next.locationCountry;
+      return next;
+    });
+    setFormData((current) => ({ ...current, location: nextLocation }));
   };
 
   const handleSubmit = async (e) => {
@@ -172,6 +292,23 @@ export const CreateListing = () => {
       setSaving(true);
       setError(null);
 
+      const areaSqm =
+        formData.areaValue === ""
+          ? undefined
+          : toSquareMeters(formData.areaValue, formData.areaUnit);
+
+      const payload = {
+        ...formData,
+        areaSqm,
+        floors: formData.floors === "" ? undefined : Number(formData.floors),
+        yearBuilt:
+          formData.yearBuilt === "" ? undefined : Number(formData.yearBuilt),
+        amenities: formData.amenities,
+      };
+
+      delete payload.areaValue;
+      delete payload.areaUnit;
+
       const url = id ? `/api/listing/update/${id}` : "/api/listing/create";
       const res = await fetch(url, {
         method: id ? "PUT" : "POST",
@@ -179,7 +316,7 @@ export const CreateListing = () => {
           "Content-Type": "application/json",
         },
         credentials: "include",
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
@@ -275,6 +412,12 @@ export const CreateListing = () => {
           )}
         </label>
 
+        <LocationPicker
+          value={formData.location}
+          onChange={handleLocationChange}
+          errors={{ country: fieldErrors.locationCountry }}
+        />
+
         <div className="grid sm:grid-cols-2 gap-4">
           <label className="flex flex-col gap-1" htmlFor="regularPrice">
             <span className="font-medium text-slate-700">Regular price</span>
@@ -301,6 +444,22 @@ export const CreateListing = () => {
                 {fieldErrors.regularPrice}
               </p>
             )}
+          </label>
+
+          <label className="flex flex-col gap-1" htmlFor="currency">
+            <span className="font-medium text-slate-700">Currency</span>
+            <select
+              id="currency"
+              className="border p-3 rounded-lg bg-white"
+              value={formData.currency}
+              onChange={handleChange}
+            >
+              {SUPPORTED_CURRENCIES.map((currency) => (
+                <option key={currency} value={currency}>
+                  {currency}
+                </option>
+              ))}
+            </select>
           </label>
 
           <label className="flex flex-col gap-1" htmlFor="discountPrice">
@@ -330,6 +489,24 @@ export const CreateListing = () => {
               </p>
             )}
           </label>
+
+          {formData.type === "rent" && (
+            <label className="flex flex-col gap-1" htmlFor="rentPeriod">
+              <span className="font-medium text-slate-700">Rent period</span>
+              <select
+                id="rentPeriod"
+                className="border p-3 rounded-lg bg-white"
+                value={formData.rentPeriod}
+                onChange={handleChange}
+              >
+                {RENT_PERIODS.map((period) => (
+                  <option key={period.value} value={period.value}>
+                    {period.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           <label className="flex flex-col gap-1" htmlFor="beds">
             <span className="font-medium text-slate-700">Bedrooms</span>
@@ -372,19 +549,151 @@ export const CreateListing = () => {
               </p>
             )}
           </label>
+
+          <label className="flex flex-col gap-1" htmlFor="areaValue">
+            <span className="font-medium text-slate-700">Area (optional)</span>
+            <div className="flex gap-2">
+              <input
+                type="number"
+                min="0"
+                step="any"
+                placeholder="Area"
+                className={`${inputClass(fieldErrors.areaValue)} w-full`}
+                id="areaValue"
+                value={formData.areaValue}
+                onChange={handleChange}
+                aria-invalid={Boolean(fieldErrors.areaValue)}
+                aria-describedby={fieldErrors.areaValue ? "areaValue-error" : undefined}
+              />
+              <select
+                id="areaUnit"
+                className="border p-3 rounded-lg bg-white"
+                value={formData.areaUnit}
+                onChange={handleChange}
+                aria-label="Area unit"
+              >
+                {AREA_UNIT_OPTIONS.map((unit) => (
+                  <option key={unit.value} value={unit.value}>
+                    {unit.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {fieldErrors.areaValue && (
+              <p id="areaValue-error" className="text-sm text-red-600" role="alert">
+                {fieldErrors.areaValue}
+              </p>
+            )}
+          </label>
+
+          <label className="flex flex-col gap-1" htmlFor="floors">
+            <span className="font-medium text-slate-700">Floors (optional)</span>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              placeholder="Floors"
+              className={inputClass(fieldErrors.floors)}
+              id="floors"
+              value={formData.floors}
+              onChange={handleChange}
+              aria-invalid={Boolean(fieldErrors.floors)}
+              aria-describedby={fieldErrors.floors ? "floors-error" : undefined}
+            />
+            {fieldErrors.floors && (
+              <p id="floors-error" className="text-sm text-red-600" role="alert">
+                {fieldErrors.floors}
+              </p>
+            )}
+          </label>
+
+          <label className="flex flex-col gap-1" htmlFor="yearBuilt">
+            <span className="font-medium text-slate-700">Year built (optional)</span>
+            <input
+              type="number"
+              min="1800"
+              max={new Date().getUTCFullYear() + 1}
+              step="1"
+              placeholder="Year built"
+              className={inputClass(fieldErrors.yearBuilt)}
+              id="yearBuilt"
+              value={formData.yearBuilt}
+              onChange={handleChange}
+              aria-invalid={Boolean(fieldErrors.yearBuilt)}
+              aria-describedby={fieldErrors.yearBuilt ? "yearBuilt-error" : undefined}
+            />
+            {fieldErrors.yearBuilt && (
+              <p id="yearBuilt-error" className="text-sm text-red-600" role="alert">
+                {fieldErrors.yearBuilt}
+              </p>
+            )}
+          </label>
+
+          <label className="flex flex-col gap-1" htmlFor="propertyKind">
+            <span className="font-medium text-slate-700">Property kind</span>
+            <select
+              id="propertyKind"
+              className="border p-3 rounded-lg bg-white"
+              value={formData.propertyKind}
+              onChange={handleChange}
+            >
+              {PROPERTY_KINDS.map((kind) => (
+                <option key={kind.value} value={kind.value}>
+                  {kind.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1" htmlFor="furnishing">
+            <span className="font-medium text-slate-700">Furnishing</span>
+            <select
+              id="furnishing"
+              className="border p-3 rounded-lg bg-white"
+              value={formData.furnishing}
+              onChange={handleChange}
+            >
+              {FURNISHING_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1" htmlFor="listingStatus">
+            <span className="font-medium text-slate-700">Listing status</span>
+            <select
+              id="listingStatus"
+              className="border p-3 rounded-lg bg-white"
+              value={formData.listingStatus}
+              onChange={handleChange}
+            >
+              {LISTING_STATUSES.map((status) => (
+                <option key={status.value} value={status.value}>
+                  {status.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
+
+        <label className="flex flex-col gap-1" htmlFor="amenities">
+          <span className="font-medium text-slate-700">
+            Amenities (comma-separated, optional)
+          </span>
+          <input
+            type="text"
+            placeholder="e.g. pool, gym, security, elevator"
+            className="border p-3 rounded-lg"
+            id="amenities"
+            value={formData.amenities}
+            onChange={handleChange}
+          />
+        </label>
 
         <fieldset className="flex flex-wrap gap-6">
           <legend className="font-medium text-slate-700 mb-2">Features</legend>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              id="furnished"
-              checked={formData.furnished}
-              onChange={handleChange}
-            />
-            Furnished
-          </label>
           <label className="flex items-center gap-2">
             <input
               type="checkbox"

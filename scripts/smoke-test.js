@@ -1,11 +1,4 @@
-// End-to-end API smoke test. Requires the API and MongoDB to be running.
-//
-// Usage:
-//   npm run test:api
-//
-// Creates temporary users and listings, exercises auth, roles, listing CRUD,
-// filters, and the admin endpoints, then removes everything it created.
-import "dotenv/config";
+﻿import "dotenv/config";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -83,14 +76,28 @@ const listingPayload = (overrides) => ({
   name: `Smoke Test ${suffix} Listing`,
   description: `Temporary listing created by the API smoke test ${suffix}.`,
   address: "123 Smoke Test Street",
+  location: {
+    country: "PK",
+    region: "Khyber Pakhtunkhwa",
+    city: "Peshawar",
+    area: "Hayatabad",
+    street: "123 Smoke Test Street",
+    postalCode: "25000",
+    coordinates: { lat: 34.0151, lng: 71.5249 },
+  },
   regularPrice: 1000,
   discountPrice: "",
+  currency: "USD",
   beds: 2,
   baths: 1,
   furnished: false,
   parking: false,
   type: "rent",
   offer: false,
+  propertyKind: "apartment",
+  listingStatus: "active",
+  rentPeriod: "month",
+  amenities: ["security"],
   images: ["https://example.com/smoke-test.jpg"],
   ...overrides,
 });
@@ -114,6 +121,14 @@ const run = async () => {
   expect("sign up owner", res.status === 201, `status ${res.status}`);
   const ownerId = res.data?._id;
 
+  // 1b. Rates endpoint (free provider, cached/fallback is acceptable).
+  res = await request("/api/rates");
+  expect(
+    "rates endpoint returns usd base",
+    res.status === 200 && res.data?.base === "USD" && Number(res.data?.rates?.USD) === 1,
+    `status ${res.status}`,
+  );
+
   // 2. Listing CRUD and filters.
   const first = await request("/api/listing/create", {
     method: "POST",
@@ -124,6 +139,12 @@ const run = async () => {
       beds: 2,
       baths: 1,
       furnished: true,
+      propertyKind: "apartment",
+      rentPeriod: "month",
+      areaSqm: 120,
+      floors: 2,
+      yearBuilt: 2020,
+      furnishing: "furnished",
     }),
   });
   const second = await request("/api/listing/create", {
@@ -136,6 +157,8 @@ const run = async () => {
       baths: 2,
       parking: true,
       offer: true,
+      propertyKind: "apartment",
+      rentPeriod: "week",
     }),
   });
   const third = await request("/api/listing/create", {
@@ -146,6 +169,17 @@ const run = async () => {
       regularPrice: 2500,
       beds: 4,
       baths: 3,
+      propertyKind: "villa",
+      rentPeriod: "month",
+      location: {
+        country: "AE",
+        region: "Dubai",
+        city: "Dubai",
+        area: "Marina",
+        street: "1 Marina Walk",
+        postalCode: "00000",
+        coordinates: { lat: 25.2048, lng: 55.2708 },
+      },
     }),
   });
 
@@ -162,8 +196,56 @@ const run = async () => {
     if (response.data?._id) createdListingIds.push(response.data._id);
   }
 
+  expect(
+    "created listing stores currency and priceUsd",
+    first.data?.currency === "USD" && Number(first.data?.priceUsd) === 1500,
+    `currency=${first.data?.currency} priceUsd=${first.data?.priceUsd}`,
+  );
+  expect(
+    "created listing stores phase-3 fields",
+    first.data?.propertyKind === "apartment" &&
+      first.data?.listingStatus === "active" &&
+      first.data?.rentPeriod === "month" &&
+      Number(first.data?.areaSqm) === 120 &&
+      Number(first.data?.floors) === 2 &&
+      Number(first.data?.yearBuilt) === 2020,
+  );
+
   res = await request(searchRoute());
   expect("list all created listings", res.data?.total === 3, `total ${res.data?.total}`);
+
+  res = await request("/api/locations/countries");
+  expect(
+    "location countries endpoint",
+    res.status === 200 && Array.isArray(res.data),
+    `status ${res.status}`,
+  );
+
+  const seededCountry = Array.isArray(res.data) ? res.data[0]?.code : "";
+
+  if (seededCountry) {
+    res = await request(
+      `/api/locations/regions?country=${encodeURIComponent(seededCountry)}`,
+    );
+    expect(
+      "location regions endpoint",
+      res.status === 200 && Array.isArray(res.data),
+      `status ${res.status}`,
+    );
+
+    const seededRegion = Array.isArray(res.data) ? res.data[0]?.id : "";
+
+    if (seededRegion) {
+      res = await request(
+        `/api/locations/cities?region=${encodeURIComponent(seededRegion)}`,
+      );
+      expect(
+        "location cities endpoint",
+        res.status === 200 && Array.isArray(res.data),
+        `status ${res.status}`,
+      );
+    }
+  }
 
   res = await request("/api/listing/mine", { cookie: ownerCookie });
   expect(
@@ -211,12 +293,75 @@ const run = async () => {
   res = await request(searchRoute({ type: "sale" }));
   expect("filter type", res.data?.total === 0, `total ${res.data?.total}`);
 
+  res = await request(searchRoute({ propertyKind: "villa" }));
+  expect(
+    "filter propertyKind",
+    res.data?.total === 1 && res.data.listings[0]?.propertyKind === "villa",
+    `total ${res.data?.total}`,
+  );
+
+  res = await request(searchRoute({ rentPeriod: "week" }));
+  expect(
+    "filter rentPeriod",
+    res.data?.total === 1 && res.data.listings[0]?.rentPeriod === "week",
+    `total ${res.data?.total}`,
+  );
+
+  res = await request(searchRoute({ country: "PK" }));
+  expect(
+    "filter by country",
+    res.data?.total === 2,
+    `total ${res.data?.total}`,
+  );
+
+  res = await request(searchRoute({ country: "AE" }));
+  expect(
+    "filter by a second country",
+    res.data?.total === 1 && res.data.listings[0]?.location?.city === "Dubai",
+    `total ${res.data?.total}`,
+  );
+
+  res = await request(searchRoute({ city: "Peshawar" }));
+  expect(
+    "filter by city",
+    res.data?.total === 2,
+    `total ${res.data?.total}`,
+  );
+
+  res = await request(
+    searchRoute({ lat: "34.0151", lng: "71.5249", radiusKm: "25" }),
+  );
+  expect(
+    "near-me radius search",
+    res.data?.total === 2,
+    `total ${res.data?.total}`,
+  );
+
+  res = await request(
+    searchRoute({ lat: "25.2048", lng: "55.2708", radiusKm: "25" }),
+  );
+  expect(
+    "near-me radius excludes other countries",
+    res.data?.total === 1 && res.data.listings[0]?.location?.country === "AE",
+    `total ${res.data?.total}`,
+  );
+
   res = await request(searchRoute({ sort: "price_asc" }));
   const prices = (res.data?.listings || []).map((listing) => listing.regularPrice);
   expect(
     "sort price ascending",
     prices.length === 3 && prices[0] <= prices[1] && prices[1] <= prices[2],
     prices.join(", "),
+  );
+
+  // Currency-aware price filter: same USD amount expressed as USD.
+  res = await request(
+    searchRoute({ minPrice: "1000", maxPrice: "2000", priceCurrency: "USD" }),
+  );
+  expect(
+    "currency-aware price filter",
+    res.data?.total === 1 && res.data.listings[0]?.regularPrice === 1500,
+    `total ${res.data?.total}`,
   );
 
   res = await request(`/api/listing/${createdListingIds[0]}`);
@@ -231,6 +376,9 @@ const run = async () => {
       beds: 2,
       baths: 1,
       furnished: true,
+      propertyKind: "apartment",
+      rentPeriod: "month",
+      currency: "USD",
     }),
   });
   expect(
@@ -261,6 +409,18 @@ const run = async () => {
   ownerCookie = res.cookie;
   expect("sign in with mixed-case email", res.status === 200, `status ${res.status}`);
   expect("restore user from session", res.data?.email === ownerUser.email);
+
+  // 3b. Preferred currency saved to profile.
+  res = await request(`/api/user/${ownerId}/update`, {
+    method: "PUT",
+    cookie: ownerCookie,
+    body: { preferredCurrency: "AED" },
+  });
+  expect(
+    "update preferred currency",
+    res.status === 200 && res.data?.preferredCurrency === "AED",
+    `status ${res.status} currency=${res.data?.preferredCurrency}`,
+  );
 
   // 4. Admin endpoints and the create-admin script.
   execFileSync(

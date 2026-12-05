@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+﻿import mongoose from "mongoose";
 
 const userSchema = new mongoose.Schema(
   {
@@ -26,6 +26,12 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ["active", "disabled"],
       default: "active",
+    },
+    preferredCurrency: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      default: "USD",
     },
   },
   { timestamps: true },

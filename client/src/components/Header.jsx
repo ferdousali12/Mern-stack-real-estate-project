@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { FaSearch } from "react-icons/fa";
 import {
   Link,
@@ -7,6 +7,8 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useUser } from "../context/user-context.js";
+import { CountrySwitcher } from "./CountrySwitcher.jsx";
+import { CurrencySwitcher } from "./CurrencySwitcher.jsx";
 import { RoleBadge } from "./RoleBadge.jsx";
 
 export const Header = () => {
@@ -71,6 +73,13 @@ export const Header = () => {
         </form>
 
         <ul className="flex gap-4 items-center">
+          <li className="hidden md:block">
+            <CountrySwitcher />
+          </li>
+          <li className="hidden md:block">
+            <CurrencySwitcher />
+          </li>
+
           <Link to="/">
             <li className="hidden sm:inline text-slate-700 hover:underline cursor-pointer">
               Home

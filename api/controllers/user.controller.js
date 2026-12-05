@@ -1,6 +1,7 @@
-import User from "../model/user.model.js";
+﻿import User from "../model/user.model.js";
 import bcrypt from "bcryptjs";
 import { errorHandler } from "../error.js";
+import { isSupportedCurrency } from "../utils/listingConstants.js";
 
 export const updateUser = async (req, res, next) => {
   if (req.user.id !== req.params.userId) {
@@ -14,13 +15,21 @@ export const updateUser = async (req, res, next) => {
       ? req.body.email.trim().toLowerCase()
       : "";
   const { password } = req.body;
+  const preferredCurrency =
+    typeof req.body.preferredCurrency === "string"
+      ? req.body.preferredCurrency.trim().toUpperCase()
+      : "";
 
-  if (!username && !email && !password) {
+  if (!username && !email && !password && !preferredCurrency) {
     return next(errorHandler(400, "Nothing to update"));
   }
 
   if (password && password.length < 6) {
     return next(errorHandler(400, "Password must be at least 6 characters"));
+  }
+
+  if (preferredCurrency && !isSupportedCurrency(preferredCurrency)) {
+    return next(errorHandler(400, "Unsupported preferredCurrency"));
   }
 
   try {
@@ -29,6 +38,7 @@ export const updateUser = async (req, res, next) => {
     if (username) updates.username = username;
     if (email) updates.email = email;
     if (password) updates.password = bcrypt.hashSync(password, 10);
+    if (preferredCurrency) updates.preferredCurrency = preferredCurrency;
 
     const updatedUser = await User.findByIdAndUpdate(
       req.params.userId,

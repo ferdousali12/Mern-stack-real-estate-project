@@ -1,9 +1,15 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useUser } from "../context/user-context.js";
+import { usePreferences } from "../context/preferences-context.js";
 import { RoleBadge } from "../components/RoleBadge.jsx";
 import { friendlyErrorMessage } from "../utils/errors.js";
-import { formatMoney } from "../utils/format.js";
+import {
+  formatConvertedMoney,
+  RENT_PERIOD_LABELS,
+  savePreferredCurrency,
+  SUPPORTED_CURRENCIES,
+} from "../utils/format.js";
 import { roleLabel } from "../utils/roles.js";
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
@@ -12,10 +18,12 @@ const inputClass = (hasError) =>
   `border p-3 rounded-lg ${hasError ? "border-red-500" : ""}`;
 
 function ProfileForm({ user, onUpdate }) {
+  const { displayCurrency, setDisplayCurrency, rates } = usePreferences();
   const [formData, setFormData] = useState({
     username: user.username || "",
     email: user.email || "",
     password: "",
+    preferredCurrency: user.preferredCurrency || displayCurrency || "USD",
   });
   const [fieldErrors, setFieldErrors] = useState({});
   const [updating, setUpdating] = useState(false);
@@ -39,56 +47,78 @@ function ProfileForm({ user, onUpdate }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setUpdating(true);
+    setError(null);
+    setSuccess(false);
+    setFieldErrors({});
 
-    const validationErrors = {};
-    const username = formData.username.trim();
-    const email = formData.email.trim();
+    const nextErrors = {};
 
-    if (!username) {
-      validationErrors.username = "Username is required.";
-    } else if (username.length < 3) {
-      validationErrors.username = "Username must be at least 3 characters.";
+    if (!formData.username.trim()) {
+      nextErrors.username = "Username is required.";
     }
 
-    if (!email) {
-      validationErrors.email = "Email is required.";
-    } else if (!EMAIL_PATTERN.test(email)) {
-      validationErrors.email = "Enter a valid email address.";
+    if (!formData.email.trim()) {
+      nextErrors.email = "Email is required.";
+    } else if (!EMAIL_PATTERN.test(formData.email)) {
+      nextErrors.email = "Enter a valid email address.";
     }
 
     if (formData.password && formData.password.length < 6) {
-      validationErrors.password = "Password must be at least 6 characters.";
+      nextErrors.password = "Password must be at least 6 characters.";
     }
 
-    if (Object.keys(validationErrors).length > 0) {
-      setFieldErrors(validationErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setError("Please fix the highlighted fields.");
+      setUpdating(false);
       return;
     }
 
-    setFieldErrors({});
+    const payload = {};
+    const trimmedUsername = formData.username.trim();
+    const normalizedEmail = formData.email.trim().toLowerCase();
+
+    if (trimmedUsername !== user.username) payload.username = trimmedUsername;
+    if (normalizedEmail !== user.email) payload.email = normalizedEmail;
+    if (formData.password) payload.password = formData.password;
+    if (formData.preferredCurrency && formData.preferredCurrency !== user.preferredCurrency) {
+      payload.preferredCurrency = formData.preferredCurrency;
+    }
+
+    if (Object.keys(payload).length === 0) {
+      setError("Change your username, email, password, or currency first.");
+      setUpdating(false);
+      return;
+    }
 
     try {
-      setUpdating(true);
-      setError(null);
-      setSuccess(false);
-
       const res = await fetch(`/api/user/${user._id}/update`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
         },
         credentials: "include",
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
 
       if (!res.ok || data.success === false) {
-        throw new Error(data.message || "Profile update failed");
+        throw new Error(data.message || "Could not update profile");
+      }
+
+      if (data.preferredCurrency) {
+        setDisplayCurrency(data.preferredCurrency);
+        savePreferredCurrency(data.preferredCurrency);
       }
 
       onUpdate(data);
-      setFormData((current) => ({ ...current, password: "" }));
+      setFormData((current) => ({
+        ...current,
+        password: "",
+        preferredCurrency: data.preferredCurrency || current.preferredCurrency,
+      }));
       setSuccess(true);
     } catch (err) {
       setError(friendlyErrorMessage(err));
@@ -99,43 +129,22 @@ function ProfileForm({ user, onUpdate }) {
 
   return (
     <>
-      <div className="flex flex-col items-center gap-2 mb-7">
-        <div className="h-20 w-20 rounded-full bg-slate-300 flex items-center justify-center text-3xl font-semibold text-slate-600">
-          {user.username?.charAt(0).toUpperCase()}
-        </div>
-        <p className="flex items-center gap-2 font-semibold text-slate-800">
-          {user.username}
-          <RoleBadge role={user.role} />
-        </p>
-        <p className="text-slate-600">{user.email}</p>
-        <p className="text-slate-600">
-          Account type: {roleLabel(user.role)}
-        </p>
-      </div>
-
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         <label className="flex flex-col gap-1" htmlFor="username">
           <span className="font-medium text-slate-700">Username</span>
           <input
             type="text"
-            placeholder="username"
-            className={inputClass(fieldErrors.username)}
+            placeholder="Username"
             id="username"
             required
-            minLength={3}
+            className={inputClass(fieldErrors.username)}
             value={formData.username}
             onChange={handleChange}
             aria-invalid={Boolean(fieldErrors.username)}
-            aria-describedby={
-              fieldErrors.username ? "profile-username-error" : undefined
-            }
+            aria-describedby={fieldErrors.username ? "username-error" : undefined}
           />
           {fieldErrors.username && (
-            <p
-              id="profile-username-error"
-              className="text-sm text-red-600"
-              role="alert"
-            >
+            <p id="username-error" className="text-sm text-red-600" role="alert">
               {fieldErrors.username}
             </p>
           )}
@@ -145,23 +154,17 @@ function ProfileForm({ user, onUpdate }) {
           <span className="font-medium text-slate-700">Email</span>
           <input
             type="email"
-            placeholder="email"
-            className={inputClass(fieldErrors.email)}
+            placeholder="Email"
             id="email"
             required
+            className={inputClass(fieldErrors.email)}
             value={formData.email}
             onChange={handleChange}
             aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={
-              fieldErrors.email ? "profile-email-error" : undefined
-            }
+            aria-describedby={fieldErrors.email ? "email-error" : undefined}
           />
           {fieldErrors.email && (
-            <p
-              id="profile-email-error"
-              className="text-sm text-red-600"
-              role="alert"
-            >
+            <p id="email-error" className="text-sm text-red-600" role="alert">
               {fieldErrors.email}
             </p>
           )}
@@ -173,59 +176,94 @@ function ProfileForm({ user, onUpdate }) {
           </span>
           <input
             type="password"
-            placeholder="new password (optional)"
-            className={inputClass(fieldErrors.password)}
+            placeholder="Leave blank to keep current password"
             id="password"
             minLength={6}
+            className={inputClass(fieldErrors.password)}
             value={formData.password}
             onChange={handleChange}
             aria-invalid={Boolean(fieldErrors.password)}
-            aria-describedby={
-              fieldErrors.password ? "profile-password-error" : undefined
-            }
+            aria-describedby={fieldErrors.password ? "password-error" : undefined}
           />
           {fieldErrors.password && (
-            <p
-              id="profile-password-error"
-              className="text-sm text-red-600"
-              role="alert"
-            >
+            <p id="password-error" className="text-sm text-red-600" role="alert">
               {fieldErrors.password}
             </p>
           )}
+        </label>
+
+        <label className="flex flex-col gap-1" htmlFor="preferredCurrency">
+          <span className="font-medium text-slate-700">Display currency</span>
+          <select
+            id="preferredCurrency"
+            className="border p-3 rounded-lg bg-white"
+            value={formData.preferredCurrency}
+            onChange={handleChange}
+          >
+            {SUPPORTED_CURRENCIES.map((currency) => (
+              <option key={currency} value={currency}>
+                {currency}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-slate-500">
+            Used for converted prices across the site. Original listing currency is always shown too.
+          </span>
         </label>
 
         <button
           disabled={updating}
           className="bg-slate-700 text-white p-3 rounded-lg uppercase hover:opacity-95 disabled:opacity-80"
         >
-          {updating ? "Updating..." : "Update profile"}
+          {updating ? "Updating..." : "Update"}
         </button>
-        {error && (
-          <p className="text-red-500" role="alert">
-            {error}
-          </p>
-        )}
-        {success && (
-          <p className="text-green-600" role="status">
-            Profile updated.
-          </p>
-        )}
       </form>
 
-      {["agent", "owner"].includes(user.role || "buyer") && (
+      {["agent", "owner"].includes(user.role) && (
         <Link
           to="/create-listing"
-          className="block mt-7 text-center bg-slate-200 p-3 rounded-lg hover:bg-slate-300"
+          className="bg-green-700 text-white p-3 rounded-lg text-center uppercase mt-4 hover:opacity-95"
         >
           Create a listing
         </Link>
       )}
+      {user.role === "admin" && (
+        <Link
+          to="/admin"
+          className="bg-slate-900 text-white p-3 rounded-lg text-center uppercase mt-4 hover:opacity-95"
+        >
+          Admin dashboard
+        </Link>
+      )}
+
+      {error && (
+        <p className="text-red-500 mt-4" role="alert">
+          {error}
+        </p>
+      )}
+      {success && (
+        <p className="text-green-700 mt-4" role="status" aria-live="polite">
+          Profile updated.
+        </p>
+      )}
+
+      <p className="mt-6 text-sm text-slate-600">
+        Signed in as <span className="font-medium">{user.username}</span>.
+      </p>
+      <div className="mt-2 text-sm text-slate-600 flex items-center gap-2 flex-wrap">
+        <span>Role: {roleLabel(user.role)}</span>
+        <RoleBadge role={user.role} />
+      </div>
+      <p className="mt-1 text-sm text-slate-600">
+        Display currency: <span className="font-medium">{displayCurrency}</span>
+        {rates ? "" : " (conversion rates unavailable; originals still shown)"}
+      </p>
     </>
   );
 }
 
 function MyListings() {
+  const { displayCurrency, rates } = usePreferences();
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -343,8 +381,17 @@ function MyListings() {
                   {listing.address}
                 </p>
                 <p className="font-semibold">
-                  {formatMoney(listing.discountPrice || listing.regularPrice)}
-                  {listing.type === "rent" && " / month"}
+                  {formatConvertedMoney(
+                    listing.discountPrice || listing.regularPrice,
+                    listing.currency || "USD",
+                    displayCurrency,
+                    rates,
+                  )}
+                  {listing.type === "rent" &&
+                    ` ${RENT_PERIOD_LABELS[listing.rentPeriod] || "/ month"}`}
+                </p>
+                <p className="text-xs text-slate-500 capitalize">
+                  {(listing.listingStatus || "active") + " • " + (listing.propertyKind || "house")}
                 </p>
                 <div className="flex gap-2 mt-auto pt-2">
                   <Link

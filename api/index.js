@@ -1,4 +1,4 @@
-import "dotenv/config";
+﻿import "dotenv/config";
 import express from "express";
 import mongoose from "mongoose";
 import cookieParser from "cookie-parser";
@@ -6,8 +6,13 @@ import authrouter from "./routes/auth.route.js";
 import userrouter from "./routes/user.route.js";
 import listingrouter from "./routes/listing.route.js";
 import adminrouter from "./routes/admin.route.js";
+import locationrouter from "./routes/location.route.js";
+import exchangeRateRouter from "./routes/exchangeRate.route.js";
 import User from "./model/user.model.js";
 import { normalizeEmails } from "./migrations/normalizeEmails.js";
+import { applyLocationDefaults } from "./migrations/locationDefaults.js";
+import { applyListingPhase3Defaults } from "./migrations/listingPhase3Defaults.js";
+import { startExchangeRateScheduler } from "./services/exchangeRates.js";
 
 const app = express();
 
@@ -28,13 +33,21 @@ mongoose
         { status: { $exists: false } },
         { $set: { status: "active" } },
       ),
+      User.updateMany(
+        { preferredCurrency: { $exists: false } },
+        { $set: { preferredCurrency: "USD" } },
+      ),
     ]);
 
     try {
       await normalizeEmails();
+      await applyLocationDefaults();
+      await applyListingPhase3Defaults();
     } catch (err) {
-      console.error("Email migration error:", err);
+      console.error("Startup migration error:", err);
     }
+
+    startExchangeRateScheduler();
   })
   .catch((err) => console.error("Connection error:", err));
 
@@ -45,6 +58,8 @@ app.listen(3000, () => {
 app.use("/api/auth", authrouter);
 app.use("/api/user", userrouter);
 app.use("/api/listing", listingrouter);
+app.use("/api/locations", locationrouter);
+app.use("/api/rates", exchangeRateRouter);
 app.use("/api/admin", adminrouter);
 
 app.use((err, req, res, next) => {

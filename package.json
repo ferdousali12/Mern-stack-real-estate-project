@@ -8,6 +8,7 @@
     "start": "node api/index",
     "dev": "nodemon api/index",
     "create-admin": "node scripts/create-admin.js",
+    "seed:locations": "node scripts/seed-locations.js",
     "test:api": "node scripts/smoke-test.js"
   },
   "keywords": [],
@@ -16,6 +17,7 @@
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
+    "country-state-city": "^3.2.1",
     "dotenv": "^18.0.10",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",

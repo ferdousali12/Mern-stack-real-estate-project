@@ -1,6 +1,15 @@
-import { isValidObjectId } from "mongoose";
+﻿import { isValidObjectId } from "mongoose";
 import Listing from "../model/listing.model.js";
 import { errorHandler } from "../error.js";
+import {
+  DEFAULT_CURRENCY,
+  FURNISHING_OPTIONS,
+  LISTING_STATUSES,
+  PROPERTY_KINDS,
+  RENT_PERIODS,
+  SUPPORTED_CURRENCIES,
+} from "../utils/listingConstants.js";
+import { convertToUsd, getExchangeRates } from "../services/exchangeRates.js";
 
 const toBoolean = (value) => value === true || value === "true";
 
@@ -25,7 +34,98 @@ const normalizeImages = (images) => {
   return [];
 };
 
+const normalizeText = (value) =>
+  typeof value === "string" ? value.trim() : "";
+
+const normalizeEnum = (value, allowed) => {
+  const normalized = normalizeText(value).toLowerCase();
+  return allowed.includes(normalized) ? normalized : undefined;
+};
+
+const normalizeCurrency = (value) => {
+  const normalized = normalizeText(value).toUpperCase();
+  return SUPPORTED_CURRENCIES.includes(normalized) ? normalized : undefined;
+};
+
+const normalizeAmenities = (amenities) => {
+  const source = Array.isArray(amenities)
+    ? amenities
+    : typeof amenities === "string"
+      ? amenities.split(",")
+      : [];
+
+  return [...new Set(source.map((item) => normalizeText(item)).filter(Boolean))];
+};
+
+const normalizeLocation = (location) => {
+  if (!location || typeof location !== "object") return undefined;
+
+  const normalized = {};
+  const country = normalizeText(location.country).toUpperCase();
+  const region = normalizeText(location.region);
+  const city = normalizeText(location.city);
+  const area = normalizeText(location.area);
+  const street = normalizeText(location.street);
+  const postalCode = normalizeText(location.postalCode);
+  const lat = toNumberOrUndefined(location.coordinates?.lat);
+  const lng = toNumberOrUndefined(location.coordinates?.lng);
+
+  if (country) normalized.country = country;
+  if (region) normalized.region = region;
+  if (city) normalized.city = city;
+  if (area) normalized.area = area;
+  if (street) normalized.street = street;
+  if (postalCode) normalized.postalCode = postalCode;
+
+  if (lat !== undefined && lng !== undefined) {
+    normalized.coordinates = { lat, lng };
+    normalized.geo = { type: "Point", coordinates: [lng, lat] };
+  }
+
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
+};
+
+const validateLocation = (location) => {
+  if (location === undefined || location === null) return null;
+
+  if (typeof location !== "object") {
+    return "location must be an object";
+  }
+
+  const country = normalizeText(location.country);
+
+  if (country && !/^[A-Za-z]{2}$/.test(country)) {
+    return "location.country must be a 2-letter ISO country code";
+  }
+
+  const rawLat = location.coordinates?.lat;
+  const rawLng = location.coordinates?.lng;
+  const hasLat = rawLat !== undefined && rawLat !== null && rawLat !== "";
+  const hasLng = rawLng !== undefined && rawLng !== null && rawLng !== "";
+
+  if (hasLat !== hasLng) {
+    return "Both latitude and longitude are required for a location pin";
+  }
+
+  if (hasLat && hasLng) {
+    const lat = Number(rawLat);
+    const lng = Number(rawLng);
+
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+      return "Latitude must be between -90 and 90";
+    }
+
+    if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+      return "Longitude must be between -180 and 180";
+    }
+  }
+
+  return null;
+};
+
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const currentYear = () => new Date().getUTCFullYear() + 1;
 
 const validateListing = (data) => {
   const requiredFields = ["name", "description", "address", "beds", "baths", "type"];
@@ -66,24 +166,96 @@ const validateListing = (data) => {
     return "type must be rent or sale";
   }
 
+  if (data.currency && !normalizeCurrency(data.currency)) {
+    return "currency is not supported";
+  }
+
+  if (data.propertyKind && !PROPERTY_KINDS.includes(data.propertyKind)) {
+    return "propertyKind is not supported";
+  }
+
+  if (data.listingStatus && !LISTING_STATUSES.includes(data.listingStatus)) {
+    return "listingStatus is not supported";
+  }
+
+  if (data.furnishing && !FURNISHING_OPTIONS.includes(data.furnishing)) {
+    return "furnishing is not supported";
+  }
+
+  if (data.type === "rent" && data.rentPeriod && !RENT_PERIODS.includes(data.rentPeriod)) {
+    return "rentPeriod is not supported";
+  }
+
+  const areaSqm = toNumberOrUndefined(data.areaSqm);
+  if (data.areaSqm !== undefined && data.areaSqm !== "" && (areaSqm === undefined || areaSqm <= 0)) {
+    return "area must be greater than 0";
+  }
+
+  const floors = toNumberOrUndefined(data.floors);
+  if (data.floors !== undefined && data.floors !== "" && (floors === undefined || floors < 0 || !Number.isInteger(floors))) {
+    return "floors must be a whole number";
+  }
+
+  const yearBuilt = toNumberOrUndefined(data.yearBuilt);
+  if (data.yearBuilt !== undefined && data.yearBuilt !== "") {
+    if (yearBuilt === undefined || !Number.isInteger(yearBuilt) || yearBuilt < 1800 || yearBuilt > currentYear()) {
+      return "yearBuilt is not valid";
+    }
+  }
+
+  const locationError = validateLocation(data.location);
+
+  if (locationError) {
+    return locationError;
+  }
+
   return null;
 };
 
-const buildListingData = (data, userRef) => {
+const computePriceUsd = async (amount, currency) => {
+  const rates = await getExchangeRates();
+  return convertToUsd(amount, currency || DEFAULT_CURRENCY, rates);
+};
+
+const buildListingData = (data, userRef, priceUsd) => {
   const listingData = {
     name: String(data.name).trim(),
     description: String(data.description).trim(),
     address: String(data.address).trim(),
     regularPrice: Number(data.regularPrice),
     discountPrice: toNumberOrUndefined(data.discountPrice),
+    currency: normalizeCurrency(data.currency) || DEFAULT_CURRENCY,
+    priceUsd,
     beds: Number(data.beds),
     baths: Number(data.baths),
+    areaSqm: toNumberOrUndefined(data.areaSqm),
+    floors: toNumberOrUndefined(data.floors),
+    yearBuilt: toNumberOrUndefined(data.yearBuilt),
+    propertyKind: normalizeEnum(data.propertyKind, PROPERTY_KINDS) || "house",
+    furnishing: normalizeEnum(data.furnishing, FURNISHING_OPTIONS) || "unfurnished",
+    amenities: normalizeAmenities(data.amenities),
+    listingStatus: normalizeEnum(data.listingStatus, LISTING_STATUSES) || "active",
     furnished: toBoolean(data.furnished),
     parking: toBoolean(data.parking),
     type: data.type,
     offer: toBoolean(data.offer),
     images: normalizeImages(data.images),
   };
+
+  // Keep legacy boolean in sync with the richer furnishing field.
+  if (listingData.furnishing === "furnished") {
+    listingData.furnished = true;
+  }
+
+  if (listingData.type === "rent") {
+    listingData.rentPeriod = normalizeEnum(data.rentPeriod, RENT_PERIODS) || "month";
+  }
+
+  const location = normalizeLocation(data.location);
+
+  if (location) {
+    listingData.location = location;
+  }
 
   if (userRef) {
     listingData.userRef = userRef;
@@ -117,7 +289,10 @@ export const createListing = async (req, res, next) => {
       return next(errorHandler(400, validationMessage));
     }
 
-    const listing = new Listing(buildListingData(req.body, req.user.id));
+    const currency = normalizeCurrency(req.body.currency) || DEFAULT_CURRENCY;
+    const priceUsd = await computePriceUsd(req.body.regularPrice, currency);
+
+    const listing = new Listing(buildListingData(req.body, req.user.id, priceUsd));
     await listing.save();
 
     res.status(201).json(listing);
@@ -159,9 +334,27 @@ export const getListings = async (req, res, next) => {
       ? req.query.parking === "true"
       : undefined;
     const type = ["rent", "sale"].includes(req.query.type) ? req.query.type : undefined;
+    const propertyKind = normalizeEnum(req.query.propertyKind, PROPERTY_KINDS);
+    const listingStatus = normalizeEnum(req.query.listingStatus, LISTING_STATUSES);
+    const rentPeriod = normalizeEnum(req.query.rentPeriod, RENT_PERIODS);
+
+    const country =
+      typeof req.query.country === "string"
+        ? req.query.country.trim().toUpperCase()
+        : "";
+    const region =
+      typeof req.query.region === "string" ? req.query.region.trim() : "";
+    const city =
+      typeof req.query.city === "string" ? req.query.city.trim() : "";
+    const area =
+      typeof req.query.area === "string" ? req.query.area.trim() : "";
+    const lat = toNumberOrUndefined(req.query.lat);
+    const lng = toNumberOrUndefined(req.query.lng);
+    const radiusKm = toNumberOrUndefined(req.query.radiusKm);
 
     const minPrice = toNumberOrUndefined(req.query.minPrice);
     const maxPrice = toNumberOrUndefined(req.query.maxPrice);
+    const priceCurrency = normalizeCurrency(req.query.priceCurrency) || DEFAULT_CURRENCY;
     const beds = toNumberOrUndefined(req.query.beds);
     const baths = toNumberOrUndefined(req.query.baths);
 
@@ -174,14 +367,69 @@ export const getListings = async (req, res, next) => {
     if (furnished !== undefined) query.furnished = furnished;
     if (parking !== undefined) query.parking = parking;
     if (type) query.type = type;
+    if (propertyKind) query.propertyKind = propertyKind;
+    if (rentPeriod) query.rentPeriod = rentPeriod;
     if (beds !== undefined) query.beds = { $gte: beds };
     if (baths !== undefined) query.baths = { $gte: baths };
+    if (/^[A-Z]{2}$/.test(country)) query["location.country"] = country;
+
+    // Public listing feed shows active listings by default.
+    query.listingStatus = listingStatus || "active";
+
+    if (region) {
+      query["location.region"] = {
+        $regex: new RegExp(`^${escapeRegex(region)}$`, "i"),
+      };
+    }
+
+    if (city) {
+      query["location.city"] = {
+        $regex: new RegExp(`^${escapeRegex(city)}$`, "i"),
+      };
+    }
+
+    if (area) {
+      query["location.area"] = {
+        $regex: new RegExp(`^${escapeRegex(area)}$`, "i"),
+      };
+    }
+
+    if (
+      lat !== undefined &&
+      lng !== undefined &&
+      lat >= -90 &&
+      lat <= 90 &&
+      lng >= -180 &&
+      lng <= 180
+    ) {
+      const radius =
+        radiusKm !== undefined && radiusKm > 0
+          ? Math.min(radiusKm, 20000)
+          : 50;
+
+      // Radius search in radians ($centerSphere) keeps normal sorting available.
+      query["location.geo"] = {
+        $geoWithin: {
+          $centerSphere: [[lng, lat], radius / 6378.1],
+        },
+      };
+    }
 
     if (minPrice !== undefined || maxPrice !== undefined) {
-      query.regularPrice = {};
+      const rates = await getExchangeRates();
+      const minUsd =
+        minPrice !== undefined
+          ? convertToUsd(minPrice, priceCurrency, rates)
+          : undefined;
+      const maxUsd =
+        maxPrice !== undefined
+          ? convertToUsd(maxPrice, priceCurrency, rates)
+          : undefined;
 
-      if (minPrice !== undefined) query.regularPrice.$gte = minPrice;
-      if (maxPrice !== undefined) query.regularPrice.$lte = maxPrice;
+      query.priceUsd = {};
+      if (minUsd !== undefined) query.priceUsd.$gte = minUsd;
+      if (maxUsd !== undefined) query.priceUsd.$lte = maxUsd;
+      if (Object.keys(query.priceUsd).length === 0) delete query.priceUsd;
     }
 
     if (searchTerm) {
@@ -190,14 +438,19 @@ export const getListings = async (req, res, next) => {
         { name: { $regex: pattern } },
         { description: { $regex: pattern } },
         { address: { $regex: pattern } },
+        { "location.city": { $regex: pattern } },
+        { "location.region": { $regex: pattern } },
+        { "location.area": { $regex: pattern } },
+        { "location.country": { $regex: pattern } },
+        { propertyKind: { $regex: pattern } },
       ];
     }
 
     const sortOptions = {
       createdAt_desc: { createdAt: -1 },
       createdAt_asc: { createdAt: 1 },
-      price_asc: { regularPrice: 1 },
-      price_desc: { regularPrice: -1 },
+      price_asc: { priceUsd: 1, regularPrice: 1 },
+      price_desc: { priceUsd: -1, regularPrice: -1 },
     };
 
     const sort =
@@ -250,7 +503,9 @@ export const updateListing = async (req, res, next) => {
       return next(errorHandler(400, validationMessage));
     }
 
-    const updateData = buildListingData(mergedData);
+    const currency = normalizeCurrency(mergedData.currency) || DEFAULT_CURRENCY;
+    const priceUsd = await computePriceUsd(mergedData.regularPrice, currency);
+    const updateData = buildListingData(mergedData, undefined, priceUsd);
     const unsetData = {};
 
     if (
@@ -259,6 +514,28 @@ export const updateListing = async (req, res, next) => {
     ) {
       delete updateData.discountPrice;
       unsetData.discountPrice = "";
+    }
+
+    if (
+      Object.prototype.hasOwnProperty.call(req.body, "location") &&
+      !updateData.location
+    ) {
+      unsetData.location = "";
+    }
+
+    for (const field of ["areaSqm", "floors", "yearBuilt"]) {
+      if (
+        Object.prototype.hasOwnProperty.call(req.body, field) &&
+        updateData[field] === undefined
+      ) {
+        delete updateData[field];
+        unsetData[field] = "";
+      }
+    }
+
+    if (updateData.type !== "rent") {
+      delete updateData.rentPeriod;
+      unsetData.rentPeriod = "";
     }
 
     const updatedListing = await Listing.findByIdAndUpdate(
