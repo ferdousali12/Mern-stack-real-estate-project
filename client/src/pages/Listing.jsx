@@ -1,4 +1,20 @@
 ﻿import { useEffect, useState } from "react";
+import {
+  FaArrowLeft,
+  FaBath,
+  FaBed,
+  FaBuilding,
+  FaCalendarAlt,
+  FaCheckCircle,
+  FaCouch,
+  FaEdit,
+  FaHome,
+  FaLayerGroup,
+  FaMapMarkerAlt,
+  FaParking,
+  FaRulerCombined,
+  FaTrash,
+} from "react-icons/fa";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { LocationMap } from "../components/LocationMap.jsx";
 import { usePreferences } from "../context/preferences-context.js";
@@ -12,6 +28,24 @@ import {
   PROPERTY_KIND_LABELS,
   RENT_PERIOD_LABELS,
 } from "../utils/format.js";
+
+const FURNISHING_LABELS = {
+  unfurnished: "Unfurnished",
+  semi: "Semi-furnished",
+  furnished: "Furnished",
+};
+
+function Stat({ icon: Icon, label, value }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-3">
+      <span className="grid h-8 w-8 place-items-center rounded-lg bg-slate-100 text-slate-500">
+        <Icon aria-hidden="true" />
+      </span>
+      <p className="mt-2 text-xs text-slate-500">{label}</p>
+      <p className="mt-0.5 text-sm font-semibold text-slate-900">{value}</p>
+    </div>
+  );
+}
 
 export const Listing = () => {
   const { id } = useParams();
@@ -43,6 +77,7 @@ export const Listing = () => {
 
         const data = await res.json();
         setListing(data);
+        setActiveImage(0);
       } catch (err) {
         if (err.name !== "AbortError") {
           setError(friendlyErrorMessage(err));
@@ -84,16 +119,36 @@ export const Listing = () => {
   };
 
   if (loading) {
-    return <div className="text-center p-10">Loading listing...</div>;
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+        <div className="skeleton h-4 w-48" />
+        <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="space-y-4">
+            <div className="skeleton aspect-[16/10] rounded-2xl" />
+            <div className="skeleton h-8 w-2/3" />
+            <div className="skeleton h-4 w-1/2" />
+            <div className="skeleton h-32 w-full" />
+          </div>
+          <div className="skeleton h-96 rounded-2xl" />
+        </div>
+      </div>
+    );
   }
 
   if (error) {
     return (
-      <div className="text-center p-10">
-        <p className="text-red-500" role="alert">
+      <div className="mx-auto flex max-w-xl flex-col items-center px-4 py-20 text-center">
+        <span className="grid h-16 w-16 place-items-center rounded-2xl bg-red-50 text-red-500">
+          <FaHome className="h-7 w-7" aria-hidden="true" />
+        </span>
+        <h1 className="mt-5 font-display text-2xl font-bold text-slate-900">
+          Listing unavailable
+        </h1>
+        <p className="mt-2 text-sm text-slate-500" role="alert">
           {error}
         </p>
-        <Link to="/" className="text-slate-700 underline mt-4 inline-block">
+        <Link to="/" className="btn-primary mt-6">
+          <FaArrowLeft aria-hidden="true" />
           Back to listings
         </Link>
       </div>
@@ -101,7 +156,7 @@ export const Listing = () => {
   }
 
   if (!listing) {
-    return <div className="text-center p-10">Listing not found.</div>;
+    return <div className="p-10 text-center text-slate-500">Listing not found.</div>;
   }
 
   const ownerId =
@@ -128,181 +183,343 @@ export const Listing = () => {
     .join(", ");
 
   return (
-    <div className="max-w-4xl mx-auto p-3 py-7">
-      <div className="w-full">
-        {listing.images && listing.images.length > 0 ? (
-          <div className="flex flex-col gap-3">
-            <img
-              src={listing.images[activeImage]}
-              alt={`${listing.name} - image ${activeImage + 1}`}
-              className="w-full h-72 sm:h-96 object-cover rounded-lg"
-            />
-            {listing.images.length > 1 && (
-              <div
-                className="flex gap-2 overflow-x-auto pb-1"
-                aria-label="Listing images"
-              >
-                {listing.images.map((image, index) => (
-                  <button
-                    key={`${image}-${index}`}
-                    type="button"
-                    onClick={() => setActiveImage(index)}
-                    aria-label={`Show image ${index + 1}`}
-                    aria-pressed={index === activeImage}
-                    className={`shrink-0 rounded border-2 ${
-                      index === activeImage
-                        ? "border-slate-700"
-                        : "border-transparent"
-                    }`}
-                  >
-                    <img
-                      src={image}
-                      alt=""
-                      loading="lazy"
-                      className="w-20 h-16 object-cover rounded-sm"
-                    />
-                  </button>
-                ))}
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-10">
+      <nav className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+        <Link to="/" className="transition hover:text-brand-700">
+          Home
+        </Link>
+        <span>/</span>
+        <Link
+          to={`/?type=${listing.type}`}
+          className="transition hover:text-brand-700"
+        >
+          {listing.type === "rent" ? "For rent" : "For sale"}
+        </Link>
+        {listing.location?.city && (
+          <>
+            <span>/</span>
+            <span className="text-slate-700">{listing.location.city}</span>
+          </>
+        )}
+      </nav>
+
+      <div className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+        <div className="min-w-0">
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
+            {listing.images?.length > 0 ? (
+              <div className="relative">
+                <img
+                  src={listing.images[activeImage]}
+                  alt={`${listing.name} - image ${activeImage + 1}`}
+                  className="aspect-[16/10] w-full object-cover"
+                />
+                {listing.images.length > 1 && (
+                  <span className="absolute bottom-3 right-3 rounded-full bg-slate-900/75 px-3 py-1 text-xs font-semibold text-white backdrop-blur">
+                    {activeImage + 1} / {listing.images.length}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="flex aspect-[16/10] w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-100 to-slate-200 text-slate-400">
+                <FaHome className="h-10 w-10" aria-hidden="true" />
+                <span className="text-sm font-medium">No photos added yet</span>
               </div>
             )}
           </div>
-        ) : (
-          <div className="w-full h-72 bg-slate-200 rounded-lg flex items-center justify-center text-slate-500">
-            No images
-          </div>
-        )}
-      </div>
 
-      <div className="mt-6 flex flex-col gap-3">
-        <div className="flex flex-wrap gap-2 text-xs">
-          <span className="bg-slate-800 text-white px-3 py-1 rounded-full capitalize">
-            {listing.type === "rent" ? "For rent" : "For sale"}
-          </span>
-          {listing.propertyKind && (
-            <span className="bg-slate-200 text-slate-800 px-3 py-1 rounded-full">
-              {PROPERTY_KIND_LABELS[listing.propertyKind] || listing.propertyKind}
-            </span>
-          )}
-          {listing.listingStatus && listing.listingStatus !== "active" && (
-            <span className="bg-amber-100 text-amber-800 px-3 py-1 rounded-full capitalize">
-              {listing.listingStatus}
-            </span>
-          )}
-        </div>
-
-        <h1 className="text-3xl font-semibold">{listing.name}</h1>
-        <p className="text-slate-600">{locationLabel || listing.address}</p>
-
-        <p className="text-2xl font-bold text-slate-800">
-          {formatConvertedMoney(
-            price,
-            listing.currency || "USD",
-            displayCurrency,
-            rates,
-          )}{" "}
-          {period}
-        </p>
-        {listing.offer && listing.discountPrice && (
-          <p className="text-sm text-slate-500">
-            Original price:{" "}
-            {formatConvertedMoney(
-              listing.regularPrice,
-              listing.currency || "USD",
-              displayCurrency,
-              rates,
-            )}
-          </p>
-        )}
-
-        <div className="flex gap-4 text-slate-700 flex-wrap">
-          <span>{listing.beds} bed{listing.beds === 1 ? "" : "s"}</span>
-          <span>{listing.baths} bath{listing.baths === 1 ? "" : "s"}</span>
-          {listing.furnished && <span>Furnished</span>}
-          {listing.parking && <span>Parking</span>}
-          {listing.floors !== undefined && listing.floors !== null && (
-            <span>{listing.floors} floor{listing.floors === 1 ? "" : "s"}</span>
-          )}
-          {listing.yearBuilt && <span>Built {listing.yearBuilt}</span>}
-        </div>
-
-        {listing.areaSqm ? (
-          <div className="flex items-center gap-2 text-slate-700 flex-wrap">
-            <span className="font-medium">Area:</span>
-            <span>{formatArea(listing.areaSqm, areaUnit)}</span>
-            <select
-              value={areaUnit}
-              onChange={(e) => setAreaUnit(e.target.value)}
-              aria-label="Area unit"
-              className="border rounded p-1 text-sm bg-white"
+          {listing.images?.length > 1 && (
+            <div
+              className="mt-3 flex gap-2 overflow-x-auto pb-1"
+              aria-label="Listing images"
             >
-              {AREA_UNIT_OPTIONS.map((unit) => (
-                <option key={unit.value} value={unit.value}>
-                  {unit.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
-
-        <p className="text-slate-700 mt-2 whitespace-pre-line">
-          <span className="font-semibold">Description: </span>
-          {listing.description}
-        </p>
-
-        {listing.amenities?.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <p className="font-semibold text-slate-800">Amenities</p>
-            <ul className="flex flex-wrap gap-2">
-              {listing.amenities.map((amenity) => (
-                <li
-                  key={amenity}
-                  className="bg-slate-100 text-slate-700 px-3 py-1 rounded-full text-sm"
+              {listing.images.map((image, index) => (
+                <button
+                  key={`${image}-${index}`}
+                  type="button"
+                  onClick={() => setActiveImage(index)}
+                  aria-label={`Show image ${index + 1}`}
+                  aria-pressed={index === activeImage}
+                  className={`shrink-0 overflow-hidden rounded-xl border-2 transition ${
+                    index === activeImage
+                      ? "border-brand-600"
+                      : "border-transparent hover:border-slate-300"
+                  }`}
                 >
-                  {amenity}
-                </li>
+                  <img
+                    src={image}
+                    alt=""
+                    loading="lazy"
+                    className="h-16 w-24 object-cover"
+                  />
+                </button>
               ))}
-            </ul>
+            </div>
+          )}
+
+          <div className="mt-6 flex flex-wrap gap-2 text-xs">
+            <span className="rounded-full bg-slate-900 px-3 py-1 font-semibold uppercase tracking-wide text-white">
+              {listing.type === "rent" ? "For rent" : "For sale"}
+            </span>
+            {listing.propertyKind && (
+              <span className="rounded-full bg-brand-50 px-3 py-1 font-semibold text-brand-700">
+                {PROPERTY_KIND_LABELS[listing.propertyKind] ||
+                  listing.propertyKind}
+              </span>
+            )}
+            {listing.offer && (
+              <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">
+                Special offer
+              </span>
+            )}
+            {listing.listingStatus && listing.listingStatus !== "active" && (
+              <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold capitalize text-amber-800">
+                {listing.listingStatus}
+              </span>
+            )}
           </div>
-        )}
 
-        <p className="text-sm text-slate-500">
-          Listed on {formatDate(listing.createdAt)}
-        </p>
-      </div>
+          <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+            {listing.name}
+          </h1>
+          <p className="mt-2 flex items-center gap-2 text-slate-500">
+            <FaMapMarkerAlt className="shrink-0 text-brand-600" aria-hidden="true" />
+            {locationLabel || listing.address}
+          </p>
 
-      {locationLabel && (
-        <div className="mt-8 flex flex-col gap-2">
-          <h2 className="text-xl font-semibold">Location</h2>
-          <p className="text-sm text-slate-600">{locationLabel}</p>
-          <LocationMap coordinates={listing.location?.coordinates} />
-          {!listing.location?.coordinates && (
-            <p className="text-sm text-slate-500">
-              No map pin was added for this listing.
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Stat
+              icon={FaBed}
+              label="Bedrooms"
+              value={listing.beds}
+            />
+            <Stat
+              icon={FaBath}
+              label="Bathrooms"
+              value={listing.baths}
+            />
+            <Stat
+              icon={FaRulerCombined}
+              label="Area"
+              value={
+                listing.areaSqm ? formatArea(listing.areaSqm, areaUnit) : "—"
+              }
+            />
+            <Stat
+              icon={FaBuilding}
+              label="Type"
+              value={
+                PROPERTY_KIND_LABELS[listing.propertyKind] ||
+                listing.propertyKind ||
+                "Property"
+              }
+            />
+          </div>
+
+          <section className="card mt-6 p-5 sm:p-6">
+            <h2 className="section-title">About this property</h2>
+            <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-600">
+              {listing.description}
             </p>
-          )}
-        </div>
-      )}
 
-      {canEdit && (
-        <div className="flex gap-3 mt-6">
-          <Link
-            to={`/update-listing/${listing._id}`}
-            className="bg-slate-700 text-white px-4 py-2 rounded-lg"
-          >
-            Edit listing
-          </Link>
-          {canDelete && (
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={deleting}
-              className="border border-red-600 text-red-600 px-4 py-2 rounded-lg hover:bg-red-50 disabled:opacity-60"
-            >
-              {deleting ? "Deleting..." : "Delete listing"}
-            </button>
+            <div className="mt-5 grid grid-cols-2 gap-4 border-t border-slate-100 pt-5 text-sm sm:grid-cols-3">
+              <div>
+                <p className="text-xs text-slate-500">Furnishing</p>
+                <p className="mt-0.5 flex items-center gap-1.5 font-medium text-slate-800">
+                  <FaCouch className="text-slate-400" aria-hidden="true" />
+                  {FURNISHING_LABELS[listing.furnishing] || "Unfurnished"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Parking</p>
+                <p className="mt-0.5 flex items-center gap-1.5 font-medium text-slate-800">
+                  <FaParking className="text-slate-400" aria-hidden="true" />
+                  {listing.parking ? "Available" : "Not specified"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Floors</p>
+                <p className="mt-0.5 flex items-center gap-1.5 font-medium text-slate-800">
+                  <FaLayerGroup className="text-slate-400" aria-hidden="true" />
+                  {listing.floors ?? "—"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Year built</p>
+                <p className="mt-0.5 flex items-center gap-1.5 font-medium text-slate-800">
+                  <FaCalendarAlt className="text-slate-400" aria-hidden="true" />
+                  {listing.yearBuilt || "—"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Area</p>
+                <div className="mt-0.5 flex items-center gap-2">
+                  <p className="font-medium text-slate-800">
+                    {listing.areaSqm
+                      ? formatArea(listing.areaSqm, areaUnit)
+                      : "—"}
+                  </p>
+                  {listing.areaSqm ? (
+                    <select
+                      value={areaUnit}
+                      onChange={(event) => setAreaUnit(event.target.value)}
+                      aria-label="Area unit"
+                      className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs"
+                    >
+                      {AREA_UNIT_OPTIONS.map((unit) => (
+                        <option key={unit.value} value={unit.value}>
+                          {unit.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                </div>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Listed on</p>
+                <p className="mt-0.5 font-medium text-slate-800">
+                  {formatDate(listing.createdAt)}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {listing.amenities?.length > 0 && (
+            <section className="card mt-6 p-5 sm:p-6">
+              <h2 className="section-title">Amenities</h2>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {listing.amenities.map((amenity) => (
+                  <li
+                    key={amenity}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-700"
+                  >
+                    <FaCheckCircle
+                      className="text-brand-600"
+                      aria-hidden="true"
+                    />
+                    {amenity}
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
+
+          <section className="card mt-6 p-5 sm:p-6">
+            <h2 className="section-title">Location</h2>
+            <p className="mt-2 flex items-start gap-2 text-sm text-slate-600">
+              <FaMapMarkerAlt
+                className="mt-0.5 shrink-0 text-brand-600"
+                aria-hidden="true"
+              />
+              {locationLabel || listing.address}
+            </p>
+            <div className="mt-4">
+              <LocationMap coordinates={listing.location?.coordinates} />
+            </div>
+            {!listing.location?.coordinates && (
+              <p className="mt-2 text-sm text-slate-500">
+                No exact map pin was added for this listing.
+              </p>
+            )}
+          </section>
         </div>
-      )}
+
+        <aside className="lg:sticky lg:top-24">
+          <div className="card overflow-hidden">
+            <div className="border-b border-slate-100 bg-gradient-to-br from-brand-50 to-white p-5">
+              <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">
+                {listing.type === "rent" ? "Monthly rent" : "Asking price"}
+              </p>
+              <p className="mt-1 font-display text-2xl font-extrabold leading-tight text-slate-900">
+                {formatConvertedMoney(
+                  price,
+                  listing.currency || "USD",
+                  displayCurrency,
+                  rates,
+                )}
+              </p>
+              {period && (
+                <p className="mt-0.5 text-sm font-medium text-slate-500">
+                  {period}
+                </p>
+              )}
+              {listing.offer && listing.discountPrice && (
+                <p className="mt-2 text-xs text-slate-500">
+                  Original:{" "}
+                  <span className="line-through">
+                    {formatConvertedMoney(
+                      listing.regularPrice,
+                      listing.currency || "USD",
+                      displayCurrency,
+                      rates,
+                    )}
+                  </span>
+                </p>
+              )}
+            </div>
+
+            <dl className="divide-y divide-slate-100 px-5 text-sm">
+              <div className="flex items-center justify-between py-3">
+                <dt className="text-slate-500">Property type</dt>
+                <dd className="font-medium capitalize text-slate-800">
+                  {PROPERTY_KIND_LABELS[listing.propertyKind] ||
+                    listing.propertyKind}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between py-3">
+                <dt className="text-slate-500">Listing type</dt>
+                <dd className="font-medium capitalize text-slate-800">
+                  {listing.type === "rent" ? "For rent" : "For sale"}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between py-3">
+                <dt className="text-slate-500">Status</dt>
+                <dd className="font-medium capitalize text-slate-800">
+                  {listing.listingStatus || "active"}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between py-3">
+                <dt className="text-slate-500">Currency</dt>
+                <dd className="font-medium text-slate-800">
+                  {listing.currency || "USD"}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="space-y-2 border-t border-slate-100 p-4">
+              {canEdit && (
+                <Link
+                  to={`/update-listing/${listing._id}`}
+                  className="btn-primary w-full"
+                >
+                  <FaEdit aria-hidden="true" />
+                  Edit listing
+                </Link>
+              )}
+              {canDelete && (
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={deleting}
+                  className="btn-danger w-full"
+                >
+                  <FaTrash aria-hidden="true" />
+                  {deleting ? "Deleting…" : "Delete listing"}
+                </button>
+              )}
+              <Link to="/" className="btn-secondary w-full">
+                <FaArrowLeft aria-hidden="true" />
+                Back to listings
+              </Link>
+            </div>
+          </div>
+
+          <p className="mt-3 px-2 text-xs leading-relaxed text-slate-400">
+            Prices are shown in your selected currency ({displayCurrency})
+            using cached exchange rates. The original listing currency is
+            always preserved.
+          </p>
+        </aside>
+      </div>
     </div>
   );
 };

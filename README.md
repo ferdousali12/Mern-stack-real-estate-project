@@ -26,14 +26,26 @@ A MERN real-estate app: Express + MongoDB API in `api/`, React + Vite client in 
    npm run seed:locations
    ```
 
-4. Start both servers in separate terminals:
+4. Optional: give an existing account a set of realistic sample listings.
+   This upserts by owner + listing name, so re-running never creates
+   duplicates and never deletes your own data:
+
+   ```bash
+   npm run seed:listings              # defaults to the "khan" account
+   npm run seed:listings -- ali       # or any other existing username
+   ```
+
+   If that account is not an owner/agent yet, the script promotes it to
+   `agent` so the listings can be managed from the UI.
+
+5. Start both servers in separate terminals:
 
    ```bash
    npm run dev                 # API on http://localhost:3000
    cd client && npm run dev    # Vite client, proxies /api to port 3000
    ```
 
-5. Optional: with both servers and MongoDB running, exercise the main API
+6. Optional: with both servers and MongoDB running, exercise the main API
    flows (auth, roles, listing CRUD, filters, admin actions) against a
    disposable dataset:
 
@@ -86,6 +98,7 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 - `GET /api/locations/regions?country=PK`
 - `GET /api/locations/cities?region=<regionId>&q=<prefix>`
 - `GET /api/rates` — latest cached USD exchange rates (free provider, cached in MongoDB)
+- `GET /api/health` — reports `{ db: true|false }`; used by the client status banner
 
 `GET /api/listing/get` supports `searchTerm`, `offer`, `furnished`, `parking`, `type`, `propertyKind`, `rentPeriod`, `listingStatus` (default `active`), `country`, `region`, `city`, `area`, `lat`, `lng`, `radiusKm`, `minPrice`, `maxPrice`, `priceCurrency` (interprets min/max in that currency), `beds`, `baths`, `sort`, `limit`, and `startIndex`. The Home page exposes these as a filter panel and keeps the selected filters in the URL, so filtered results can be shared or bookmarked. `lat`/`lng` with `radiusKm` (default 50 km) do a radius search around a point.
 
@@ -105,3 +118,24 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 - Profile includes a "My Listings" section with edit and delete actions.
 - Money, dates, numbers, and areas are formatted through `client/src/utils/format.js`. Client-side rendering errors are caught by a global error boundary.
 - Client checks: `cd client && npm run lint` and `npm run build`.
+
+## Why the database "looks off" when the backend is stopped
+
+The React client never talks to MongoDB directly. The browser can only call the
+Express API, and the API is the only process that holds the Mongoose/MongoDB
+connection. So the chain is:
+
+```
+Browser (React)  →  Express API (:3000)  →  MongoDB (:27017)
+```
+
+- If MongoDB is running but the **API is stopped**, every request fails at the
+  browser → API hop. Sign-in and listings look empty or broken even though the
+  data is still safely in MongoDB.
+- If the API is running but **MongoDB is stopped**, the API starts but queries
+  fail; `GET /api/health` reports `{ "db": false }`.
+- The client shows a banner when either hop is down (`/api/health`), so you can
+  tell the difference instead of assuming the database was wiped.
+
+To recover: start MongoDB, then `npm run dev` in the project root, then reload
+the client. Verify with `http://localhost:3000/api/health`.

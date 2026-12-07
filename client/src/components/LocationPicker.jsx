@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FaMapMarkerAlt, FaSearch } from "react-icons/fa";
 import { friendlyErrorMessage } from "../utils/errors.js";
 import { searchAddress } from "../utils/geocoding.js";
 import {
@@ -27,7 +28,7 @@ const sameText = (a, b) =>
 const EMPTY_LIST = [];
 
 const fieldClass = (hasError) =>
-  `border p-2 rounded-lg bg-white ${hasError ? "border-red-500" : ""}`;
+  `field ${hasError ? "field-error" : ""}`;
 
 const hasCoordinates = (coordinates) =>
   Number.isFinite(Number(coordinates?.lat)) &&
@@ -273,22 +274,33 @@ export const LocationPicker = ({ value, onChange, errors = {} }) => {
   );
 
   return (
-    <section className="flex flex-col gap-4 border rounded-lg p-4 bg-slate-50">
-      <div>
-        <h2 className="text-lg font-semibold">Location</h2>
-        <p className="text-sm text-slate-600">
-          Pick a country and region, then search the address or drop a pin.
-        </p>
+    <section className="card flex flex-col gap-5 p-5 sm:p-6">
+      <div className="flex items-start gap-3 border-b border-slate-100 pb-4">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+          <FaMapMarkerAlt aria-hidden="true" />
+        </span>
+        <div>
+          <h2 className="font-display text-lg font-bold tracking-tight text-slate-900">
+            Location
+          </h2>
+          <p className="mt-0.5 text-sm text-slate-500">
+            Pick a country and region, then search the address or drop a pin.
+          </p>
+        </div>
       </div>
 
-      <label className="flex flex-col gap-1 text-sm text-slate-700">
-        Search the address
+      <label className="flex flex-col gap-1.5 text-sm text-slate-700">
+        <span className="field-label">Search the address</span>
         <div className="relative">
+          <FaSearch
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+            aria-hidden="true"
+          />
           <input
             type="text"
             value={query}
             placeholder="Start typing a street, city, or area..."
-            className="border p-2 rounded-lg bg-white w-full"
+            className="field pl-10"
             onChange={handleQueryChange}
             onFocus={() => setSearchOpen(results.length > 0)}
             onBlur={() => {
@@ -326,7 +338,7 @@ export const LocationPicker = ({ value, onChange, errors = {} }) => {
         )}
       </label>
 
-      <div className="grid sm:grid-cols-2 gap-3 text-sm text-slate-700">
+      <div className="grid gap-3 text-sm text-slate-700 sm:grid-cols-2">
         <label className="flex flex-col gap-1">
           Country
           <select
@@ -406,36 +418,36 @@ export const LocationPicker = ({ value, onChange, errors = {} }) => {
           )}
         </label>
 
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1.5">
           Area / neighbourhood
           <input
             type="text"
             value={location.area || ""}
             onChange={(event) => update({ area: event.target.value })}
             placeholder="e.g. DHA Phase 5"
-            className="border p-2 rounded-lg bg-white"
+            className="field"
           />
         </label>
 
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1.5">
           Street
           <input
             type="text"
             value={location.street || ""}
             onChange={(event) => update({ street: event.target.value })}
             placeholder="Street address"
-            className="border p-2 rounded-lg bg-white"
+            className="field"
           />
         </label>
 
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1.5">
           Postal code
           <input
             type="text"
             value={location.postalCode || ""}
             onChange={(event) => update({ postalCode: event.target.value })}
             placeholder="Postal code"
-            className="border p-2 rounded-lg bg-white"
+            className="field"
           />
         </label>
       </div>
@@ -445,7 +457,7 @@ export const LocationPicker = ({ value, onChange, errors = {} }) => {
           type="button"
           onClick={handleUseMyLocation}
           disabled={locating}
-          className="border border-slate-300 bg-white px-3 py-1.5 rounded-lg text-sm hover:bg-slate-50 disabled:opacity-60"
+          className="btn-secondary px-3 py-2 text-xs"
         >
           {locating ? "Locating..." : "Use my current location"}
         </button>

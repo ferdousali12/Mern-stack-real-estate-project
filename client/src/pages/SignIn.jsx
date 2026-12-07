@@ -1,13 +1,15 @@
 import { useState } from "react";
+import { FaEye, FaEyeSlash, FaLock, FaEnvelope } from "react-icons/fa";
 import { Link, useNavigate } from "react-router-dom";
+import { AuthShell } from "../components/AuthShell.jsx";
 import { useUser } from "../context/user-context.js";
-import { roleLabel } from "../utils/roles.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
+import { roleLabel } from "../utils/roles.js";
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
 
 const inputClass = (hasError) =>
-  `border p-3 rounded-lg ${hasError ? "border-red-500" : ""}`;
+  `field ${hasError ? "field-error" : ""}`;
 
 export const SignIn = () => {
   const navigate = useNavigate();
@@ -16,6 +18,7 @@ export const SignIn = () => {
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleChange = (e) => {
     setError(null);
@@ -89,22 +92,42 @@ export const SignIn = () => {
   };
 
   return (
-    <div className="p-3 max-w-lg mx-auto">
-      <h1 className="text-3xl text-center font-semibold my-7">Sign In</h1>
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
-        <label className="flex flex-col gap-1" htmlFor="email">
-          <span className="font-medium text-slate-700">Email</span>
-          <input
-            type="email"
-            placeholder="you@example.com"
-            className={inputClass(fieldErrors.email)}
-            id="email"
-            required
-            value={formData.email}
-            onChange={handleChange}
-            aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={fieldErrors.email ? "email-error" : undefined}
-          />
+    <AuthShell
+      title="Welcome back"
+      subtitle="Sign in to manage your listings and preferences."
+      footer={
+        <p className="text-slate-500">
+          Don&apos;t have an account?{" "}
+          <Link
+            to="/sign-up"
+            className="font-semibold text-brand-700 hover:underline"
+          >
+            Create one free
+          </Link>
+        </p>
+      }
+    >
+      <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+        <label className="flex flex-col gap-1.5" htmlFor="email">
+          <span className="field-label">Email</span>
+          <div className="relative">
+            <FaEnvelope
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="email"
+              placeholder="you@example.com"
+              className={`${inputClass(fieldErrors.email)} pl-10`}
+              id="email"
+              required
+              autoComplete="email"
+              value={formData.email}
+              onChange={handleChange}
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? "email-error" : undefined}
+            />
+          </div>
           {fieldErrors.email && (
             <p id="email-error" className="text-sm text-red-600" role="alert">
               {fieldErrors.email}
@@ -112,22 +135,36 @@ export const SignIn = () => {
           )}
         </label>
 
-        <label className="flex flex-col gap-1" htmlFor="password">
-          <span className="font-medium text-slate-700">Password</span>
-          <input
-            type="password"
-            placeholder="password"
-            className={inputClass(fieldErrors.password)}
-            id="password"
-            required
-            minLength={6}
-            value={formData.password}
-            onChange={handleChange}
-            aria-invalid={Boolean(fieldErrors.password)}
-            aria-describedby={
-              fieldErrors.password ? "password-error" : undefined
-            }
-          />
+        <label className="flex flex-col gap-1.5" htmlFor="password">
+          <span className="field-label">Password</span>
+          <div className="relative">
+            <FaLock
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type={showPassword ? "text" : "password"}
+              placeholder="Enter your password"
+              className={`${inputClass(fieldErrors.password)} pl-10 pr-11`}
+              id="password"
+              required
+              autoComplete="current-password"
+              value={formData.password}
+              onChange={handleChange}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={
+                fieldErrors.password ? "password-error" : undefined
+              }
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((visible) => !visible)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:text-slate-700"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {showPassword ? <FaEyeSlash /> : <FaEye />}
+            </button>
+          </div>
           {fieldErrors.password && (
             <p id="password-error" className="text-sm text-red-600" role="alert">
               {fieldErrors.password}
@@ -137,22 +174,18 @@ export const SignIn = () => {
 
         <button
           disabled={loading}
-          className="bg-slate-700 text-white p-3 rounded-lg uppercase hover:opacity-95 disabled:opacity-80"
+          type="submit"
+          className="btn-primary w-full py-3"
         >
-          {loading ? "Loading..." : "Sign In"}
+          {loading ? "Signing in…" : "Sign in"}
         </button>
+
         {error && (
-          <p className="text-red-500" role="alert">
+          <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600" role="alert">
             {error}
           </p>
         )}
       </form>
-      <div className="flex gap-3 mt-5">
-        <p>Don't have an account?</p>
-        <Link to="/sign-up">
-          <span className="text-blue-700">Sign Up</span>
-        </Link>
-      </div>
-    </div>
+    </AuthShell>
   );
 };

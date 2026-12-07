@@ -5,7 +5,12 @@ export function RequireRole({ roles }) {
   const { user, authLoading } = useUser();
 
   if (authLoading) {
-    return <div className="p-3 text-center">Loading...</div>;
+    return (
+      <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-4 py-24">
+        <span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand-600" />
+        <p className="text-sm text-slate-500">Checking your account…</p>
+      </div>
+    );
   }
 
   if (!user) {

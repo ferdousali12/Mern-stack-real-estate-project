@@ -45,7 +45,7 @@ export const LocationMap = ({
   coordinates,
   onPick,
   zoom = 13,
-  className = "h-64 w-full rounded-lg overflow-hidden",
+  className = "h-64 w-full overflow-hidden rounded-xl border border-slate-200",
 }) => {
   const lat = Number(coordinates?.lat);
   const lng = Number(coordinates?.lng);
@@ -67,8 +67,8 @@ export const LocationMap = ({
             center={center}
             radius={9}
             pathOptions={{
-              color: "#334155",
-              fillColor: "#334155",
+              color: "#047857",
+              fillColor: "#10b981",
               fillOpacity: 1,
               weight: 2,
             }}

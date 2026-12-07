@@ -1,4 +1,5 @@
 import { Component } from "react";
+import { FaExclamationTriangle, FaRedo, FaHome } from "react-icons/fa";
 
 export class ErrorBoundary extends Component {
   state = { error: null };
@@ -19,25 +20,29 @@ export class ErrorBoundary extends Component {
     if (!this.state.error) return this.props.children;
 
     return (
-      <main className="min-h-screen flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border rounded-lg p-6 text-center flex flex-col gap-4">
-          <h1 className="text-2xl font-semibold">Something went wrong</h1>
-          <p className="text-slate-600">
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+        <div className="card w-full max-w-md p-8 text-center">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-red-50 text-red-500">
+            <FaExclamationTriangle className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <h1 className="mt-5 font-display text-2xl font-extrabold tracking-tight text-slate-900">
+            Something went wrong
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-500">
             The page ran into an unexpected problem. Your data is safe — try
             reloading, or head back to the homepage.
           </p>
-          <div className="flex flex-wrap justify-center gap-3">
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
               type="button"
               onClick={this.handleReload}
-              className="bg-slate-700 text-white px-4 py-2 rounded-lg hover:bg-slate-800"
+              className="btn-primary"
             >
+              <FaRedo aria-hidden="true" />
               Reload page
             </button>
-            <a
-              href="/"
-              className="border border-slate-300 px-4 py-2 rounded-lg hover:bg-slate-50"
-            >
+            <a href="/" className="btn-secondary">
+              <FaHome aria-hidden="true" />
               Go to homepage
             </a>
           </div>

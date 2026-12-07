@@ -9,6 +9,7 @@
     "dev": "nodemon api/index",
     "create-admin": "node scripts/create-admin.js",
     "seed:locations": "node scripts/seed-locations.js",
+    "seed:listings": "node scripts/seed-khan-listings.js",
     "test:api": "node scripts/smoke-test.js"
   },
   "keywords": [],

@@ -51,16 +51,23 @@ mongoose
   })
   .catch((err) => console.error("Connection error:", err));
 
-app.listen(3000, () => {
-  console.log("the server is on the 3000 port");
-});
-
 app.use("/api/auth", authrouter);
 app.use("/api/user", userrouter);
 app.use("/api/listing", listingrouter);
 app.use("/api/locations", locationrouter);
 app.use("/api/rates", exchangeRateRouter);
 app.use("/api/admin", adminrouter);
+
+// Lightweight status check used by the client banner. The browser can only
+// reach MongoDB through this API, so this is the source of truth for
+// "is the backend and its database connection alive?".
+app.get("/api/health", (req, res) => {
+  res.status(200).json({
+    success: true,
+    db: mongoose.connection.readyState === 1,
+    uptime: Math.round(process.uptime()),
+  });
+});
 
 app.use((err, req, res, next) => {
   let statusCode = err.statusCode || 500;
@@ -76,4 +83,8 @@ app.use((err, req, res, next) => {
     statusCode,
     message,
   });
+});
+
+app.listen(3000, () => {
+  console.log("the server is on the 3000 port");
 });

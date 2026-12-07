@@ -1,24 +1,31 @@
 ﻿import { useEffect, useState } from "react";
+import {
+  FaCalendarAlt,
+  FaCheckCircle,
+  FaEnvelope,
+  FaLayerGroup,
+  FaPlus,
+  FaShieldAlt,
+  FaTrash,
+} from "react-icons/fa";
 import { Link } from "react-router-dom";
-import { useUser } from "../context/user-context.js";
-import { usePreferences } from "../context/preferences-context.js";
+import { ListingCard } from "../components/ListingCard.jsx";
 import { RoleBadge } from "../components/RoleBadge.jsx";
+import { usePreferences } from "../context/preferences-context.js";
+import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
 import {
-  formatConvertedMoney,
-  RENT_PERIOD_LABELS,
-  savePreferredCurrency,
+  formatDate,
   SUPPORTED_CURRENCIES,
 } from "../utils/format.js";
 import { roleLabel } from "../utils/roles.js";
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
 
-const inputClass = (hasError) =>
-  `border p-3 rounded-lg ${hasError ? "border-red-500" : ""}`;
+const inputClass = (hasError) => `field ${hasError ? "field-error" : ""}`;
 
 function ProfileForm({ user, onUpdate }) {
-  const { displayCurrency, setDisplayCurrency, rates } = usePreferences();
+  const { displayCurrency, setDisplayCurrency } = usePreferences();
   const [formData, setFormData] = useState({
     username: user.username || "",
     email: user.email || "",
@@ -82,7 +89,10 @@ function ProfileForm({ user, onUpdate }) {
     if (trimmedUsername !== user.username) payload.username = trimmedUsername;
     if (normalizedEmail !== user.email) payload.email = normalizedEmail;
     if (formData.password) payload.password = formData.password;
-    if (formData.preferredCurrency && formData.preferredCurrency !== user.preferredCurrency) {
+    if (
+      formData.preferredCurrency &&
+      formData.preferredCurrency !== user.preferredCurrency
+    ) {
       payload.preferredCurrency = formData.preferredCurrency;
     }
 
@@ -110,7 +120,6 @@ function ProfileForm({ user, onUpdate }) {
 
       if (data.preferredCurrency) {
         setDisplayCurrency(data.preferredCurrency);
-        savePreferredCurrency(data.preferredCurrency);
       }
 
       onUpdate(data);
@@ -128,10 +137,10 @@ function ProfileForm({ user, onUpdate }) {
   };
 
   return (
-    <>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
-        <label className="flex flex-col gap-1" htmlFor="username">
-          <span className="font-medium text-slate-700">Username</span>
+    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="flex flex-col gap-1.5" htmlFor="username">
+          <span className="field-label">Username</span>
           <input
             type="text"
             placeholder="Username"
@@ -141,7 +150,9 @@ function ProfileForm({ user, onUpdate }) {
             value={formData.username}
             onChange={handleChange}
             aria-invalid={Boolean(fieldErrors.username)}
-            aria-describedby={fieldErrors.username ? "username-error" : undefined}
+            aria-describedby={
+              fieldErrors.username ? "username-error" : undefined
+            }
           />
           {fieldErrors.username && (
             <p id="username-error" className="text-sm text-red-600" role="alert">
@@ -150,8 +161,8 @@ function ProfileForm({ user, onUpdate }) {
           )}
         </label>
 
-        <label className="flex flex-col gap-1" htmlFor="email">
-          <span className="font-medium text-slate-700">Email</span>
+        <label className="flex flex-col gap-1.5" htmlFor="email">
+          <span className="field-label">Email</span>
           <input
             type="email"
             placeholder="Email"
@@ -169,16 +180,17 @@ function ProfileForm({ user, onUpdate }) {
             </p>
           )}
         </label>
+      </div>
 
-        <label className="flex flex-col gap-1" htmlFor="password">
-          <span className="font-medium text-slate-700">
-            New password (optional)
-          </span>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="flex flex-col gap-1.5" htmlFor="password">
+          <span className="field-label">New password (optional)</span>
           <input
             type="password"
             placeholder="Leave blank to keep current password"
             id="password"
             minLength={6}
+            autoComplete="new-password"
             className={inputClass(fieldErrors.password)}
             value={formData.password}
             onChange={handleChange}
@@ -192,11 +204,11 @@ function ProfileForm({ user, onUpdate }) {
           )}
         </label>
 
-        <label className="flex flex-col gap-1" htmlFor="preferredCurrency">
-          <span className="font-medium text-slate-700">Display currency</span>
+        <label className="flex flex-col gap-1.5" htmlFor="preferredCurrency">
+          <span className="field-label">Display currency</span>
           <select
             id="preferredCurrency"
-            className="border p-3 rounded-lg bg-white"
+            className="field"
             value={formData.preferredCurrency}
             onChange={handleChange}
           >
@@ -207,63 +219,40 @@ function ProfileForm({ user, onUpdate }) {
             ))}
           </select>
           <span className="text-xs text-slate-500">
-            Used for converted prices across the site. Original listing currency is always shown too.
+            Used for converted prices across the site.
           </span>
         </label>
+      </div>
 
-        <button
-          disabled={updating}
-          className="bg-slate-700 text-white p-3 rounded-lg uppercase hover:opacity-95 disabled:opacity-80"
-        >
-          {updating ? "Updating..." : "Update"}
+      <div className="flex flex-wrap items-center gap-3 pt-1">
+        <button disabled={updating} type="submit" className="btn-primary">
+          {updating ? "Saving…" : "Save changes"}
         </button>
-      </form>
-
-      {["agent", "owner"].includes(user.role) && (
-        <Link
-          to="/create-listing"
-          className="bg-green-700 text-white p-3 rounded-lg text-center uppercase mt-4 hover:opacity-95"
-        >
-          Create a listing
-        </Link>
-      )}
-      {user.role === "admin" && (
-        <Link
-          to="/admin"
-          className="bg-slate-900 text-white p-3 rounded-lg text-center uppercase mt-4 hover:opacity-95"
-        >
-          Admin dashboard
-        </Link>
-      )}
+        {success && (
+          <p
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-700"
+            role="status"
+            aria-live="polite"
+          >
+            <FaCheckCircle aria-hidden="true" />
+            Profile updated.
+          </p>
+        )}
+      </div>
 
       {error && (
-        <p className="text-red-500 mt-4" role="alert">
+        <p
+          className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600"
+          role="alert"
+        >
           {error}
         </p>
       )}
-      {success && (
-        <p className="text-green-700 mt-4" role="status" aria-live="polite">
-          Profile updated.
-        </p>
-      )}
-
-      <p className="mt-6 text-sm text-slate-600">
-        Signed in as <span className="font-medium">{user.username}</span>.
-      </p>
-      <div className="mt-2 text-sm text-slate-600 flex items-center gap-2 flex-wrap">
-        <span>Role: {roleLabel(user.role)}</span>
-        <RoleBadge role={user.role} />
-      </div>
-      <p className="mt-1 text-sm text-slate-600">
-        Display currency: <span className="font-medium">{displayCurrency}</span>
-        {rates ? "" : " (conversion rates unavailable; originals still shown)"}
-      </p>
-    </>
+    </form>
   );
 }
 
 function MyListings() {
-  const { displayCurrency, rates } = usePreferences();
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -326,77 +315,72 @@ function MyListings() {
   };
 
   return (
-    <section className="mt-12 flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-2xl font-semibold">My Listings</h2>
-        <p className="text-sm text-slate-600">
-          {listings.length} listing{listings.length === 1 ? "" : "s"}
-        </p>
+    <section className="mt-10">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-2xl font-extrabold tracking-tight text-slate-900">
+            My listings
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            {listings.length} listing{listings.length === 1 ? "" : "s"} under
+            your account.
+          </p>
+        </div>
+        <Link to="/create-listing" className="btn-primary">
+          <FaPlus aria-hidden="true" />
+          New listing
+        </Link>
       </div>
 
       {error && (
-        <p className="text-red-500" role="alert">
+        <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600" role="alert">
           {error}
         </p>
       )}
 
       {loading ? (
-        <p className="text-slate-600">Loading your listings...</p>
-      ) : listings.length === 0 ? (
-        <p className="text-slate-600">
-          You have not created any listings yet.
-        </p>
-      ) : (
-        <div className="grid sm:grid-cols-2 gap-4">
-          {listings.map((listing) => (
-            <article
-              key={listing._id}
-              className="bg-white border rounded-lg overflow-hidden flex flex-col"
+        <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div
+              key={index}
+              className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
             >
-              <Link
-                to={`/listing/${listing._id}`}
-                className="h-36 bg-slate-200 block"
-              >
-                {listing.images?.length > 0 ? (
-                  <img
-                    src={listing.images[0]}
-                    alt={listing.name}
-                    loading="lazy"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-slate-500">
-                    No image
-                  </div>
-                )}
-              </Link>
-              <div className="p-3 flex flex-col gap-2 flex-1">
-                <Link
-                  to={`/listing/${listing._id}`}
-                  className="font-semibold truncate hover:underline"
-                >
-                  {listing.name}
-                </Link>
-                <p className="text-sm text-slate-600 truncate">
-                  {listing.address}
-                </p>
-                <p className="font-semibold">
-                  {formatConvertedMoney(
-                    listing.discountPrice || listing.regularPrice,
-                    listing.currency || "USD",
-                    displayCurrency,
-                    rates,
-                  )}
-                  {listing.type === "rent" &&
-                    ` ${RENT_PERIOD_LABELS[listing.rentPeriod] || "/ month"}`}
-                </p>
-                <p className="text-xs text-slate-500 capitalize">
-                  {(listing.listingStatus || "active") + " • " + (listing.propertyKind || "house")}
-                </p>
-                <div className="flex gap-2 mt-auto pt-2">
+              <div className="skeleton aspect-[4/3] rounded-none" />
+              <div className="space-y-3 p-4">
+                <div className="skeleton h-4 w-3/4" />
+                <div className="skeleton h-3 w-1/2" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : listings.length === 0 ? (
+        <div className="mt-5 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
+          <span className="grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-slate-400">
+            <FaLayerGroup className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <h3 className="mt-4 font-display text-lg font-bold text-slate-900">
+            You have not published a listing yet
+          </h3>
+          <p className="mt-1 max-w-sm text-sm text-slate-500">
+            Add your first property and it will appear on the home page for
+            buyers to discover.
+          </p>
+          <Link to="/create-listing" className="btn-primary mt-5">
+            <FaPlus aria-hidden="true" />
+            Create a listing
+          </Link>
+        </div>
+      ) : (
+        <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {listings.map((listing) => (
+            <ListingCard
+              key={listing._id}
+              listing={listing}
+              actions={
+                <div className="flex gap-2">
                   <Link
                     to={`/update-listing/${listing._id}`}
-                    className="border border-slate-300 px-3 py-1.5 rounded-lg text-sm hover:bg-slate-50"
+                    className="btn-secondary flex-1 px-3 py-2 text-xs"
                   >
                     Edit
                   </Link>
@@ -404,13 +388,14 @@ function MyListings() {
                     type="button"
                     onClick={() => handleDelete(listing._id)}
                     disabled={deletingId === listing._id}
-                    className="border border-red-600 text-red-600 px-3 py-1.5 rounded-lg text-sm hover:bg-red-50 disabled:opacity-60"
+                    className="btn-danger flex-1 px-3 py-2 text-xs"
                   >
-                    {deletingId === listing._id ? "Deleting..." : "Delete"}
+                    <FaTrash aria-hidden="true" />
+                    {deletingId === listing._id ? "Deleting…" : "Delete"}
                   </button>
                 </div>
-              </div>
-            </article>
+              }
+            />
           ))}
         </div>
       )}
@@ -420,17 +405,106 @@ function MyListings() {
 
 export const Profile = () => {
   const { user, setUser } = useUser();
+  const { displayCurrency } = usePreferences();
 
   if (!user) {
-    return <div className="p-3 max-w-lg mx-auto text-center">Loading...</div>;
+    return (
+      <div className="p-10 text-center text-slate-500">Loading profile…</div>
+    );
   }
 
+  const canList = ["agent", "owner"].includes(user.role);
+
   return (
-    <div className="p-3 py-8 max-w-5xl mx-auto">
-      <h1 className="text-3xl text-center font-semibold mb-7">Profile</h1>
-      <div className="max-w-lg mx-auto">
-        <ProfileForm key={user._id} user={user} onUpdate={setUser} />
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+      <section className="card overflow-hidden">
+        <div className="h-24 bg-gradient-to-r from-brand-600 via-brand-500 to-teal-500 sm:h-28" />
+        <div className="flex flex-col gap-5 px-5 pb-5 sm:flex-row sm:items-end sm:justify-between sm:px-7">
+          <div className="flex items-end gap-4">
+            <span className="-mt-10 grid h-20 w-20 shrink-0 place-items-center rounded-2xl border-4 border-white bg-gradient-to-br from-brand-500 to-brand-700 font-display text-2xl font-extrabold text-white shadow-lg">
+              {user.username?.charAt(0).toUpperCase() || "U"}
+            </span>
+            <div className="min-w-0 pb-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate font-display text-2xl font-extrabold tracking-tight text-slate-900">
+                  {user.username}
+                </h1>
+                <RoleBadge role={user.role} />
+              </div>
+              <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
+                <FaEnvelope aria-hidden="true" />
+                {user.email}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2 pb-1">
+            {canList && (
+              <Link to="/create-listing" className="btn-primary">
+                <FaPlus aria-hidden="true" />
+                Create listing
+              </Link>
+            )}
+            {user.role === "admin" && (
+              <Link to="/admin" className="btn-secondary">
+                <FaShieldAlt aria-hidden="true" />
+                Admin dashboard
+              </Link>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+        <section className="card p-5 sm:p-6">
+          <div className="mb-5 border-b border-slate-100 pb-4">
+            <h2 className="section-title">Account settings</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Update your public details and preferred display currency.
+            </p>
+          </div>
+          <ProfileForm key={user._id} user={user} onUpdate={setUser} />
+        </section>
+
+        <aside className="card p-5">
+          <h2 className="section-title text-lg">Account overview</h2>
+          <dl className="mt-4 space-y-3 text-sm">
+            <div className="flex items-center justify-between">
+              <dt className="text-slate-500">Role</dt>
+              <dd className="font-medium text-slate-800">
+                {roleLabel(user.role)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between">
+              <dt className="text-slate-500">Status</dt>
+              <dd className="inline-flex items-center gap-1.5 font-medium text-brand-700">
+                <FaCheckCircle aria-hidden="true" />
+                {user.status || "active"}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between">
+              <dt className="text-slate-500">Display currency</dt>
+              <dd className="font-medium text-slate-800">{displayCurrency}</dd>
+            </div>
+            <div className="flex items-center justify-between">
+              <dt className="text-slate-500">Member since</dt>
+              <dd className="inline-flex items-center gap-1.5 font-medium text-slate-800">
+                <FaCalendarAlt
+                  className="text-slate-400"
+                  aria-hidden="true"
+                />
+                {user.createdAt ? formatDate(user.createdAt) : "—"}
+              </dd>
+            </div>
+          </dl>
+
+          <div className="mt-5 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
+            Your listings are visible to everyone on the home page. You can edit
+            or delete them at any time from the section below.
+          </div>
+        </aside>
       </div>
+
       <MyListings />
     </div>
   );

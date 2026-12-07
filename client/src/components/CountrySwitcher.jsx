@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { FaGlobe } from "react-icons/fa";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   getCountries,
@@ -43,13 +44,14 @@ export const CountrySwitcher = () => {
   };
 
   return (
-    <label className="flex items-center gap-1 text-sm text-slate-700">
+    <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white py-1.5 pl-2 pr-1 text-xs font-medium text-slate-600">
+      <FaGlobe className="text-slate-400" aria-hidden="true" />
       <span className="sr-only">Choose country</span>
       <select
         value={selected}
         onChange={handleChange}
         aria-label="Choose country"
-        className="bg-slate-100 border border-slate-300 rounded-lg p-1.5 max-w-[9rem]"
+        className="max-w-[8.5rem] cursor-pointer bg-transparent pr-1 outline-none"
       >
         <option value="">Global</option>
         {countries.map((country) => (

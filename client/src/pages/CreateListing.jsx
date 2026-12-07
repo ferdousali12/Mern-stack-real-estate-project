@@ -1,7 +1,18 @@
 ﻿import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { useUser } from "../context/user-context.js";
+import {
+  FaArrowLeft,
+  FaBuilding,
+  FaCheckCircle,
+  FaCouch,
+  FaImage,
+  FaInfoCircle,
+  FaMoneyBillWave,
+  FaParking,
+  FaRulerCombined,
+} from "react-icons/fa";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { LocationPicker } from "../components/LocationPicker.jsx";
+import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
 import {
   AREA_UNIT_OPTIONS,
@@ -35,9 +46,6 @@ const initialFormData = {
   offer: false,
   images: "",
 };
-
-const inputClass = (hasError) =>
-  `border p-3 rounded-lg ${hasError ? "border-red-500" : ""}`;
 
 const PROPERTY_KINDS = [
   { value: "house", label: "House" },
@@ -146,6 +154,38 @@ const validateForm = (formData) => {
 
   return errors;
 };
+
+const inputClass = (hasError) => `field ${hasError ? "field-error" : ""}`;
+
+function Section({ icon: Icon, title, description, children }) {
+  return (
+    <section className="card p-5 sm:p-6">
+      <div className="mb-5 flex items-start gap-3 border-b border-slate-100 pb-4">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+          <Icon aria-hidden="true" />
+        </span>
+        <div>
+          <h2 className="font-display text-lg font-bold tracking-tight text-slate-900">
+            {title}
+          </h2>
+          {description && (
+            <p className="mt-0.5 text-sm text-slate-500">{description}</p>
+          )}
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+    </section>
+  );
+}
+
+function FieldLabel({ children, required = false }) {
+  return (
+    <span className="field-label">
+      {children}
+      {required && <span className="ml-0.5 text-red-500">*</span>}
+    </span>
+  );
+}
 
 export const CreateListing = () => {
   const { id } = useParams();
@@ -334,93 +374,124 @@ export const CreateListing = () => {
   };
 
   if (loading) {
-    return <div className="text-center p-10">Loading listing...</div>;
+    return <div className="p-10 text-center text-slate-500">Loading listing…</div>;
   }
 
   return (
-    <div className="p-3 max-w-3xl mx-auto">
-      <h1 className="text-3xl text-center font-semibold my-7">
-        {id ? "Update listing" : "Create listing"}
-      </h1>
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:py-10">
+      <Link
+        to={id ? `/listing/${id}` : "/profile"}
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition hover:text-brand-700"
+      >
+        <FaArrowLeft aria-hidden="true" />
+        {id ? "Back to listing" : "Back to profile"}
+      </Link>
 
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
-        <label className="flex flex-col gap-1" htmlFor="name">
-          <span className="font-medium text-slate-700">Listing name</span>
-          <input
-            type="text"
-            id="name"
-            required
-            minLength={3}
-            placeholder="Listing name"
-            className={inputClass(fieldErrors.name)}
-            value={formData.name}
-            onChange={handleChange}
-            aria-invalid={Boolean(fieldErrors.name)}
-            aria-describedby={fieldErrors.name ? "name-error" : undefined}
-          />
-          {fieldErrors.name && (
-            <p id="name-error" className="text-sm text-red-600" role="alert">
-              {fieldErrors.name}
-            </p>
-          )}
-        </label>
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl font-extrabold tracking-tight text-slate-900">
+            {id ? "Update listing" : "Create a listing"}
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {id
+              ? "Keep the details fresh so buyers always see accurate information."
+              : "Add clear photos and accurate details to attract the right buyers."}
+          </p>
+        </div>
+        <span className="chip">
+          <FaCheckCircle className="text-brand-600" aria-hidden="true" />
+          {role === "admin" ? "Admin" : role === "agent" ? "Agent" : "Owner"}
+        </span>
+      </div>
 
-        <label className="flex flex-col gap-1" htmlFor="description">
-          <span className="font-medium text-slate-700">Description</span>
-          <textarea
-            placeholder="Description"
-            rows="4"
-            className={`${inputClass(fieldErrors.description)} resize-none`}
-            id="description"
-            required
-            minLength={10}
-            value={formData.description}
-            onChange={handleChange}
-            aria-invalid={Boolean(fieldErrors.description)}
-            aria-describedby={
-              fieldErrors.description ? "description-error" : undefined
-            }
-          />
-          {fieldErrors.description && (
-            <p
-              id="description-error"
-              className="text-sm text-red-600"
-              role="alert"
-            >
-              {fieldErrors.description}
-            </p>
-          )}
-        </label>
+      <form className="mt-6 space-y-5" onSubmit={handleSubmit} noValidate>
+        <Section
+          icon={FaInfoCircle}
+          title="Basic information"
+          description="What is the property called and how would you describe it?"
+        >
+          <label className="flex flex-col gap-1.5 sm:col-span-2" htmlFor="name">
+            <FieldLabel required>Listing name</FieldLabel>
+            <input
+              type="text"
+              id="name"
+              required
+              minLength={3}
+              placeholder="e.g. Spacious 3-bed apartment in University Town"
+              className={inputClass(fieldErrors.name)}
+              value={formData.name}
+              onChange={handleChange}
+              aria-invalid={Boolean(fieldErrors.name)}
+              aria-describedby={fieldErrors.name ? "name-error" : undefined}
+            />
+            {fieldErrors.name && (
+              <p id="name-error" className="text-sm text-red-600" role="alert">
+                {fieldErrors.name}
+              </p>
+            )}
+          </label>
 
-        <label className="flex flex-col gap-1" htmlFor="address">
-          <span className="font-medium text-slate-700">Address</span>
-          <input
-            type="text"
-            placeholder="Address"
-            className={inputClass(fieldErrors.address)}
-            id="address"
-            required
-            value={formData.address}
-            onChange={handleChange}
-            aria-invalid={Boolean(fieldErrors.address)}
-            aria-describedby={fieldErrors.address ? "address-error" : undefined}
-          />
-          {fieldErrors.address && (
-            <p id="address-error" className="text-sm text-red-600" role="alert">
-              {fieldErrors.address}
-            </p>
-          )}
-        </label>
+          <label
+            className="flex flex-col gap-1.5 sm:col-span-2"
+            htmlFor="description"
+          >
+            <FieldLabel required>Description</FieldLabel>
+            <textarea
+              placeholder="Describe the property, its condition, and what makes it special…"
+              rows="5"
+              className={`${inputClass(fieldErrors.description)} resize-none`}
+              id="description"
+              required
+              minLength={10}
+              value={formData.description}
+              onChange={handleChange}
+              aria-invalid={Boolean(fieldErrors.description)}
+              aria-describedby={
+                fieldErrors.description ? "description-error" : undefined
+              }
+            />
+            {fieldErrors.description && (
+              <p
+                id="description-error"
+                className="text-sm text-red-600"
+                role="alert"
+              >
+                {fieldErrors.description}
+              </p>
+            )}
+          </label>
 
-        <LocationPicker
-          value={formData.location}
-          onChange={handleLocationChange}
-          errors={{ country: fieldErrors.locationCountry }}
-        />
+          <label
+            className="flex flex-col gap-1.5 sm:col-span-2"
+            htmlFor="address"
+          >
+            <FieldLabel required>Address</FieldLabel>
+            <input
+              type="text"
+              placeholder="Street, area, city"
+              className={inputClass(fieldErrors.address)}
+              id="address"
+              required
+              value={formData.address}
+              onChange={handleChange}
+              aria-invalid={Boolean(fieldErrors.address)}
+              aria-describedby={fieldErrors.address ? "address-error" : undefined}
+            />
+            {fieldErrors.address && (
+              <p id="address-error" className="text-sm text-red-600" role="alert">
+                {fieldErrors.address}
+              </p>
+            )}
+          </label>
+        </Section>
 
-        <div className="grid sm:grid-cols-2 gap-4">
-          <label className="flex flex-col gap-1" htmlFor="regularPrice">
-            <span className="font-medium text-slate-700">Regular price</span>
+        <Section
+          icon={FaMoneyBillWave}
+          title="Pricing & availability"
+          description="Set the price, currency, and listing status."
+        >
+          <label className="flex flex-col gap-1.5" htmlFor="regularPrice">
+            <FieldLabel required>Regular price</FieldLabel>
             <input
               type="number"
               min="1"
@@ -446,11 +517,11 @@ export const CreateListing = () => {
             )}
           </label>
 
-          <label className="flex flex-col gap-1" htmlFor="currency">
-            <span className="font-medium text-slate-700">Currency</span>
+          <label className="flex flex-col gap-1.5" htmlFor="currency">
+            <FieldLabel>Currency</FieldLabel>
             <select
               id="currency"
-              className="border p-3 rounded-lg bg-white"
+              className="field"
               value={formData.currency}
               onChange={handleChange}
             >
@@ -462,14 +533,12 @@ export const CreateListing = () => {
             </select>
           </label>
 
-          <label className="flex flex-col gap-1" htmlFor="discountPrice">
-            <span className="font-medium text-slate-700">
-              Discount price (optional)
-            </span>
+          <label className="flex flex-col gap-1.5" htmlFor="discountPrice">
+            <FieldLabel>Discount price (optional)</FieldLabel>
             <input
               type="number"
               min="1"
-              placeholder="Discount price (optional)"
+              placeholder="Discounted price"
               className={inputClass(fieldErrors.discountPrice)}
               id="discountPrice"
               value={formData.discountPrice}
@@ -490,12 +559,28 @@ export const CreateListing = () => {
             )}
           </label>
 
+          <label className="flex flex-col gap-1.5" htmlFor="listingStatus">
+            <FieldLabel>Listing status</FieldLabel>
+            <select
+              id="listingStatus"
+              className="field"
+              value={formData.listingStatus}
+              onChange={handleChange}
+            >
+              {LISTING_STATUSES.map((status) => (
+                <option key={status.value} value={status.value}>
+                  {status.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
           {formData.type === "rent" && (
-            <label className="flex flex-col gap-1" htmlFor="rentPeriod">
-              <span className="font-medium text-slate-700">Rent period</span>
+            <label className="flex flex-col gap-1.5" htmlFor="rentPeriod">
+              <FieldLabel>Rent period</FieldLabel>
               <select
                 id="rentPeriod"
-                className="border p-3 rounded-lg bg-white"
+                className="field"
                 value={formData.rentPeriod}
                 onChange={handleChange}
               >
@@ -507,9 +592,15 @@ export const CreateListing = () => {
               </select>
             </label>
           )}
+        </Section>
 
-          <label className="flex flex-col gap-1" htmlFor="beds">
-            <span className="font-medium text-slate-700">Bedrooms</span>
+        <Section
+          icon={FaBuilding}
+          title="Property details"
+          description="Help buyers understand the size, layout, and type of property."
+        >
+          <label className="flex flex-col gap-1.5" htmlFor="beds">
+            <FieldLabel required>Bedrooms</FieldLabel>
             <input
               type="number"
               min="1"
@@ -529,8 +620,8 @@ export const CreateListing = () => {
             )}
           </label>
 
-          <label className="flex flex-col gap-1" htmlFor="baths">
-            <span className="font-medium text-slate-700">Bathrooms</span>
+          <label className="flex flex-col gap-1.5" htmlFor="baths">
+            <FieldLabel required>Bathrooms</FieldLabel>
             <input
               type="number"
               min="1"
@@ -550,8 +641,8 @@ export const CreateListing = () => {
             )}
           </label>
 
-          <label className="flex flex-col gap-1" htmlFor="areaValue">
-            <span className="font-medium text-slate-700">Area (optional)</span>
+          <label className="flex flex-col gap-1.5" htmlFor="areaValue">
+            <FieldLabel>Area (optional)</FieldLabel>
             <div className="flex gap-2">
               <input
                 type="number"
@@ -563,11 +654,13 @@ export const CreateListing = () => {
                 value={formData.areaValue}
                 onChange={handleChange}
                 aria-invalid={Boolean(fieldErrors.areaValue)}
-                aria-describedby={fieldErrors.areaValue ? "areaValue-error" : undefined}
+                aria-describedby={
+                  fieldErrors.areaValue ? "areaValue-error" : undefined
+                }
               />
               <select
                 id="areaUnit"
-                className="border p-3 rounded-lg bg-white"
+                className="field w-auto"
                 value={formData.areaUnit}
                 onChange={handleChange}
                 aria-label="Area unit"
@@ -586,8 +679,40 @@ export const CreateListing = () => {
             )}
           </label>
 
-          <label className="flex flex-col gap-1" htmlFor="floors">
-            <span className="font-medium text-slate-700">Floors (optional)</span>
+          <label className="flex flex-col gap-1.5" htmlFor="propertyKind">
+            <FieldLabel>Property kind</FieldLabel>
+            <select
+              id="propertyKind"
+              className="field"
+              value={formData.propertyKind}
+              onChange={handleChange}
+            >
+              {PROPERTY_KINDS.map((kind) => (
+                <option key={kind.value} value={kind.value}>
+                  {kind.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1.5" htmlFor="furnishing">
+            <FieldLabel>Furnishing</FieldLabel>
+            <select
+              id="furnishing"
+              className="field"
+              value={formData.furnishing}
+              onChange={handleChange}
+            >
+              {FURNISHING_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex flex-col gap-1.5" htmlFor="floors">
+            <FieldLabel>Floors (optional)</FieldLabel>
             <input
               type="number"
               min="0"
@@ -607,8 +732,8 @@ export const CreateListing = () => {
             )}
           </label>
 
-          <label className="flex flex-col gap-1" htmlFor="yearBuilt">
-            <span className="font-medium text-slate-700">Year built (optional)</span>
+          <label className="flex flex-col gap-1.5" htmlFor="yearBuilt">
+            <FieldLabel>Year built (optional)</FieldLabel>
             <input
               type="number"
               min="1800"
@@ -620,157 +745,178 @@ export const CreateListing = () => {
               value={formData.yearBuilt}
               onChange={handleChange}
               aria-invalid={Boolean(fieldErrors.yearBuilt)}
-              aria-describedby={fieldErrors.yearBuilt ? "yearBuilt-error" : undefined}
+              aria-describedby={
+                fieldErrors.yearBuilt ? "yearBuilt-error" : undefined
+              }
             />
             {fieldErrors.yearBuilt && (
-              <p id="yearBuilt-error" className="text-sm text-red-600" role="alert">
+              <p
+                id="yearBuilt-error"
+                className="text-sm text-red-600"
+                role="alert"
+              >
                 {fieldErrors.yearBuilt}
               </p>
             )}
           </label>
+        </Section>
 
-          <label className="flex flex-col gap-1" htmlFor="propertyKind">
-            <span className="font-medium text-slate-700">Property kind</span>
-            <select
-              id="propertyKind"
-              className="border p-3 rounded-lg bg-white"
-              value={formData.propertyKind}
+        <LocationPicker
+          value={formData.location}
+          onChange={handleLocationChange}
+          errors={{ country: fieldErrors.locationCountry }}
+        />
+
+        <Section
+          icon={FaCouch}
+          title="Features & amenities"
+          description="Highlight what makes this property comfortable and convenient."
+        >
+          <label className="flex flex-col gap-1.5 sm:col-span-2" htmlFor="amenities">
+            <FieldLabel>Amenities (comma-separated)</FieldLabel>
+            <input
+              type="text"
+              placeholder="e.g. pool, gym, security, elevator, backup power"
+              className="field"
+              id="amenities"
+              value={formData.amenities}
               onChange={handleChange}
-            >
-              {PROPERTY_KINDS.map((kind) => (
-                <option key={kind.value} value={kind.value}>
-                  {kind.label}
-                </option>
-              ))}
-            </select>
+            />
           </label>
 
-          <label className="flex flex-col gap-1" htmlFor="furnishing">
-            <span className="font-medium text-slate-700">Furnishing</span>
-            <select
-              id="furnishing"
-              className="border p-3 rounded-lg bg-white"
-              value={formData.furnishing}
-              onChange={handleChange}
-            >
-              {FURNISHING_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1" htmlFor="listingStatus">
-            <span className="font-medium text-slate-700">Listing status</span>
-            <select
-              id="listingStatus"
-              className="border p-3 rounded-lg bg-white"
-              value={formData.listingStatus}
-              onChange={handleChange}
-            >
-              {LISTING_STATUSES.map((status) => (
-                <option key={status.value} value={status.value}>
-                  {status.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <label className="flex flex-col gap-1" htmlFor="amenities">
-          <span className="font-medium text-slate-700">
-            Amenities (comma-separated, optional)
-          </span>
-          <input
-            type="text"
-            placeholder="e.g. pool, gym, security, elevator"
-            className="border p-3 rounded-lg"
-            id="amenities"
-            value={formData.amenities}
-            onChange={handleChange}
-          />
-        </label>
-
-        <fieldset className="flex flex-wrap gap-6">
-          <legend className="font-medium text-slate-700 mb-2">Features</legend>
-          <label className="flex items-center gap-2">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-4 transition hover:bg-slate-50">
             <input
               type="checkbox"
               id="parking"
               checked={formData.parking}
               onChange={handleChange}
+              className="mt-0.5 h-4 w-4 accent-brand-600"
             />
-            Parking
+            <span>
+              <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
+                <FaParking className="text-slate-400" aria-hidden="true" />
+                Parking
+              </span>
+              <span className="mt-0.5 block text-xs text-slate-500">
+                A dedicated parking space is available.
+              </span>
+            </span>
           </label>
-          <label className="flex items-center gap-2">
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-4 transition hover:bg-slate-50">
             <input
               type="checkbox"
               id="offer"
               checked={formData.offer}
               onChange={handleChange}
+              className="mt-0.5 h-4 w-4 accent-brand-600"
             />
-            Offer
+            <span>
+              <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
+                <FaCheckCircle className="text-slate-400" aria-hidden="true" />
+                Special offer
+              </span>
+              <span className="mt-0.5 block text-xs text-slate-500">
+                Show the discount price with an offer badge.
+              </span>
+            </span>
           </label>
-        </fieldset>
 
-        {canSetType && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="font-medium text-slate-700 mb-2">
-              Listing type
-            </legend>
-            <div className="flex gap-6">
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  name="type"
-                  value="rent"
-                  checked={formData.type === "rent"}
-                  onChange={handleChange}
-                />
-                Rent
-              </label>
-              {canCreateSale && (
-                <label className="flex items-center gap-2">
+          {canSetType && (
+            <fieldset className="sm:col-span-2">
+              <legend className="field-label mb-2">Listing type</legend>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 transition hover:bg-slate-50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50/60">
                   <input
                     type="radio"
                     name="type"
-                    value="sale"
-                    checked={formData.type === "sale"}
+                    value="rent"
+                    checked={formData.type === "rent"}
                     onChange={handleChange}
+                    className="h-4 w-4 accent-brand-600"
                   />
-                  Sale
+                  <span className="text-sm font-semibold text-slate-800">
+                    Rent
+                  </span>
                 </label>
-              )}
-            </div>
-          </fieldset>
-        )}
+                {canCreateSale && (
+                  <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 transition hover:bg-slate-50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50/60">
+                    <input
+                      type="radio"
+                      name="type"
+                      value="sale"
+                      checked={formData.type === "sale"}
+                      onChange={handleChange}
+                      className="h-4 w-4 accent-brand-600"
+                    />
+                    <span className="text-sm font-semibold text-slate-800">
+                      Sale
+                    </span>
+                  </label>
+                )}
+              </div>
+            </fieldset>
+          )}
+        </Section>
 
-        <label className="flex flex-col gap-1" htmlFor="images">
-          <span className="font-medium text-slate-700">
-            Image URLs (optional)
-          </span>
-          <textarea
-            rows="3"
-            placeholder="Comma-separated image URLs"
-            className="border p-3 rounded-lg resize-none"
-            id="images"
-            value={formData.images}
-            onChange={handleChange}
-          />
-        </label>
-
-        <button
-          disabled={saving}
-          className="bg-slate-700 text-white p-3 rounded-lg uppercase hover:opacity-95 disabled:opacity-80"
+        <Section
+          icon={FaImage}
+          title="Photos"
+          description="Paste direct image URLs. The first image becomes the cover photo."
         >
-          {saving ? "Saving..." : id ? "Update listing" : "Create listing"}
-        </button>
+          <label className="flex flex-col gap-1.5 sm:col-span-2" htmlFor="images">
+            <FieldLabel>Image URLs (optional)</FieldLabel>
+            <textarea
+              rows="3"
+              placeholder="https://example.com/photo-1.jpg, https://example.com/photo-2.jpg"
+              className="field resize-none"
+              id="images"
+              value={formData.images}
+              onChange={handleChange}
+            />
+            <span className="flex items-center gap-1.5 text-xs text-slate-500">
+              <FaRulerCombined aria-hidden="true" />
+              Use landscape images for the best card and gallery results.
+            </span>
+          </label>
+        </Section>
+
         {error && (
-          <p className="text-red-500" role="alert">
+          <p
+            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            role="alert"
+          >
             {error}
           </p>
         )}
+
+        <div className="sticky bottom-4 z-10 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg shadow-slate-900/5 backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+          <p className="hidden items-center gap-1.5 px-2 text-xs text-slate-500 sm:flex">
+            <FaInfoCircle aria-hidden="true" />
+            Fields marked with <span className="text-red-500">*</span> are
+            required.
+          </p>
+          <div className="flex gap-2 sm:ml-auto">
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              className="btn-secondary flex-1 sm:flex-none"
+            >
+              Cancel
+            </button>
+            <button
+              disabled={saving}
+              type="submit"
+              className="btn-primary flex-1 sm:flex-none"
+            >
+              {saving
+                ? "Saving…"
+                : id
+                  ? "Update listing"
+                  : "Publish listing"}
+            </button>
+          </div>
+        </div>
       </form>
     </div>
   );
