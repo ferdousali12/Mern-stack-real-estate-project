@@ -118,8 +118,6 @@ export const Home = () => {
     searchParams.get("sort") || "createdAt_desc",
   ].join("|");
 
-  const [filters, setFilters] = useState(() => readFilters(searchParams));
-  const [heroQuery, setHeroQuery] = useState(searchTerm);
   const [listings, setListings] = useState([]);
   const [total, setTotal] = useState(0);
   const [startIndex, setStartIndex] = useState(0);
@@ -131,6 +129,40 @@ export const Home = () => {
   const [locationStatus, setLocationStatus] = useState("");
   const [showFilters, setShowFilters] = useState(false);
 
+  const [uiState, setUiState] = useState(() => ({
+    key: filtersKey,
+    filters: readFilters(searchParams),
+    heroQuery: searchTerm,
+  }));
+
+  // Reset the filter panel and pagination when the URL changes, derived during
+  // render instead of inside an effect.
+  if (uiState.key !== filtersKey) {
+    setUiState({
+      key: filtersKey,
+      filters: readFilters(searchParams),
+      heroQuery: searchTerm,
+    });
+    setStartIndex(0);
+  }
+
+  const filters = uiState.filters;
+  const heroQuery = uiState.heroQuery;
+
+  const setFilters = (updater) =>
+    setUiState((current) => ({
+      ...current,
+      filters:
+        typeof updater === "function" ? updater(current.filters) : updater,
+    }));
+
+  const setHeroQuery = (updater) =>
+    setUiState((current) => ({
+      ...current,
+      heroQuery:
+        typeof updater === "function" ? updater(current.heroQuery) : updater,
+    }));
+
   useEffect(() => {
     getCountries()
       .then(setCountries)
@@ -138,12 +170,6 @@ export const Home = () => {
         // Country filter stays usable as a plain select fallback.
       });
   }, []);
-
-  useEffect(() => {
-    setFilters(readFilters(searchParams));
-    setHeroQuery(searchParams.get("searchTerm") || "");
-    setStartIndex(0);
-  }, [searchParams, filtersKey]);
 
   useEffect(() => {
     const controller = new AbortController();

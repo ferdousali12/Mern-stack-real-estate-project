@@ -8,6 +8,7 @@ import {
   FaRulerCombined,
 } from "react-icons/fa";
 import { usePreferences } from "../context/preferences-context.js";
+import { FavoriteButton } from "./FavoriteButton.jsx";
 import {
   formatArea,
   formatConvertedMoney,
@@ -15,10 +16,30 @@ import {
   RENT_PERIOD_LABELS,
 } from "../utils/format.js";
 
+const STATUS_LABELS = {
+  draft: "Draft",
+  pending: "Pending review",
+  active: "Active",
+  sold: "Sold",
+  rented: "Rented",
+  archived: "Archived",
+};
+
+const STATUS_TONES = {
+  draft: "bg-slate-700 text-white",
+  pending: "bg-amber-400 text-amber-950",
+  sold: "bg-slate-900 text-white",
+  rented: "bg-brand-600 text-white",
+  archived: "bg-slate-500 text-white",
+};
+
 export function ListingCard({ listing, actions }) {
   const { displayCurrency, rates } = usePreferences();
 
-  const price = listing.offer ? listing.discountPrice : listing.regularPrice;
+  const price =
+    listing.offer && listing.discountPrice
+      ? listing.discountPrice
+      : listing.regularPrice;
   const period =
     listing.type === "rent"
       ? RENT_PERIOD_LABELS[listing.rentPeriod] || "/ month"
@@ -33,7 +54,7 @@ export function ListingCard({ listing, actions }) {
       .join(", ") || listing.address;
 
   return (
-    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-slate-900/5">
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-slate-900/5">
       <Link
         to={`/listing/${listing._id}`}
         className="relative block aspect-[4/3] overflow-hidden bg-slate-100"
@@ -68,7 +89,24 @@ export function ListingCard({ listing, actions }) {
             {PROPERTY_KIND_LABELS[listing.propertyKind] || listing.propertyKind}
           </span>
         )}
+
+        {listing.listingStatus && listing.listingStatus !== "active" && (
+          <span
+            className={`absolute bottom-3 right-3 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide backdrop-blur ${
+              STATUS_TONES[listing.listingStatus] || "bg-slate-900 text-white"
+            }`}
+          >
+            {STATUS_LABELS[listing.listingStatus] || listing.listingStatus}
+          </span>
+        )}
       </Link>
+
+      <div className="absolute right-3 top-3 z-10">
+        <FavoriteButton
+          listingId={listing._id}
+          initialCount={listing.favoriteCount || 0}
+        />
+      </div>
 
       <div className="flex flex-1 flex-col gap-3 p-4">
         <div>

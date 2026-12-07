@@ -2,22 +2,28 @@
 import express from "express";
 import mongoose from "mongoose";
 import cookieParser from "cookie-parser";
+import path from "node:path";
 import authrouter from "./routes/auth.route.js";
 import userrouter from "./routes/user.route.js";
 import listingrouter from "./routes/listing.route.js";
 import adminrouter from "./routes/admin.route.js";
 import locationrouter from "./routes/location.route.js";
 import exchangeRateRouter from "./routes/exchangeRate.route.js";
+import inquiryRouter from "./routes/inquiry.route.js";
 import User from "./model/user.model.js";
 import { normalizeEmails } from "./migrations/normalizeEmails.js";
 import { applyLocationDefaults } from "./migrations/locationDefaults.js";
 import { applyListingPhase3Defaults } from "./migrations/listingPhase3Defaults.js";
+import { applyListingStatusDefaults } from "./migrations/listingStatusDefaults.js";
 import { startExchangeRateScheduler } from "./services/exchangeRates.js";
 
 const app = express();
 
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
+
+// Serve locally stored listing images (used when Cloudinary is not configured).
+app.use("/uploads", express.static(path.resolve(process.cwd(), "api/uploads")));
 
 mongoose
   .connect(process.env.MONGO_URI || "mongodb://127.0.0.1:27017/estate")
@@ -43,6 +49,7 @@ mongoose
       await normalizeEmails();
       await applyLocationDefaults();
       await applyListingPhase3Defaults();
+      await applyListingStatusDefaults();
     } catch (err) {
       console.error("Startup migration error:", err);
     }
@@ -57,6 +64,7 @@ app.use("/api/listing", listingrouter);
 app.use("/api/locations", locationrouter);
 app.use("/api/rates", exchangeRateRouter);
 app.use("/api/admin", adminrouter);
+app.use("/api/inquiry", inquiryRouter);
 
 // Lightweight status check used by the client banner. The browser can only
 // reach MongoDB through this API, so this is the source of truth for
@@ -70,8 +78,14 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use((err, req, res, next) => {
-  let statusCode = err.statusCode || 500;
+  let statusCode = err.statusCode || err.status || 500;
   let message = err.message || "Internal Server Error";
+
+  if (err.type === "entity.too.large") {
+    statusCode = 413;
+    message =
+      "That request is too large. Images are uploaded separately and each must be 5 MB or smaller.";
+  }
 
   if (err.code === 11000) {
     statusCode = 409;

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FaEye, FaEyeSlash, FaLock, FaEnvelope } from "react-icons/fa";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthShell } from "../components/AuthShell.jsx";
 import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
@@ -13,6 +13,12 @@ const inputClass = (hasError) =>
 
 export const SignIn = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirect = searchParams.get("redirect");
+  const safeRedirect =
+    redirect && redirect.startsWith("/") && !redirect.startsWith("//")
+      ? redirect
+      : null;
   const { setUser } = useUser();
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [fieldErrors, setFieldErrors] = useState({});
@@ -79,11 +85,15 @@ export const SignIn = () => {
       const signedInUser = { ...data, role: data.role || "buyer" };
       setUser(signedInUser);
 
-      navigate(signedInUser.role === "buyer" ? "/" : "/profile", {
-        state: {
-          welcomeMessage: `Welcome back, ${signedInUser.username} (${roleLabel(signedInUser.role)})`,
-        },
-      });
+      if (safeRedirect) {
+        navigate(safeRedirect);
+      } else {
+        navigate(signedInUser.role === "buyer" ? "/" : "/profile", {
+          state: {
+            welcomeMessage: `Welcome back, ${signedInUser.username} (${roleLabel(signedInUser.role)})`,
+          },
+        });
+      }
     } catch (err) {
       setError(friendlyErrorMessage(err));
     } finally {
@@ -99,7 +109,7 @@ export const SignIn = () => {
         <p className="text-slate-500">
           Don&apos;t have an account?{" "}
           <Link
-            to="/sign-up"
+            to={safeRedirect ? `/sign-up?redirect=${encodeURIComponent(safeRedirect)}` : "/sign-up"}
             className="font-semibold text-brand-700 hover:underline"
           >
             Create one free

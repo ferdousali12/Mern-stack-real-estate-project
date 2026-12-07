@@ -18,6 +18,24 @@ export const verifyUser = (req, res, next) => {
   }
 };
 
+/**
+ * Best-effort auth for public endpoints: a valid cookie sets req.user, but a
+ * missing or invalid cookie is not an error. Never blocks the request.
+ */
+export const optionalUser = (req, res, next) => {
+  const token = req.cookies?.access_token;
+
+  if (!token) return next();
+
+  try {
+    req.user = jwt.verify(token, process.env.JWT_SECRET);
+  } catch {
+    // Ignore invalid/expired sessions for public reads.
+  }
+
+  next();
+};
+
 export const requireRole =
   (...roles) =>
   async (req, res, next) => {

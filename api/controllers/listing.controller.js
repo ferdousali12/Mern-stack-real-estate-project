@@ -1,5 +1,6 @@
 ﻿import { isValidObjectId } from "mongoose";
 import Listing from "../model/listing.model.js";
+import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
 import {
   DEFAULT_CURRENCY,
@@ -10,6 +11,7 @@ import {
   SUPPORTED_CURRENCIES,
 } from "../utils/listingConstants.js";
 import { convertToUsd, getExchangeRates } from "../services/exchangeRates.js";
+import { deleteStoredImages, storeImage } from "../utils/mediaStorage.js";
 
 const toBoolean = (value) => value === true || value === "true";
 
@@ -270,13 +272,74 @@ const getOwnerId = (listing) =>
 const validateListingId = (id) =>
   isValidObjectId(id) ? null : errorHandler(404, "Listing not found");
 
+const loadRequester = async (req) => {
+  if (!req.user?.id) return null;
+
+  const user = await User.findById(req.user.id).select(
+    "username role status phone email",
+  );
+
+  if (!user || user.status === "disabled") return null;
+  return user;
+};
+
+const isOwnerOrAdmin = (listing, requester) => {
+  if (!requester) return false;
+  return (
+    requester.role === "admin" ||
+    String(getOwnerId(listing)) === String(requester._id)
+  );
+};
+
+const canViewListing = (listing, requester) =>
+  listing.listingStatus === "active" || isOwnerOrAdmin(listing, requester);
+
+const toSafePoster = (user) => {
+  if (!user) return null;
+
+  return {
+    username: user.username,
+    role: user.role,
+    agencyName: user.agencyName || "",
+    languages: Array.isArray(user.languages) ? user.languages : [],
+    memberSince: user.createdAt,
+    hasPhone: Boolean(user.phone),
+  };
+};
+
+export const uploadListingImages = async (req, res, next) => {
+  try {
+    const files = Array.isArray(req.files) ? req.files : [];
+
+    if (files.length === 0) {
+      return next(errorHandler(400, "Choose at least one image to upload"));
+    }
+
+    const stored = [];
+
+    for (const file of files) {
+      stored.push(await storeImage(file));
+    }
+
+    res.status(201).json({
+      success: true,
+      images: stored.map((item) => item.url),
+      files: stored,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const createListing = async (req, res, next) => {
   try {
     const role = req.authUser.role;
     const listingType = req.body.type;
 
-    if (!["agent", "owner"].includes(role)) {
-      return next(errorHandler(403, "Only agents and owners can create listings"));
+    if (!["admin", "agent", "owner"].includes(role)) {
+      return next(
+        errorHandler(403, "Only admins, agents and owners can create listings"),
+      );
     }
 
     if (role === "owner" && listingType === "sale") {
@@ -292,7 +355,14 @@ export const createListing = async (req, res, next) => {
     const currency = normalizeCurrency(req.body.currency) || DEFAULT_CURRENCY;
     const priceUsd = await computePriceUsd(req.body.regularPrice, currency);
 
-    const listing = new Listing(buildListingData(req.body, req.user.id, priceUsd));
+    const listingData = buildListingData(req.body, req.user.id, priceUsd);
+
+    // Marketplace policy: agent and owner submissions need review, admins go
+    // live immediately. Never trust a client-supplied status here.
+    listingData.listingStatus = role === "admin" ? "active" : "pending";
+    listingData.featured = role === "admin" ? toBoolean(req.body.featured) : false;
+
+    const listing = new Listing(listingData);
     await listing.save();
 
     res.status(201).json(listing);
@@ -312,7 +382,88 @@ export const getListing = async (req, res, next) => {
       return next(errorHandler(404, "Listing not found"));
     }
 
+    const requester = await loadRequester(req);
+    if (!canViewListing(listing, requester)) {
+      return next(errorHandler(404, "Listing not found"));
+    }
+
     res.status(200).json(listing);
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * Public detail payload: the listing plus a privacy-safe poster summary.
+ * Email, password, and the raw phone number never appear here.
+ */
+export const getPublicListing = async (req, res, next) => {
+  try {
+    const idError = validateListingId(req.params.id);
+    if (idError) return next(idError);
+
+    const listing = await Listing.findById(req.params.id).populate(
+      "userRef",
+      "username role agencyName languages createdAt phone",
+    );
+
+    if (!listing) {
+      return next(errorHandler(404, "Listing not found"));
+    }
+
+    const requester = await loadRequester(req);
+    if (!canViewListing(listing, requester)) {
+      return next(errorHandler(404, "Listing not found"));
+    }
+
+    const posterUser =
+      listing.userRef && typeof listing.userRef === "object"
+        ? listing.userRef
+        : null;
+    const payload = listing.toObject({ virtuals: true });
+
+    if (posterUser) {
+      payload.userRef = posterUser._id;
+    }
+
+    res.status(200).json({
+      listing: payload,
+      poster: toSafePoster(posterUser),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const revealListingPhone = async (req, res, next) => {
+  try {
+    const idError = validateListingId(req.params.id);
+    if (idError) return next(idError);
+
+    const listing = await Listing.findById(req.params.id).populate(
+      "userRef",
+      "phone",
+    );
+
+    if (!listing) {
+      return next(errorHandler(404, "Listing not found"));
+    }
+
+    const requester = await loadRequester(req);
+    if (!canViewListing(listing, requester)) {
+      return next(errorHandler(404, "Listing not found"));
+    }
+
+    const phone = listing.userRef?.phone;
+    if (!phone) {
+      return next(
+        errorHandler(404, "This poster has not shared a phone number yet"),
+      );
+    }
+
+    await Listing.updateOne({ _id: listing._id }, { $inc: { phoneReveals: 1 } });
+
+    res.status(200).json({ phone, phoneReveals: listing.phoneReveals + 1 });
   } catch (err) {
     next(err);
   }
@@ -320,6 +471,9 @@ export const getListing = async (req, res, next) => {
 
 export const getListings = async (req, res, next) => {
   try {
+    const requester = await loadRequester(req);
+    const isAdmin = requester?.role === "admin";
+
     const requestedLimit = toNumberOrUndefined(req.query.limit) ?? 12;
     const limit = Math.min(Math.max(requestedLimit, 1), 50);
     const startIndex = Math.max(toNumberOrUndefined(req.query.startIndex) ?? 0, 0);
@@ -336,6 +490,8 @@ export const getListings = async (req, res, next) => {
     const type = ["rent", "sale"].includes(req.query.type) ? req.query.type : undefined;
     const propertyKind = normalizeEnum(req.query.propertyKind, PROPERTY_KINDS);
     const listingStatus = normalizeEnum(req.query.listingStatus, LISTING_STATUSES);
+    const wantsAllStatuses =
+      isAdmin && String(req.query.listingStatus || "").toLowerCase() === "all";
     const rentPeriod = normalizeEnum(req.query.rentPeriod, RENT_PERIODS);
 
     const country =
@@ -373,8 +529,11 @@ export const getListings = async (req, res, next) => {
     if (baths !== undefined) query.baths = { $gte: baths };
     if (/^[A-Z]{2}$/.test(country)) query["location.country"] = country;
 
-    // Public listing feed shows active listings by default.
-    query.listingStatus = listingStatus || "active";
+    // Public feeds only ever expose active listings. Admins may request a
+    // specific lifecycle status (or all of them) for moderation screens.
+    if (!wantsAllStatuses) {
+      query.listingStatus = isAdmin && listingStatus ? listingStatus : "active";
+    }
 
     if (region) {
       query["location.region"] = {
@@ -508,6 +667,12 @@ export const updateListing = async (req, res, next) => {
     const updateData = buildListingData(mergedData, undefined, priceUsd);
     const unsetData = {};
 
+    // Posters cannot change the lifecycle state through a normal edit. Admins
+    // keep that ability (the dedicated status endpoint is preferred).
+    if (req.authUser.role !== "admin") {
+      updateData.listingStatus = listing.listingStatus;
+    }
+
     if (
       Object.prototype.hasOwnProperty.call(req.body, "discountPrice") &&
       updateData.discountPrice === undefined
@@ -547,6 +712,15 @@ export const updateListing = async (req, res, next) => {
       { new: true },
     );
 
+    // Clean up any stored images that were removed from the listing.
+    const nextImages = new Set(normalizeImages(updatedListing?.images));
+    const removedImages = normalizeImages(listing.images).filter(
+      (url) => !nextImages.has(url),
+    );
+    if (removedImages.length > 0) {
+      deleteStoredImages(removedImages).catch(() => {});
+    }
+
     res.status(200).json(updatedListing);
   } catch (err) {
     next(err);
@@ -574,7 +748,115 @@ export const deleteListing = async (req, res, next) => {
 
     await Listing.findByIdAndDelete(req.params.id);
 
+    // Remove any locally stored or Cloudinary-hosted images for this listing.
+    deleteStoredImages(normalizeImages(listing.images)).catch(() => {});
+
     res.status(200).json("Listing deleted");
+  } catch (err) {
+    next(err);
+  }
+};
+
+const POSTER_ACTION_TARGETS = ["active", "sold", "rented", "archived"];
+
+/**
+ * Poster lifecycle actions (mark sold/rented, archive, reactivate) plus admin
+ * moderation (approve, reject, archive). Kept separate from the edit endpoint
+ * so listing details and lifecycle state cannot be changed by accident.
+ */
+export const updateListingStatus = async (req, res, next) => {
+  try {
+    const idError = validateListingId(req.params.id);
+    if (idError) return next(idError);
+
+    const targetStatus = normalizeText(req.body.status).toLowerCase();
+
+    if (!LISTING_STATUSES.includes(targetStatus)) {
+      return next(errorHandler(400, "Invalid listing status"));
+    }
+
+    const listing = await Listing.findById(req.params.id);
+    if (!listing) {
+      return next(errorHandler(404, "Listing not found"));
+    }
+
+    const role = req.authUser.role;
+    const isAdmin = role === "admin";
+    const isOwner = String(getOwnerId(listing)) === String(req.user.id);
+
+    if (!isAdmin && !isOwner) {
+      return next(errorHandler(403, "You can only manage your own listings"));
+    }
+
+    const rejectionReason = normalizeText(req.body.rejectionReason);
+
+    if (isAdmin) {
+      listing.listingStatus = targetStatus;
+
+      if (targetStatus === "archived") {
+        if (rejectionReason) listing.rejectionReason = rejectionReason;
+      } else {
+        listing.rejectionReason = undefined;
+      }
+    } else {
+      if (role === "owner" && listing.type !== "rent") {
+        return next(errorHandler(403, "Owners can only manage rent listings"));
+      }
+
+      if (!POSTER_ACTION_TARGETS.includes(targetStatus)) {
+        return next(
+          errorHandler(403, "You cannot move a listing to that status"),
+        );
+      }
+
+      if (targetStatus === "sold" && listing.type !== "sale") {
+        return next(errorHandler(400, "Only sale listings can be marked sold"));
+      }
+
+      if (targetStatus === "rented" && listing.type !== "rent") {
+        return next(
+          errorHandler(400, "Only rental listings can be marked rented"),
+        );
+      }
+
+      if (
+        targetStatus === "active" &&
+        ["pending", "draft"].includes(listing.listingStatus)
+      ) {
+        return next(
+          errorHandler(403, "This listing is waiting for admin approval"),
+        );
+      }
+
+      listing.listingStatus = targetStatus;
+      listing.rejectionReason = undefined;
+    }
+
+    await listing.save();
+
+    res.status(200).json(listing);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const toggleListingFeatured = async (req, res, next) => {
+  try {
+    const idError = validateListingId(req.params.id);
+    if (idError) return next(idError);
+
+    const featured = toBoolean(req.body.featured);
+    const listing = await Listing.findByIdAndUpdate(
+      req.params.id,
+      { $set: { featured } },
+      { new: true },
+    );
+
+    if (!listing) {
+      return next(errorHandler(404, "Listing not found"));
+    }
+
+    res.status(200).json(listing);
   } catch (err) {
     next(err);
   }

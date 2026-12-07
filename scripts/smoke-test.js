@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
 import User from "../api/model/user.model.js";
 import Listing from "../api/model/listing.model.js";
+import Inquiry from "../api/model/inquiry.model.js";
 
 const BASE_URL = process.env.API_URL || "http://localhost:3000";
 const MONGO_URI =
@@ -42,8 +43,8 @@ const expect = (name, condition, detail = "") => {
   }
 };
 
-const request = async (route, { method = "GET", body, cookie } = {}) => {
-  const headers = {};
+const request = async (route, { method = "GET", body, cookie, headers: extraHeaders } = {}) => {
+  const headers = { ...(extraHeaders || {}) };
   if (body) headers["Content-Type"] = "application/json";
   if (cookie) headers.Cookie = cookie;
 
@@ -112,8 +113,16 @@ const searchRoute = (overrides = {}) => {
 };
 
 const run = async () => {
+  // 0. Health check: the API and its database connection should be live.
+  let res = await request("/api/health");
+  expect(
+    "health endpoint reports a live database",
+    res.status === 200 && res.data?.success === true && res.data?.db === true,
+    `status ${res.status} db=${res.data?.db}`,
+  );
+
   // 1. Auth: sign up an owner.
-  let res = await request("/api/auth/signup", {
+  res = await request("/api/auth/signup", {
     method: "POST",
     body: ownerUser,
   });
@@ -202,9 +211,13 @@ const run = async () => {
     `currency=${first.data?.currency} priceUsd=${first.data?.priceUsd}`,
   );
   expect(
+    "owner submissions start pending",
+    first.data?.listingStatus === "pending",
+    `status=${first.data?.listingStatus}`,
+  );
+  expect(
     "created listing stores phase-3 fields",
     first.data?.propertyKind === "apartment" &&
-      first.data?.listingStatus === "active" &&
       first.data?.rentPeriod === "month" &&
       Number(first.data?.areaSqm) === 120 &&
       Number(first.data?.floors) === 2 &&
@@ -212,7 +225,161 @@ const run = async () => {
   );
 
   res = await request(searchRoute());
-  expect("list all created listings", res.data?.total === 3, `total ${res.data?.total}`);
+  expect(
+    "pending listings are hidden from public search",
+    res.data?.total === 0,
+    `total ${res.data?.total}`,
+  );
+
+  // Promote the owner to admin, then approve the pending submissions.
+  execFileSync(
+    process.execPath,
+    ["scripts/create-admin.js", ownerUser.username, ownerUser.email],
+    { cwd: REPO_ROOT, stdio: "pipe" },
+  );
+
+  res = await request("/api/auth/me", { cookie: ownerCookie });
+  expect("owner account is promoted to admin", res.data?.role === "admin", res.data?.role);
+
+  for (const id of createdListingIds) {
+    res = await request(`/api/listing/${id}/status`, {
+      method: "PATCH",
+      cookie: ownerCookie,
+      body: { status: "active" },
+    });
+    expect(
+      `admin can approve listing ${id.slice(-4)}`,
+      res.status === 200 && res.data?.listingStatus === "active",
+      `status ${res.status}`,
+    );
+  }
+
+  res = await request(searchRoute());
+  expect("list all approved listings", res.data?.total === 3, `total ${res.data?.total}`);
+
+  // 2a. Contact card: safe public poster fields, then phone reveal.
+  const publicListingId = createdListingIds[0];
+
+  res = await request("/api/auth/me", { cookie: ownerCookie });
+  const posterId = res.data?._id;
+
+  res = await request(`/api/user/${posterId}/update`, {
+    method: "PUT",
+    cookie: ownerCookie,
+    body: {
+      phone: "+923001234567",
+      agencyName: "Smoke Realty",
+      languages: ["English", "Urdu"],
+    },
+  });
+  expect(
+    "save poster contact fields",
+    res.status === 200 &&
+      res.data?.phone === "+923001234567" &&
+      res.data?.agencyName === "Smoke Realty",
+    `status ${res.status}`,
+  );
+
+  res = await request(`/api/listing/${publicListingId}/public`);
+  const posterKeys = Object.keys(res.data?.poster || {});
+  expect(
+    "public listing shows safe poster fields only",
+    res.status === 200 &&
+      res.data?.poster?.agencyName === "Smoke Realty" &&
+      res.data?.poster?.hasPhone === true &&
+      !posterKeys.includes("phone") &&
+      !posterKeys.includes("email") &&
+      !posterKeys.includes("password"),
+    `status ${res.status} keys=${posterKeys.join(",")}`,
+  );
+
+  res = await request(`/api/listing/${publicListingId}/reveal-phone`, {
+    method: "POST",
+    body: {},
+  });
+  expect(
+    "reveal phone returns the poster number",
+    res.status === 200 &&
+      res.data?.phone === "+923001234567" &&
+      res.data?.phoneReveals === 1,
+    `status ${res.status} reveals=${res.data?.phoneReveals}`,
+  );
+
+  // 2b. Public inquiries: honeypot, duplicate rule, and rate limiting.
+  const inquiryBody = {
+    listingId: createdListingIds[0],
+    name: `Smoke Buyer ${suffix}`,
+    phone: "+923001234567",
+    email: `smoke_inquiry_${suffix}@example.com`,
+    message: "Is this listing still available?",
+    website: "",
+  };
+
+  res = await request("/api/inquiry", {
+    method: "POST",
+    body: { ...inquiryBody, website: "http://spam.example" },
+    headers: { "x-forwarded-for": `hp-${suffix}` },
+  });
+  expect(
+    "inquiry honeypot is silently accepted",
+    res.status === 200 && res.data?.success === true && !res.data?.duplicate,
+    `status ${res.status}`,
+  );
+
+  res = await request("/api/inquiry", {
+    method: "POST",
+    body: inquiryBody,
+    headers: { "x-forwarded-for": `dup-${suffix}` },
+  });
+  expect("create inquiry", res.status === 201, `status ${res.status}`);
+
+  res = await request("/api/inquiry", {
+    method: "POST",
+    body: inquiryBody,
+    headers: { "x-forwarded-for": `dup-${suffix}` },
+  });
+  expect(
+    "duplicate inquiry within 7 days is merged",
+    res.status === 200 && res.data?.duplicate === true,
+    `status ${res.status} duplicate=${res.data?.duplicate}`,
+  );
+
+  res = await request(
+    `/api/inquiry?listingId=${createdListingIds[0]}&search=${encodeURIComponent(
+      `Smoke Buyer ${suffix}`,
+    )}`,
+    { cookie: ownerCookie },
+  );
+  expect(
+    "honeypot did not create an inquiry record",
+    res.status === 200 && res.data?.total === 1,
+    `status ${res.status} total=${res.data?.total}`,
+  );
+
+  const rateLimitKey = `rate-${suffix}`;
+  for (let index = 0; index < 5; index += 1) {
+    res = await request("/api/inquiry", {
+      method: "POST",
+      body: inquiryBody,
+      headers: { "x-forwarded-for": rateLimitKey },
+    });
+  }
+  expect(
+    "fifth inquiry in the window is still accepted",
+    res.status === 200 || res.status === 201,
+    `status ${res.status}`,
+  );
+
+  res = await request("/api/inquiry", {
+    method: "POST",
+    body: inquiryBody,
+    headers: { "x-forwarded-for": rateLimitKey },
+  });
+  expect(
+    "inquiry rate limit blocks the sixth request",
+    res.status === 429,
+    `status ${res.status}`,
+  );
 
   res = await request("/api/locations/countries");
   expect(
@@ -422,15 +589,9 @@ const run = async () => {
     `status ${res.status} currency=${res.data?.preferredCurrency}`,
   );
 
-  // 4. Admin endpoints and the create-admin script.
-  execFileSync(
-    process.execPath,
-    ["scripts/create-admin.js", ownerUser.username, ownerUser.email],
-    { cwd: REPO_ROOT, stdio: "pipe" },
-  );
-
+  // 4. Admin endpoints.
   res = await request("/api/auth/me", { cookie: ownerCookie });
-  expect("promote user to admin", res.data?.role === "admin", res.data?.role);
+  expect("promoted account can moderate", res.data?.role === "admin", res.data?.role);
 
   res = await request("/api/admin/users", { cookie: ownerCookie });
   expect(
@@ -482,6 +643,90 @@ const run = async () => {
     `status ${agentListing.status}`,
   );
   if (agentListing.data?._id) createdListingIds.push(agentListing.data._id);
+  const agentListingId = agentListing.data?._id;
+
+  expect(
+    "agent submissions start pending",
+    agentListing.data?.listingStatus === "pending",
+    `status=${agentListing.data?.listingStatus}`,
+  );
+
+  const agentSearchRoute = `/api/listing/get?${new URLSearchParams({
+    searchTerm: `Smoke Test ${suffix} Agent Sale`,
+    limit: "50",
+  }).toString()}`;
+
+  res = await request(agentSearchRoute);
+  expect(
+    "pending listing is hidden from the public feed",
+    res.data?.total === 0,
+    `total ${res.data?.total}`,
+  );
+
+  res = await request(`/api/listing/${agentListingId}`, { cookie: buyerCookie });
+  expect(
+    "poster can open their own pending listing",
+    res.status === 200 && res.data?.listingStatus === "pending",
+    `status ${res.status}`,
+  );
+
+  res = await request(`/api/listing/${agentListingId}`, { cookie: ownerCookie });
+  expect(
+    "admin can open a pending listing",
+    res.status === 200,
+    `status ${res.status}`,
+  );
+
+  res = await request(`/api/listing/${agentListingId}/status`, {
+    method: "PATCH",
+    cookie: ownerCookie,
+    body: { status: "active" },
+  });
+  expect(
+    "admin approves the pending agent listing",
+    res.status === 200 && res.data?.listingStatus === "active",
+    `status ${res.status}`,
+  );
+
+  res = await request(agentSearchRoute);
+  expect(
+    "approved listing appears in the public feed",
+    res.data?.total === 1,
+    `total ${res.data?.total}`,
+  );
+
+  // 5b. Favorites: toggle on, confirm the saved list, toggle off.
+  const favoriteRoute = `/api/listing/${agentListingId}/favorite`;
+
+  res = await request(favoriteRoute, { method: "POST", cookie: ownerCookie });
+  expect(
+    "favorite a listing",
+    res.status === 200 &&
+      res.data?.favorited === true &&
+      res.data?.favoriteCount === 1,
+    `status ${res.status} favorited=${res.data?.favorited} count=${res.data?.favoriteCount}`,
+  );
+
+  res = await request("/api/user/favorites", { cookie: ownerCookie });
+  expect(
+    "saved list includes the favorited listing",
+    res.status === 200 &&
+      res.data?.ids?.includes(agentListingId) &&
+      res.data?.listings?.some((listing) => listing._id === agentListingId),
+    `status ${res.status} ids=${res.data?.ids?.length}`,
+  );
+
+  res = await request(favoriteRoute, { method: "POST", cookie: ownerCookie });
+  expect(
+    "unfavorite the listing",
+    res.status === 200 &&
+      res.data?.favorited === false &&
+      res.data?.favoriteCount === 0,
+    `status ${res.status} favorited=${res.data?.favorited} count=${res.data?.favoriteCount}`,
+  );
+
+  res = await request(favoriteRoute, { method: "POST" });
+  expect("guests cannot favorite", res.status === 401, `status ${res.status}`);
 
   res = await request(`/api/listing/update/${agentListing.data?._id}`, {
     method: "PUT",
@@ -518,6 +763,12 @@ const run = async () => {
 const cleanup = async () => {
   try {
     await mongoose.connect(MONGO_URI);
+    await Inquiry.deleteMany({
+      $or: [
+        { listingRef: { $in: createdListingIds } },
+        { email: new RegExp(`smoke_inquiry_${suffix}`, "i") },
+      ],
+    });
     await Listing.deleteMany({
       $or: [
         { _id: { $in: createdListingIds } },

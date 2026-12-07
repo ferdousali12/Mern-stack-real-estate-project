@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { Footer } from "./components/Footer.jsx";
@@ -6,15 +6,42 @@ import { Header } from "./components/Header.jsx";
 import { RequireAuth } from "./components/RequireAuth.jsx";
 import { RequireRole } from "./components/RequireRole.jsx";
 import { ServerStatusBanner } from "./components/ServerStatusBanner.jsx";
-import { About } from "./pages/About";
-import { Admin } from "./pages/Admin";
-import { CreateListing } from "./pages/CreateListing";
-import { Home } from "./pages/Home";
-import { Listing } from "./pages/Listing";
-import { NotFound } from "./pages/NotFound";
-import { Profile } from "./pages/Profile";
-import { SignIn } from "./pages/SignIn";
-import { SignUp } from "./pages/SignUp";
+
+const About = lazy(() =>
+  import("./pages/About").then((module) => ({ default: module.About })),
+);
+const Admin = lazy(() =>
+  import("./pages/Admin").then((module) => ({ default: module.Admin })),
+);
+const CreateListing = lazy(() =>
+  import("./pages/CreateListing").then((module) => ({
+    default: module.CreateListing,
+  })),
+);
+const Home = lazy(() =>
+  import("./pages/Home").then((module) => ({ default: module.Home })),
+);
+const Inbox = lazy(() =>
+  import("./pages/Inbox").then((module) => ({ default: module.Inbox })),
+);
+const Listing = lazy(() =>
+  import("./pages/Listing").then((module) => ({ default: module.Listing })),
+);
+const NotFound = lazy(() =>
+  import("./pages/NotFound").then((module) => ({ default: module.NotFound })),
+);
+const Profile = lazy(() =>
+  import("./pages/Profile").then((module) => ({ default: module.Profile })),
+);
+const Saved = lazy(() =>
+  import("./pages/Saved").then((module) => ({ default: module.Saved })),
+);
+const SignIn = lazy(() =>
+  import("./pages/SignIn").then((module) => ({ default: module.SignIn })),
+);
+const SignUp = lazy(() =>
+  import("./pages/SignUp").then((module) => ({ default: module.SignUp })),
+);
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -26,6 +53,22 @@ function ScrollToTop() {
   return null;
 }
 
+function RouteFallback() {
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+      <div className="skeleton h-8 w-1/3" />
+      <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <div key={index} className="skeleton h-64 rounded-2xl" />
+        ))}
+      </div>
+      <span className="sr-only" role="status">
+        Loading page…
+      </span>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -35,30 +78,39 @@ export default function App() {
           <Header />
           <main className="flex-1">
             <ScrollToTop />
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/about" element={<About />} />
-              <Route path="/sign-in" element={<SignIn />} />
-              <Route path="/sign-up" element={<SignUp />} />
-              <Route path="/listing/:id" element={<Listing />} />
+            <Suspense fallback={<RouteFallback />}>
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/about" element={<About />} />
+                <Route path="/sign-in" element={<SignIn />} />
+                <Route path="/sign-up" element={<SignUp />} />
+                <Route path="/listing/:id" element={<Listing />} />
 
-              <Route element={<RequireAuth />}>
-                <Route path="/profile" element={<Profile />} />
-                <Route element={<RequireRole roles={["agent", "owner"]} />}>
-                  <Route path="/create-listing" element={<CreateListing />} />
+                <Route element={<RequireAuth />}>
+                  <Route path="/profile" element={<Profile />} />
+                  <Route path="/saved" element={<Saved />} />
+                  <Route element={<RequireRole roles={["agent", "owner"]} />}>
+                    <Route path="/create-listing" element={<CreateListing />} />
+                  </Route>
+                  <Route
+                    element={
+                      <RequireRole roles={["agent", "owner", "admin"]} />
+                    }
+                  >
+                    <Route
+                      path="/update-listing/:id"
+                      element={<CreateListing />}
+                    />
+                    <Route path="/inbox" element={<Inbox />} />
+                  </Route>
+                  <Route element={<RequireRole roles={["admin"]} />}>
+                    <Route path="/admin" element={<Admin />} />
+                  </Route>
                 </Route>
-                <Route
-                  element={<RequireRole roles={["agent", "owner", "admin"]} />}
-                >
-                  <Route path="/update-listing/:id" element={<CreateListing />} />
-                </Route>
-                <Route element={<RequireRole roles={["admin"]} />}>
-                  <Route path="/admin" element={<Admin />} />
-                </Route>
-              </Route>
 
-              <Route path="*" element={<NotFound />} />
-            </Routes>
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </Suspense>
           </main>
           <Footer />
         </div>

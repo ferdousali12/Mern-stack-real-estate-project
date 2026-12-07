@@ -1,6 +1,15 @@
 import { Link } from "react-router-dom";
 import { FaEnvelope, FaHome, FaMapMarkerAlt, FaPhone } from "react-icons/fa";
 
+const CONTACT_EMAIL =
+  import.meta.env.VITE_CONTACT_EMAIL || "hello@ferdousestate.com";
+const CONTACT_PHONE = import.meta.env.VITE_CONTACT_PHONE || "+920000000000";
+const CONTACT_PHONE_DISPLAY =
+  import.meta.env.VITE_CONTACT_PHONE_DISPLAY || "+92 000 0000000";
+const CONTACT_LOCATION =
+  import.meta.env.VITE_CONTACT_LOCATION ||
+  "Peshawar, Khyber Pakhtunkhwa, Pakistan";
+
 const linkGroups = [
   {
     title: "Explore",
@@ -65,21 +74,21 @@ export function Footer() {
           <ul className="mt-4 space-y-3 text-sm text-slate-500">
             <li className="flex items-start gap-2.5">
               <FaMapMarkerAlt className="mt-0.5 text-brand-600" aria-hidden="true" />
-              Peshawar, Khyber Pakhtunkhwa, Pakistan
+              {CONTACT_LOCATION}
             </li>
             <li className="flex items-center gap-2.5">
               <FaEnvelope className="text-brand-600" aria-hidden="true" />
               <a
-                href="mailto:hello@ferdousestate.com"
+                href={`mailto:${CONTACT_EMAIL}`}
                 className="transition hover:text-brand-700"
               >
-                hello@ferdousestate.com
+                {CONTACT_EMAIL}
               </a>
             </li>
             <li className="flex items-center gap-2.5">
               <FaPhone className="text-brand-600" aria-hidden="true" />
-              <a href="tel:+920000000000" className="transition hover:text-brand-700">
-                +92 000 0000000
+              <a href={`tel:${CONTACT_PHONE}`} className="transition hover:text-brand-700">
+                {CONTACT_PHONE_DISPLAY}
               </a>
             </li>
           </ul>

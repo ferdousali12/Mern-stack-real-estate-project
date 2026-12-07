@@ -33,6 +33,24 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: "USD",
     },
+    // Optional public contact details shown on listings.
+    phone: {
+      type: String,
+      trim: true,
+    },
+    agencyName: {
+      type: String,
+      trim: true,
+    },
+    languages: {
+      type: [String],
+      default: [],
+    },
+    favorites: {
+      type: [mongoose.Schema.Types.ObjectId],
+      ref: "Listing",
+      default: [],
+    },
   },
   { timestamps: true },
 );

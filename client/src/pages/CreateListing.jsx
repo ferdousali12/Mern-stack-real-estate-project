@@ -1,14 +1,19 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import {
+  FaArrowDown,
   FaArrowLeft,
+  FaArrowUp,
   FaBuilding,
   FaCheckCircle,
+  FaCloudUploadAlt,
   FaCouch,
   FaImage,
   FaInfoCircle,
   FaMoneyBillWave,
   FaParking,
   FaRulerCombined,
+  FaStar,
+  FaTrash,
 } from "react-icons/fa";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { LocationPicker } from "../components/LocationPicker.jsx";
@@ -44,7 +49,6 @@ const initialFormData = {
   parking: false,
   type: "rent",
   offer: false,
-  images: "",
 };
 
 const PROPERTY_KINDS = [
@@ -196,6 +200,12 @@ export const CreateListing = () => {
   const [loading, setLoading] = useState(Boolean(id));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [images, setImages] = useState([]);
+  const [imageUrlText, setImageUrlText] = useState("");
+  const [imageError, setImageError] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const fileInputRef = useRef(null);
   const role = user?.role;
   const isAdmin = role === "admin";
   const canSetType = ["agent", "owner", "admin"].includes(role);
@@ -258,8 +268,8 @@ export const CreateListing = () => {
           parking: Boolean(data.parking),
           type: data.type || "rent",
           offer: Boolean(data.offer),
-          images: (data.images || []).join(", "),
         });
+        setImages(Array.isArray(data.images) ? data.images.filter(Boolean) : []);
       } catch (err) {
         if (err.name !== "AbortError") {
           setError(friendlyErrorMessage(err));
@@ -315,6 +325,103 @@ export const CreateListing = () => {
     setFormData((current) => ({ ...current, location: nextLocation }));
   };
 
+  const addImageUrls = () => {
+    const parsed = imageUrlText
+      .split(/[\n,]+/)
+      .map((url) => url.trim())
+      .filter(Boolean);
+
+    if (parsed.length === 0) return;
+
+    setImageError(null);
+    setImages((current) => {
+      const merged = [...current];
+      for (const url of parsed) {
+        if (!merged.includes(url)) merged.push(url);
+      }
+      return merged.slice(0, 10);
+    });
+    setImageUrlText("");
+  };
+
+  const handleFileSelect = (event) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    if (files.length === 0) return;
+
+    if (images.length + files.length > 10) {
+      setImageError("You can have at most 10 photos per listing.");
+      return;
+    }
+
+    const invalid = files.find(
+      (file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type),
+    );
+    if (invalid) {
+      setImageError("Only JPG, PNG, and WEBP images are allowed.");
+      return;
+    }
+
+    const tooBig = files.find((file) => file.size > 5 * 1024 * 1024);
+    if (tooBig) {
+      setImageError("Each image must be 5 MB or smaller.");
+      return;
+    }
+
+    const body = new FormData();
+    files.forEach((file) => body.append("images", file));
+
+    setImageError(null);
+    setUploading(true);
+    setUploadProgress(0);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/listing/upload");
+    xhr.withCredentials = true;
+
+    xhr.upload.onprogress = (progressEvent) => {
+      if (progressEvent.lengthComputable) {
+        setUploadProgress(
+          Math.round((progressEvent.loaded / progressEvent.total) * 100),
+        );
+      }
+    };
+
+    xhr.onload = () => {
+      setUploading(false);
+      try {
+        const data = JSON.parse(xhr.responseText || "{}");
+        if (xhr.status < 200 || xhr.status >= 300 || !data.images) {
+          throw new Error(data.message || "Could not upload images");
+        }
+        setImages((current) => [...current, ...data.images].slice(0, 10));
+      } catch (err) {
+        setImageError(friendlyErrorMessage(err));
+      }
+    };
+
+    xhr.onerror = () => {
+      setUploading(false);
+      setImageError("Could not reach the server to upload images.");
+    };
+
+    xhr.send(body);
+  };
+
+  const removeImage = (url) => {
+    setImages((current) => current.filter((image) => image !== url));
+  };
+
+  const moveImage = (index, direction) => {
+    setImages((current) => {
+      const target = index + direction;
+      if (target < 0 || target >= current.length) return current;
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -339,6 +446,7 @@ export const CreateListing = () => {
 
       const payload = {
         ...formData,
+        images,
         areaSqm,
         floors: formData.floors === "" ? undefined : Number(formData.floors),
         yearBuilt:
@@ -559,21 +667,32 @@ export const CreateListing = () => {
             )}
           </label>
 
-          <label className="flex flex-col gap-1.5" htmlFor="listingStatus">
-            <FieldLabel>Listing status</FieldLabel>
-            <select
-              id="listingStatus"
-              className="field"
-              value={formData.listingStatus}
-              onChange={handleChange}
-            >
-              {LISTING_STATUSES.map((status) => (
-                <option key={status.value} value={status.value}>
-                  {status.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {isAdmin ? (
+            <label className="flex flex-col gap-1.5" htmlFor="listingStatus">
+              <FieldLabel>Listing status</FieldLabel>
+              <select
+                id="listingStatus"
+                className="field"
+                value={formData.listingStatus}
+                onChange={handleChange}
+              >
+                {LISTING_STATUSES.map((status) => (
+                  <option key={status.value} value={status.value}>
+                    {status.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <div className="flex items-start gap-2 rounded-xl border border-brand-200 bg-brand-50/70 p-3 text-xs text-brand-800 sm:col-span-2">
+              <FaCheckCircle className="mt-0.5 shrink-0 text-brand-600" aria-hidden="true" />
+              <p>
+                {id
+                  ? "Lifecycle changes (sold, rented, archived) are available from My listings. Edits keep the current status."
+                  : "New listings are reviewed by an admin before they go live. You can track the status from My listings."}
+              </p>
+            </div>
+          )}
 
           {formData.type === "rent" && (
             <label className="flex flex-col gap-1.5" htmlFor="rentPeriod">
@@ -862,23 +981,136 @@ export const CreateListing = () => {
         <Section
           icon={FaImage}
           title="Photos"
-          description="Paste direct image URLs. The first image becomes the cover photo."
+          description="Upload photos or paste image URLs. The first photo is the cover."
         >
-          <label className="flex flex-col gap-1.5 sm:col-span-2" htmlFor="images">
-            <FieldLabel>Image URLs (optional)</FieldLabel>
-            <textarea
-              rows="3"
-              placeholder="https://example.com/photo-1.jpg, https://example.com/photo-2.jpg"
-              className="field resize-none"
-              id="images"
-              value={formData.images}
-              onChange={handleChange}
-            />
-            <span className="flex items-center gap-1.5 text-xs text-slate-500">
-              <FaRulerCombined aria-hidden="true" />
-              Use landscape images for the best card and gallery results.
-            </span>
-          </label>
+          <div className="sm:col-span-2">
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading || images.length >= 10}
+                className="btn-secondary flex-1 border-dashed py-6"
+              >
+                <FaCloudUploadAlt className="h-5 w-5" aria-hidden="true" />
+                {uploading
+                  ? `Uploading… ${uploadProgress}%`
+                  : images.length >= 10
+                    ? "10 photos added"
+                    : "Choose photos"}
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                onChange={handleFileSelect}
+                className="hidden"
+              />
+            </div>
+
+            <p className="mt-2 text-xs text-slate-500">
+              JPG, PNG, or WEBP · up to 5 MB each · maximum 10 photos.
+            </p>
+
+            {uploading && (
+              <div
+                className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200"
+                role="progressbar"
+                aria-valuenow={uploadProgress}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div
+                  className="h-full rounded-full bg-brand-600 transition-all"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            )}
+
+            {images.length > 0 && (
+              <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {images.map((url, index) => (
+                  <li
+                    key={`${url}-${index}`}
+                    className="group relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
+                  >
+                    <img
+                      src={url}
+                      alt={`Listing photo ${index + 1}`}
+                      className="aspect-[4/3] w-full object-cover"
+                    />
+                    {index === 0 && (
+                      <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                        <FaStar aria-hidden="true" />
+                        Cover
+                      </span>
+                    )}
+                    <div className="absolute inset-x-2 bottom-2 flex justify-between gap-1">
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => moveImage(index, -1)}
+                          disabled={index === 0}
+                          className="grid h-7 w-7 place-items-center rounded-lg bg-white/90 text-slate-700 shadow disabled:opacity-40"
+                          aria-label="Move photo earlier"
+                        >
+                          <FaArrowUp aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveImage(index, 1)}
+                          disabled={index === images.length - 1}
+                          className="grid h-7 w-7 place-items-center rounded-lg bg-white/90 text-slate-700 shadow disabled:opacity-40"
+                          aria-label="Move photo later"
+                        >
+                          <FaArrowDown aria-hidden="true" />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeImage(url)}
+                        className="grid h-7 w-7 place-items-center rounded-lg bg-white/90 text-red-600 shadow"
+                        aria-label="Remove photo"
+                      >
+                        <FaTrash aria-hidden="true" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {imageError && (
+              <p className="mt-3 text-sm text-red-600" role="alert">
+                {imageError}
+              </p>
+            )}
+
+            <div className="mt-5 border-t border-slate-100 pt-4">
+              <label className="flex flex-col gap-1.5" htmlFor="imageUrls">
+                <FieldLabel>Or paste image URLs</FieldLabel>
+                <textarea
+                  rows="2"
+                  placeholder="https://example.com/photo-1.jpg, https://example.com/photo-2.jpg"
+                  className="field resize-none"
+                  id="imageUrls"
+                  value={imageUrlText}
+                  onChange={(event) => setImageUrlText(event.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={addImageUrls}
+                className="btn-secondary mt-2 px-3 py-1.5 text-xs"
+              >
+                Add image URLs
+              </button>
+              <span className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
+                <FaRulerCombined aria-hidden="true" />
+                Use landscape images for the best card and gallery results.
+              </span>
+            </div>
+          </div>
         </Section>
 
         {error && (

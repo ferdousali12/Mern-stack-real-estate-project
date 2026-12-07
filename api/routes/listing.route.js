@@ -5,18 +5,66 @@ import {
   getListing,
   getListings,
   getMyListings,
+  getPublicListing,
+  revealListingPhone,
+  toggleListingFeatured,
   updateListing,
+  updateListingStatus,
+  uploadListingImages,
 } from "../controllers/listing.controller.js";
-import { requireRole, verifyUser } from "../middleware/auth.middleware.js";
+import {
+  optionalUser,
+  requireRole,
+  verifyUser,
+} from "../middleware/auth.middleware.js";
+import { uploadImageMiddleware } from "../middleware/upload.middleware.js";
+import { toggleFavorite } from "../controllers/favorite.controller.js";
 
 const router = express.Router();
 
-router.get("/", getListings);
-router.get("/get", getListings);
+router.get("/", optionalUser, getListings);
+router.get("/get", optionalUser, getListings);
 router.get("/mine", verifyUser, getMyListings);
-router.get("/:id", getListing);
-router.post("/create", verifyUser, requireRole("agent", "owner"), createListing);
-router.put("/update/:id", verifyUser, requireRole("admin", "agent", "owner"), updateListing);
-router.delete("/delete/:id", verifyUser, requireRole("admin", "agent", "owner"), deleteListing);
+router.get("/:id/public", optionalUser, getPublicListing);
+router.post("/:id/reveal-phone", revealListingPhone);
+router.post("/:id/favorite", verifyUser, toggleFavorite);
+router.get("/:id", optionalUser, getListing);
+router.post(
+  "/upload",
+  verifyUser,
+  requireRole("admin", "agent", "owner"),
+  uploadImageMiddleware,
+  uploadListingImages,
+);
+router.post(
+  "/create",
+  verifyUser,
+  requireRole("admin", "agent", "owner"),
+  createListing,
+);
+router.put(
+  "/update/:id",
+  verifyUser,
+  requireRole("admin", "agent", "owner"),
+  updateListing,
+);
+router.patch(
+  "/:id/status",
+  verifyUser,
+  requireRole("admin", "agent", "owner"),
+  updateListingStatus,
+);
+router.patch(
+  "/:id/feature",
+  verifyUser,
+  requireRole("admin"),
+  toggleListingFeatured,
+);
+router.delete(
+  "/delete/:id",
+  verifyUser,
+  requireRole("admin", "agent", "owner"),
+  deleteListing,
+);
 
 export default router;

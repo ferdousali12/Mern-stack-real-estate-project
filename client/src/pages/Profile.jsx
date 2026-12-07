@@ -1,9 +1,12 @@
 ﻿import { useEffect, useState } from "react";
 import {
+  FaBuilding,
   FaCalendarAlt,
   FaCheckCircle,
   FaEnvelope,
+  FaGlobe,
   FaLayerGroup,
+  FaPhone,
   FaPlus,
   FaShieldAlt,
   FaTrash,
@@ -31,6 +34,9 @@ function ProfileForm({ user, onUpdate }) {
     email: user.email || "",
     password: "",
     preferredCurrency: user.preferredCurrency || displayCurrency || "USD",
+    phone: user.phone || "",
+    agencyName: user.agencyName || "",
+    languages: (user.languages || []).join(", "),
   });
   const [fieldErrors, setFieldErrors] = useState({});
   const [updating, setUpdating] = useState(false);
@@ -75,6 +81,12 @@ function ProfileForm({ user, onUpdate }) {
       nextErrors.password = "Password must be at least 6 characters.";
     }
 
+    const phoneValue = formData.phone.replace(/[\s()-]/g, "");
+    if (phoneValue && !/^\+[1-9]\d{6,14}$/.test(phoneValue)) {
+      nextErrors.phone =
+        "Use international format, e.g. +923001234567.";
+    }
+
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
       setError("Please fix the highlighted fields.");
@@ -96,8 +108,35 @@ function ProfileForm({ user, onUpdate }) {
       payload.preferredCurrency = formData.preferredCurrency;
     }
 
+    const trimmedPhone = formData.phone.trim();
+    if (trimmedPhone !== (user.phone || "")) payload.phone = trimmedPhone;
+
+    const trimmedAgency = formData.agencyName.trim();
+    if (trimmedAgency !== (user.agencyName || "")) {
+      payload.agencyName = trimmedAgency;
+    }
+
+    const nextLanguages = formData.languages
+      .split(",")
+      .map((language) => language.trim())
+      .filter(Boolean);
+    const currentLanguages = user.languages || [];
+    const languagesChanged =
+      nextLanguages.length !== currentLanguages.length ||
+      nextLanguages.some(
+        (language) =>
+          !currentLanguages.some(
+            (current) =>
+              current.toLowerCase() === language.toLowerCase(),
+          ),
+      );
+
+    if (languagesChanged) payload.languages = nextLanguages;
+
     if (Object.keys(payload).length === 0) {
-      setError("Change your username, email, password, or currency first.");
+      setError(
+        "Change your name, email, password, currency, or contact details first.",
+      );
       setUpdating(false);
       return;
     }
@@ -127,6 +166,9 @@ function ProfileForm({ user, onUpdate }) {
         ...current,
         password: "",
         preferredCurrency: data.preferredCurrency || current.preferredCurrency,
+        phone: data.phone || "",
+        agencyName: data.agencyName || "",
+        languages: (data.languages || []).join(", "),
       }));
       setSuccess(true);
     } catch (err) {
@@ -224,6 +266,78 @@ function ProfileForm({ user, onUpdate }) {
         </label>
       </div>
 
+      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <FaPhone className="text-brand-600" aria-hidden="true" />
+          Public contact details
+        </h3>
+        <p className="mt-1 text-xs text-slate-500">
+          Shown on your listings. Your phone stays hidden until a visitor taps
+          “Show phone”.
+        </p>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <label className="flex flex-col gap-1.5" htmlFor="phone">
+            <span className="field-label">Phone (international)</span>
+            <input
+              type="tel"
+              placeholder="+92 300 1234567"
+              id="phone"
+              autoComplete="tel"
+              className={inputClass(fieldErrors.phone)}
+              value={formData.phone}
+              onChange={handleChange}
+              aria-invalid={Boolean(fieldErrors.phone)}
+              aria-describedby={fieldErrors.phone ? "phone-error" : undefined}
+            />
+            {fieldErrors.phone && (
+              <p id="phone-error" className="text-sm text-red-600" role="alert">
+                {fieldErrors.phone}
+              </p>
+            )}
+          </label>
+
+          <label className="flex flex-col gap-1.5" htmlFor="agencyName">
+            <span className="field-label">Agency / company (optional)</span>
+            <div className="relative">
+              <FaBuilding
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                placeholder="Ferdous Properties"
+                id="agencyName"
+                className="field pl-10"
+                value={formData.agencyName}
+                onChange={handleChange}
+              />
+            </div>
+          </label>
+
+          <label
+            className="flex flex-col gap-1.5 sm:col-span-2"
+            htmlFor="languages"
+          >
+            <span className="field-label">Languages (comma-separated)</span>
+            <div className="relative">
+              <FaGlobe
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                placeholder="English, Urdu, Pashto"
+                id="languages"
+                className="field pl-10"
+                value={formData.languages}
+                onChange={handleChange}
+              />
+            </div>
+          </label>
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center gap-3 pt-1">
         <button disabled={updating} type="submit" className="btn-primary">
           {updating ? "Saving…" : "Save changes"}
@@ -257,6 +371,7 @@ function MyListings() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [updatingId, setUpdatingId] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -312,6 +427,83 @@ function MyListings() {
     } finally {
       setDeletingId(null);
     }
+  };
+
+  const handleStatus = async (listingId, status) => {
+    try {
+      setUpdatingId(listingId);
+      setError(null);
+
+      const res = await fetch(`/api/listing/${listingId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ status }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || "Could not update listing status");
+      }
+
+      setListings((current) =>
+        current.map((listing) => (listing._id === listingId ? data : listing)),
+      );
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const renderStatusActions = (listing) => {
+    const status = listing.listingStatus || "active";
+    const busy = updatingId === listing._id;
+
+    return (
+      <div className="flex flex-wrap gap-1.5">
+        {status === "active" && listing.type === "sale" && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => handleStatus(listing._id, "sold")}
+            className="btn-secondary px-2.5 py-1.5 text-xs"
+          >
+            Mark sold
+          </button>
+        )}
+        {status === "active" && listing.type === "rent" && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => handleStatus(listing._id, "rented")}
+            className="btn-secondary px-2.5 py-1.5 text-xs"
+          >
+            Mark rented
+          </button>
+        )}
+        {["active", "pending", "draft"].includes(status) && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => handleStatus(listing._id, "archived")}
+            className="btn-secondary px-2.5 py-1.5 text-xs"
+          >
+            Archive
+          </button>
+        )}
+        {["sold", "rented", "archived"].includes(status) && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => handleStatus(listing._id, "active")}
+            className="btn-secondary px-2.5 py-1.5 text-xs text-brand-700"
+          >
+            Reactivate
+          </button>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -377,22 +569,25 @@ function MyListings() {
               key={listing._id}
               listing={listing}
               actions={
-                <div className="flex gap-2">
-                  <Link
-                    to={`/update-listing/${listing._id}`}
-                    className="btn-secondary flex-1 px-3 py-2 text-xs"
-                  >
-                    Edit
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(listing._id)}
-                    disabled={deletingId === listing._id}
-                    className="btn-danger flex-1 px-3 py-2 text-xs"
-                  >
-                    <FaTrash aria-hidden="true" />
-                    {deletingId === listing._id ? "Deleting…" : "Delete"}
-                  </button>
+                <div className="space-y-2">
+                  <div className="flex gap-2">
+                    <Link
+                      to={`/update-listing/${listing._id}`}
+                      className="btn-secondary flex-1 px-3 py-2 text-xs"
+                    >
+                      Edit
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(listing._id)}
+                      disabled={deletingId === listing._id}
+                      className="btn-danger flex-1 px-3 py-2 text-xs"
+                    >
+                      <FaTrash aria-hidden="true" />
+                      {deletingId === listing._id ? "Deleting…" : "Delete"}
+                    </button>
+                  </div>
+                  {renderStatusActions(listing)}
                 </div>
               }
             />

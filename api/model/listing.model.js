@@ -164,6 +164,22 @@ const listingSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    featured: {
+      type: Boolean,
+      default: false,
+    },
+    phoneReveals: {
+      type: Number,
+      default: 0,
+    },
+    favoriteCount: {
+      type: Number,
+      default: 0,
+    },
+    rejectionReason: {
+      type: String,
+      trim: true,
+    },
     images: {
       type: [String],
       default: [],
@@ -174,8 +190,14 @@ const listingSchema = new mongoose.Schema(
       required: true,
     },
   },
-  { timestamps: true },
+  { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );
+
+// The lifecycle field historically shipped as `listingStatus`. Keep a read-only
+// `status` alias so newer clients can use either name without duplicating data.
+listingSchema.virtual("status").get(function status() {
+  return this.listingStatus;
+});
 
 listingSchema.index({ "location.geo": "2dsphere" });
 listingSchema.index({ "location.country": 1, "location.city": 1 });

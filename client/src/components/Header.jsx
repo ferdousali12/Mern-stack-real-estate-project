@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from "react";
-import { FaBars, FaHome, FaSearch, FaTimes } from "react-icons/fa";
+import { FaBars, FaHeart, FaHome, FaInbox, FaSearch, FaTimes } from "react-icons/fa";
 import {
   Link,
   NavLink,
@@ -31,20 +31,65 @@ export const Header = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [searchTerm, setSearchTerm] = useState(
-    searchParams.get("searchTerm") || "",
-  );
+  const urlSearchTerm = searchParams.get("searchTerm") || "";
+  const [searchState, setSearchState] = useState({
+    value: urlSearchTerm,
+    forUrl: urlSearchTerm,
+  });
+  // Keep the input in sync with the URL without a state-syncing effect.
+  const searchTerm =
+    searchState.forUrl === urlSearchTerm
+      ? searchState.value
+      : urlSearchTerm;
+  const setSearchTerm = (next) =>
+    setSearchState({
+      value: typeof next === "function" ? next(searchTerm) : next,
+      forUrl: urlSearchTerm,
+    });
   const [signingOut, setSigningOut] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuState, setMenuState] = useState({
+    open: false,
+    path: location.pathname,
+  });
+  // Navigation closes the menu automatically because the path no longer
+  // matches the path it was opened on.
+  const menuOpen = menuState.open && menuState.path === location.pathname;
+  const setMenuOpen = (next) =>
+    setMenuState({
+      open: typeof next === "function" ? next(menuOpen) : next,
+      path: location.pathname,
+    });
+  const [unreadInquiries, setUnreadInquiries] = useState(0);
   const userRole = user?.role || "buyer";
+  const canUseInbox =
+    Boolean(user) && ["admin", "agent", "owner"].includes(userRole);
 
   useEffect(() => {
-    setSearchTerm(searchParams.get("searchTerm") || "");
-  }, [searchParams]);
+    if (!canUseInbox) return undefined;
 
-  useEffect(() => {
-    setMenuOpen(false);
-  }, [location.pathname]);
+    let active = true;
+
+    const loadUnread = async () => {
+      try {
+        const res = await fetch("/api/inquiry/unread-count", {
+          credentials: "include",
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active) setUnreadInquiries(data.unread || 0);
+      } catch {
+        // Badge is optional; ignore transient failures.
+      }
+    };
+
+    loadUnread();
+    const timer = window.setInterval(loadUnread, 60000);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [canUseInbox, location.pathname]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -112,6 +157,27 @@ export const Header = () => {
           <NavLink to="/about" className={navLinkClass}>
             About
           </NavLink>
+          {user && (
+            <NavLink to="/saved" className={navLinkClass}>
+              <span className="inline-flex items-center gap-1.5">
+                <FaHeart aria-hidden="true" />
+                Saved
+              </span>
+            </NavLink>
+          )}
+          {canUseInbox && (
+            <NavLink to="/inbox" className={navLinkClass}>
+              <span className="inline-flex items-center gap-1.5">
+                <FaInbox aria-hidden="true" />
+                Inbox
+                {unreadInquiries > 0 && (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-brand-600 px-1 text-[11px] font-bold text-white">
+                    {unreadInquiries > 9 ? "9+" : unreadInquiries}
+                  </span>
+                )}
+              </span>
+            </NavLink>
+          )}
           {user && ["agent", "owner"].includes(userRole) && (
             <NavLink to="/create-listing" className={navLinkClass}>
               List property
@@ -211,6 +277,23 @@ export const Header = () => {
             <NavLink to="/about" className={mobileNavLinkClass}>
               About
             </NavLink>
+            {user && (
+              <NavLink to="/saved" className={mobileNavLinkClass}>
+                <FaHeart aria-hidden="true" />
+                <span className="flex-1">Saved</span>
+              </NavLink>
+            )}
+            {canUseInbox && (
+              <NavLink to="/inbox" className={mobileNavLinkClass}>
+                <FaInbox aria-hidden="true" />
+                <span className="flex-1">Inbox</span>
+                {unreadInquiries > 0 && (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-brand-600 px-1 text-[11px] font-bold text-white">
+                    {unreadInquiries > 9 ? "9+" : unreadInquiries}
+                  </span>
+                )}
+              </NavLink>
+            )}
             {user && (
               <NavLink to="/profile" className={mobileNavLinkClass}>
                 Profile

@@ -16,6 +16,8 @@ import {
   FaTrash,
 } from "react-icons/fa";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { ContactCard } from "../components/ContactCard.jsx";
+import { FavoriteButton } from "../components/FavoriteButton.jsx";
 import { LocationMap } from "../components/LocationMap.jsx";
 import { usePreferences } from "../context/preferences-context.js";
 import { useUser } from "../context/user-context.js";
@@ -53,6 +55,7 @@ export const Listing = () => {
   const { user } = useUser();
   const { displayCurrency, rates } = usePreferences();
   const [listing, setListing] = useState(null);
+  const [poster, setPoster] = useState(null);
   const [activeImage, setActiveImage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -67,8 +70,9 @@ export const Listing = () => {
         setLoading(true);
         setError(null);
 
-        const res = await fetch(`/api/listing/${id}`, {
+        const res = await fetch(`/api/listing/${id}/public`, {
           signal: controller.signal,
+          credentials: "include",
         });
 
         if (!res.ok) {
@@ -76,7 +80,8 @@ export const Listing = () => {
         }
 
         const data = await res.json();
-        setListing(data);
+        setListing(data.listing || data);
+        setPoster(data.poster || null);
         setActiveImage(0);
       } catch (err) {
         if (err.name !== "AbortError") {
@@ -168,7 +173,10 @@ export const Listing = () => {
   const canEdit = isOwner || isAdmin;
   const canDelete =
     isAdmin || (isOwner && !(user?.role === "owner" && listing.type !== "rent"));
-  const price = listing.offer ? listing.discountPrice : listing.regularPrice;
+  const price =
+    listing.offer && listing.discountPrice
+      ? listing.discountPrice
+      : listing.regularPrice;
   const period =
     listing.type === "rent"
       ? RENT_PERIOD_LABELS[listing.rentPeriod] || "/ month"
@@ -183,7 +191,7 @@ export const Listing = () => {
     .join(", ");
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-10">
+    <div className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:py-10 lg:pb-10">
       <nav className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
         <Link to="/" className="transition hover:text-brand-700">
           Home
@@ -278,9 +286,35 @@ export const Listing = () => {
             )}
           </div>
 
-          <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-            {listing.name}
-          </h1>
+          {listing.rejectionReason && (isOwner || isAdmin) && (
+            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              <p className="font-semibold">Admin feedback</p>
+              <p className="mt-1">{listing.rejectionReason}</p>
+            </div>
+          )}
+
+          {listing.listingStatus &&
+            listing.listingStatus !== "active" &&
+            (isOwner || isAdmin) && (
+              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                This listing is <strong>{listing.listingStatus}</strong> and is
+                only visible to you and admins.
+              </div>
+            )}
+
+          <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
+            <h1 className="font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+              {listing.name}
+            </h1>
+            {!isOwner && (
+              <FavoriteButton
+                listingId={listing._id}
+                initialCount={listing.favoriteCount || 0}
+                variant="detail"
+                className="shrink-0"
+              />
+            )}
+          </div>
           <p className="mt-2 flex items-center gap-2 text-slate-500">
             <FaMapMarkerAlt className="shrink-0 text-brand-600" aria-hidden="true" />
             {locationLabel || listing.address}
@@ -513,6 +547,23 @@ export const Listing = () => {
             </div>
           </div>
 
+          {isOwner ? (
+            <div className="card mt-4 border-brand-200 bg-brand-50/60 p-5">
+              <p className="font-display text-sm font-bold text-brand-800">
+                This is your listing
+              </p>
+              <p className="mt-1 text-xs text-brand-700">
+                Buyers will see your contact card here. Add a phone number in
+                your profile so they can reach you instantly.
+              </p>
+              <Link to="/profile" className="btn-secondary mt-3 w-full px-3 py-2 text-xs">
+                Update contact details
+              </Link>
+            </div>
+          ) : (
+            <ContactCard listing={listing} poster={poster} className="mt-4" />
+          )}
+
           <p className="mt-3 px-2 text-xs leading-relaxed text-slate-400">
             Prices are shown in your selected currency ({displayCurrency})
             using cached exchange rates. The original listing currency is
@@ -520,6 +571,12 @@ export const Listing = () => {
           </p>
         </aside>
       </div>
+
+      {!isOwner && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-8px_30px_-12px_rgba(15,23,42,0.25)] backdrop-blur lg:hidden">
+          <ContactCard listing={listing} poster={poster} compact />
+        </div>
+      )}
     </div>
   );
 };

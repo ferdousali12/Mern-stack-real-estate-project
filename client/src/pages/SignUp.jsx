@@ -6,7 +6,7 @@ import {
   FaEnvelope,
   FaUser,
 } from "react-icons/fa";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthShell } from "../components/AuthShell.jsx";
 import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
@@ -50,6 +50,14 @@ const inputClass = (hasError) => `field ${hasError ? "field-error" : ""}`;
 
 export const SignUp = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectParam = searchParams.get("redirect");
+  const safeRedirect =
+    redirectParam &&
+    redirectParam.startsWith("/") &&
+    !redirectParam.startsWith("//")
+      ? redirectParam
+      : null;
   const { setUser } = useUser();
   const [formData, setFormData] = useState(initialFormData);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -103,7 +111,7 @@ export const SignUp = () => {
       }
 
       setUser(data);
-      navigate("/profile");
+      navigate(safeRedirect || "/profile");
     } catch (err) {
       setError(friendlyErrorMessage(err));
     } finally {
@@ -119,7 +127,7 @@ export const SignUp = () => {
         <p className="text-slate-500">
           Already have an account?{" "}
           <Link
-            to="/sign-in"
+            to={safeRedirect ? `/sign-in?redirect=${encodeURIComponent(safeRedirect)}` : "/sign-in"}
             className="font-semibold text-brand-700 hover:underline"
           >
             Sign in

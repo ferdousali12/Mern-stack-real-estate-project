@@ -38,23 +38,28 @@ A MERN real-estate app: Express + MongoDB API in `api/`, React + Vite client in 
    If that account is not an owner/agent yet, the script promotes it to
    `agent` so the listings can be managed from the UI.
 
-5. Start both servers in separate terminals:
+5. Start the API and client together, or in separate terminals:
 
    ```bash
+   npm run dev:all             # API + Vite client together (concurrently)
+
+   # or separately:
    npm run dev                 # API on http://localhost:3000
-   cd client && npm run dev    # Vite client, proxies /api to port 3000
+   cd client && npm run dev    # Vite client, proxies /api and /uploads to port 3000
    ```
 
 6. Optional: with both servers and MongoDB running, exercise the main API
-   flows (auth, roles, listing CRUD, filters, admin actions) against a
-   disposable dataset:
+   flows (auth, roles, listing CRUD, filters, admin actions, inquiries, and the
+   listing lifecycle) against a disposable dataset:
 
    ```bash
    npm run test:api
    ```
 
    The smoke test creates temporary users and listings and deletes them when
-   it finishes.
+   it finishes. It also checks `/api/health`, the inquiry honeypot, the
+   7-day duplicate rule, the per-IP inquiry rate limit, and pending-listing
+   visibility.
 
 ## Admin access
 
@@ -77,6 +82,21 @@ characters.
 | `MONGO_URI` | No | `mongodb://127.0.0.1:27017/estate` | MongoDB connection string |
 | `NODE_ENV` | No | `development` | `production` enables the `Secure` cookie flag |
 | `EXCHANGE_RATE_API_URL` | No | `https://api.frankfurter.app/latest?from=USD` | Primary free exchange-rate source (no key). Open ER API is used as fallback. |
+| `CLOUDINARY_CLOUD_NAME` | No | — | Enables Cloudinary uploads when set together with the key and secret |
+| `CLOUDINARY_API_KEY` | No | — | Cloudinary API key |
+| `CLOUDINARY_API_SECRET` | No | — | Cloudinary API secret |
+| `CLOUDINARY_FOLDER` | No | — | Optional Cloudinary folder for uploads |
+| `SMTP_HOST` | No | — | SMTP host for inquiry notification emails. With no SMTP config, emails are skipped silently. |
+| `SMTP_PORT` | No | `587` | SMTP port (`465` enables TLS) |
+| `SMTP_USER` | No | — | SMTP username |
+| `SMTP_PASS` | No | — | SMTP password |
+| `SMTP_FROM` | No | `SMTP_USER` | From address for inquiry emails |
+| `INQUIRY_RATE_LIMIT_MAX` | No | `5` | Public inquiries allowed per IP per window |
+| `INQUIRY_RATE_LIMIT_WINDOW_MS` | No | `3600000` | Inquiry rate-limit window in milliseconds |
+| `VITE_CONTACT_EMAIL` | No | `hello@ferdousestate.com` | Footer email address |
+| `VITE_CONTACT_PHONE` | No | `+920000000000` | Footer `tel:` link |
+| `VITE_CONTACT_PHONE_DISPLAY` | No | `+92 000 0000000` | Footer phone text |
+| `VITE_CONTACT_LOCATION` | No | Peshawar, Khyber Pakhtunkhwa, Pakistan | Footer address |
 | `VITE_GEOCODER_PROVIDER` | No | `nominatim` | Address search provider: `nominatim`, `google`, or `mapbox`. Falls back to Nominatim if the chosen provider has no key. |
 | `VITE_NOMINATIM_URL` | No | `https://nominatim.openstreetmap.org` | Nominatim endpoint |
 | `VITE_NOMINATIM_EMAIL` | No | — | Contact email for the Nominatim usage policy |
@@ -91,9 +111,18 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 
 - `POST /api/auth/signup`, `POST /api/auth/signin`, `POST /api/auth/signout`, `GET /api/auth/me`
 - `PUT /api/user/:userId/update` — requires auth, owner only
-- `GET /api/listing/get`, `GET /api/listing/:id`
+- `GET /api/user/favorites` — requires auth, returns saved listing IDs and listings
+- `GET /api/listing/get`, `GET /api/listing/:id` — `:id` is visibility-aware (owners/admins can read non-active listings)
+- `GET /api/listing/:id/public` — listing plus only the safe public poster fields (username, role, agency, languages, member since)
+- `POST /api/listing/:id/reveal-phone` — returns the poster's phone and increments `phoneReveals`
+- `POST /api/listing/:id/favorite` — requires auth, toggles a saved listing
 - `GET /api/listing/mine` — requires auth, returns the signed-in user's listings
 - `POST /api/listing/create`, `PUT /api/listing/update/:id`, `DELETE /api/listing/delete/:id` — require auth, owner or admin for update/delete
+- `PATCH /api/listing/:id/status` — poster lifecycle actions (sold/rented/archived/reactivate) and admin moderation (approve/reject/archive)
+- `PATCH /api/listing/:id/feature` — admin only, toggles featured
+- `POST /api/listing/upload` — requires an agent/owner/admin session; multipart field `images`, up to 10 files, 5 MB each, JPG/PNG/WEBP only
+- `POST /api/inquiry` — public inquiry (honeypot, rate limit, self-inquiry and 7-day duplicate rules)
+- `GET /api/inquiry`, `GET /api/inquiry/unread-count`, `GET /api/inquiry/:id`, `PATCH /api/inquiry/:id/status` — require auth; posters see their own inquiries, admins see all
 - `GET /api/locations/countries`
 - `GET /api/locations/regions?country=PK`
 - `GET /api/locations/cities?region=<regionId>&q=<prefix>`
@@ -106,7 +135,8 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 
 - Signup and signin both set an httpOnly `access_token` cookie; the client stores the user in React context and rehydrates it via `/api/auth/me`.
 - Emails are trimmed and lowercased on signup, signin, and profile update. On startup, a repeatable migration normalizes existing emails and logs any duplicates it has to skip instead of crashing.
-- Signup supports buyer, property owner, and agent accounts; admin accounts must be assigned separately. Only owners and agents can create listings: owners can create rentals, while agents can create rentals and sales. Admins can edit or delete any listing but never change its owner.
+- Signup supports buyer, property owner, and agent accounts; admin accounts must be assigned separately. Owners can create rent listings, agents can create rentals and sales, and admins can create either. New agent/owner submissions start `pending` and must be approved by an admin; admin-created listings go live immediately. Admins can edit or delete any listing but never change its owner.
+- Listing lifecycle: `pending → active → sold/rented → archived`, with reactivation. Posters manage status from Profile ("My Listings"); admins moderate from Admin → Listings (approve, reject with a reason the poster can see, feature, archive, delete). Public search, home, and detail pages only expose `active` listings; posters and admins can still open their own non-active listings.
 - `/profile`, `/create-listing`, and `/update-listing/:id` are protected on the client by `RequireAuth`; `/update-listing/:id` also allows admins. The API independently verifies the cookie on every protected route.
 - Home keeps filters in the URL and loads pages of 12 listings with a "Load more" button (`startIndex` under the hood).
 - Listings store a structured `location` (ISO country code, region, city, area, street, postal code, coordinates, and a GeoJSON point). The listing form uses cascading country/region/city selects, free address search (Nominatim by default), and a Leaflet map pin; the listing page shows the pin. A startup migration gives pre-existing listings a default PK / Khyber Pakhtunkhwa / Peshawar location without overwriting values that already exist.
@@ -115,7 +145,12 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 - Visitors can pick a display currency (header/profile). The choice is saved in `localStorage` and in the signed-in user's profile (`preferredCurrency`). Prices show the original currency and an approximate converted value (e.g. "AED 1,200,000 (about USD 326,000)").
 - Money uses `Intl.NumberFormat` per currency/locale. Lakh/crore wording is used only for PKR, INR, BDT, NPR, and LKR.
 - Area is stored in square meters and can be displayed as sq ft, sq m, marla, kanal, acre, or hectare. Rent listings include a period (month/week/year/night). Listings also include property kind, floors, year built, furnishing, amenities, and listing status (draft/pending/active/sold/rented/archived). A repeatable startup migration backfills safe Phase 3 defaults and `priceUsd` for existing listings.
-- Profile includes a "My Listings" section with edit and delete actions.
+- Profile includes a "My Listings" section with edit, delete, mark sold/rented, archive, and reactivate actions. Profile also stores optional contact fields (phone in E.164, agency name, languages) shown on the public contact card.
+- Each listing page has a contact card (sticky sidebar on desktop, bottom bar on mobile). "Show phone" reveals the poster's number and counts the reveal; "WhatsApp" opens `wa.me` with a prefilled listing title and URL; "Send inquiry" posts to the public inquiry endpoint. Posters see "This is your listing" instead.
+- Inquiries are stored per listing and poster, with `new`/`contacted`/`closed` status, search, and a header unread badge. The public endpoint uses a honeypot, a per-IP rate limit, blocks self-inquiries, and merges duplicate phone + listing submissions within 7 days. If SMTP is configured, the poster also gets an email.
+- Photo uploads accept up to 10 JPG/PNG/WEBP files of 5 MB each. Files are checked by their actual bytes, not just the extension. Cloudinary is used when `CLOUDINARY_*` is configured; otherwise files are stored in `api/uploads/` (gitignored) and served from `/uploads`. Removed images and deleted listings clean up their stored files. Pasted image URLs still work.
+- Signed-in users can save listings with the heart on cards and detail pages, then review them on `/saved`. Guests are sent to sign in and returned to the listing. Each card shows its save count.
+- Client routes are code-split with `React.lazy`/`Suspense`, keeping the initial bundle under 500 kB. `npm run dev:all` starts the API and client together.
 - Money, dates, numbers, and areas are formatted through `client/src/utils/format.js`. Client-side rendering errors are caught by a global error boundary.
 - Client checks: `cd client && npm run lint` and `npm run build`.
 

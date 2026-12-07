@@ -13,7 +13,7 @@ export const friendlyErrorMessage = (error, fallback = FALLBACK_MESSAGE) => {
     message === "NetworkError when attempting to fetch resource." ||
     message === "Load failed"
   ) {
-    return "We could not reach the server. Check your connection and try again.";
+    return "We could not reach the server. Make sure the API is running (npm run dev) and try again.";
   }
 
   return message;
