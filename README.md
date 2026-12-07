@@ -1,4 +1,4 @@
-# Ferdous Estate
+# Aashiana
 
 A MERN real-estate app: Express + MongoDB API in `api/`, React + Vite client in `client/`.
 
@@ -93,7 +93,7 @@ characters.
 | `SMTP_FROM` | No | `SMTP_USER` | From address for inquiry emails |
 | `INQUIRY_RATE_LIMIT_MAX` | No | `5` | Public inquiries allowed per IP per window |
 | `INQUIRY_RATE_LIMIT_WINDOW_MS` | No | `3600000` | Inquiry rate-limit window in milliseconds |
-| `VITE_CONTACT_EMAIL` | No | `hello@ferdousestate.com` | Footer email address |
+| `VITE_CONTACT_EMAIL` | No | `hello@aashiana.com` | Footer email address |
 | `VITE_CONTACT_PHONE` | No | `+920000000000` | Footer `tel:` link |
 | `VITE_CONTACT_PHONE_DISPLAY` | No | `+92 000 0000000` | Footer phone text |
 | `VITE_CONTACT_LOCATION` | No | Peshawar, Khyber Pakhtunkhwa, Pakistan | Footer address |

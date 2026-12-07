@@ -1,30 +1,74 @@
-﻿import { useEffect, useState } from "react";
-import { FaBars, FaHeart, FaHome, FaInbox, FaSearch, FaTimes } from "react-icons/fa";
+﻿import { useEffect, useRef, useState } from "react";
+import {
+  FaChevronDown,
+  FaInbox,
+  FaSearch,
+  FaSignOutAlt,
+  FaSlidersH,
+  FaThLarge,
+  FaTimes,
+  FaUser,
+} from "react-icons/fa";
 import {
   Link,
-  NavLink,
   useLocation,
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
 import { useUser } from "../context/user-context.js";
+import { STRINGS } from "../config/strings.js";
+import { Logo } from "./Logo.jsx";
 import { CountrySwitcher } from "./CountrySwitcher.jsx";
 import { CurrencySwitcher } from "./CurrencySwitcher.jsx";
 import { RoleBadge } from "./RoleBadge.jsx";
 
-const navLinkClass = ({ isActive }) =>
-  `rounded-lg px-3 py-2 text-sm font-medium transition ${
-    isActive
-      ? "bg-brand-50 text-brand-700"
-      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-  }`;
+const INBOX_ROLES = ["admin", "agent", "owner", "company", "provider"];
 
-const mobileNavLinkClass = ({ isActive }) =>
-  `flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-    isActive
-      ? "bg-brand-50 text-brand-700"
-      : "text-slate-700 hover:bg-slate-100"
-  }`;
+const getPrimaryAction = (role) => {
+  switch (role) {
+    case "owner":
+    case "agent":
+      return { to: "/create-listing", label: STRINGS.primaryActions[role] };
+    case "admin":
+      return { to: "/admin", label: STRINGS.primaryActions.admin };
+    case "company":
+      return { to: "/dashboard", label: STRINGS.primaryActions.company };
+    case "provider":
+      return { to: "/dashboard", label: STRINGS.primaryActions.provider };
+    case "buyer":
+    default:
+      return { to: "/saved", label: STRINGS.primaryActions.buyer };
+  }
+};
+
+const menuItemClass =
+  "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:bg-slate-100";
+
+function SearchForm({
+  value,
+  onChange,
+  onSubmit,
+  className = "",
+  autoFocus = false,
+}) {
+  return (
+    <form role="search" onSubmit={onSubmit} className={className}>
+      <FaSearch className="shrink-0 text-slate-400" aria-hidden="true" />
+      <input
+        type="text"
+        placeholder={STRINGS.header.searchPlaceholder}
+        aria-label={STRINGS.header.searchLabel}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        autoFocus={autoFocus}
+        className="w-full bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
+      />
+      <button type="submit" className="sr-only">
+        {STRINGS.common.search}
+      </button>
+    </form>
+  );
+}
 
 export const Header = () => {
   const { user, setUser } = useUser();
@@ -36,7 +80,6 @@ export const Header = () => {
     value: urlSearchTerm,
     forUrl: urlSearchTerm,
   });
-  // Keep the input in sync with the URL without a state-syncing effect.
   const searchTerm =
     searchState.forUrl === urlSearchTerm
       ? searchState.value
@@ -46,23 +89,25 @@ export const Header = () => {
       value: typeof next === "function" ? next(searchTerm) : next,
       forUrl: urlSearchTerm,
     });
+
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [menuState, setMenuState] = useState({
-    open: false,
-    path: location.pathname,
-  });
-  // Navigation closes the menu automatically because the path no longer
-  // matches the path it was opened on.
-  const menuOpen = menuState.open && menuState.path === location.pathname;
-  const setMenuOpen = (next) =>
-    setMenuState({
-      open: typeof next === "function" ? next(menuOpen) : next,
-      path: location.pathname,
-    });
   const [unreadInquiries, setUnreadInquiries] = useState(0);
+  const prefsRef = useRef(null);
+  const accountRef = useRef(null);
+  const accountMenuRef = useRef(null);
+
   const userRole = user?.role || "buyer";
-  const canUseInbox =
-    Boolean(user) && ["admin", "agent", "owner"].includes(userRole);
+  const canUseInbox = Boolean(user) && INBOX_ROLES.includes(userRole);
+  const primaryAction = user ? getPrimaryAction(userRole) : null;
+  const isHome = location.pathname === "/";
+  const closeMenus = () => {
+    setPrefsOpen(false);
+    setAccountOpen(false);
+    setSearchOpen(false);
+  };
 
   useEffect(() => {
     if (!canUseInbox) return undefined;
@@ -91,10 +136,49 @@ export const Header = () => {
     };
   }, [canUseInbox, location.pathname]);
 
-  const handleSearch = (e) => {
-    e.preventDefault();
+  // Close popovers on outside click or Escape.
+  useEffect(() => {
+    if (!prefsOpen && !accountOpen && !searchOpen) return undefined;
+
+    const onPointerDown = (event) => {
+      if (
+        prefsOpen &&
+        prefsRef.current &&
+        !prefsRef.current.contains(event.target)
+      ) {
+        setPrefsOpen(false);
+      }
+      if (
+        accountOpen &&
+        accountRef.current &&
+        !accountRef.current.contains(event.target)
+      ) {
+        setAccountOpen(false);
+      }
+    };
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") closeMenus();
+    };
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [accountOpen, prefsOpen, searchOpen]);
+
+  useEffect(() => {
+    if (!accountOpen) return;
+    const firstItem = accountMenuRef.current?.querySelector('[role="menuitem"]');
+    firstItem?.focus();
+  }, [accountOpen]);
+
+  const handleSearch = (event) => {
+    event.preventDefault();
     const term = searchTerm.trim();
-    setMenuOpen(false);
+    closeMenus();
     navigate(term ? `/?searchTerm=${encodeURIComponent(term)}` : "/");
   };
 
@@ -106,7 +190,7 @@ export const Header = () => {
         credentials: "include",
       });
       setUser(null);
-      setMenuOpen(false);
+      closeMenus();
       navigate("/");
     } catch {
       setUser(null);
@@ -116,239 +200,258 @@ export const Header = () => {
     }
   };
 
+  const openPreferences = () => {
+    setAccountOpen(false);
+    setPrefsOpen(true);
+  };
+
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
-        <Link
-          to="/"
-          className="flex shrink-0 items-center gap-2"
-          aria-label="Ferdous Estate home"
-        >
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm">
-            <FaHome aria-hidden="true" />
-          </span>
-          <span className="font-display text-lg font-extrabold tracking-tight text-slate-900">
-            Ferdous<span className="text-brand-600">Estate</span>
-          </span>
-        </Link>
+    <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
+        <Logo />
 
-        <form
-          onSubmit={handleSearch}
-          className="hidden max-w-md flex-1 items-center gap-2 rounded-full border border-slate-200 bg-slate-100/80 px-4 py-2 transition focus-within:border-brand-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-500/10 md:flex"
-        >
-          <FaSearch className="shrink-0 text-slate-400" aria-hidden="true" />
-          <input
-            type="text"
-            placeholder="Search city, area, or property…"
-            aria-label="Search listings"
+        {!isHome && (
+          <SearchForm
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
+            onChange={setSearchTerm}
+            onSubmit={handleSearch}
+            className="mx-auto hidden max-w-md flex-1 items-center gap-2 rounded-full border border-slate-200 bg-slate-100/80 px-4 py-2 transition focus-within:border-brand-300 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-500/10 md:flex"
           />
-          <button type="submit" className="sr-only">
-            Search
-          </button>
-        </form>
+        )}
 
-        <nav className="ml-auto hidden items-center gap-1 lg:flex">
-          <NavLink to="/" end className={navLinkClass}>
-            Home
-          </NavLink>
-          <NavLink to="/about" className={navLinkClass}>
-            About
-          </NavLink>
-          {user && (
-            <NavLink to="/saved" className={navLinkClass}>
-              <span className="inline-flex items-center gap-1.5">
-                <FaHeart aria-hidden="true" />
-                Saved
-              </span>
-            </NavLink>
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          {!isHome && (
+            <button
+              type="button"
+              onClick={() => setSearchOpen((open) => !open)}
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 md:hidden"
+              aria-label={
+                searchOpen
+                  ? STRINGS.header.closeSearch
+                  : STRINGS.header.openSearch
+              }
+              aria-expanded={searchOpen}
+            >
+              {searchOpen ? (
+                <FaTimes aria-hidden="true" />
+              ) : (
+                <FaSearch aria-hidden="true" />
+              )}
+            </button>
           )}
-          {canUseInbox && (
-            <NavLink to="/inbox" className={navLinkClass}>
-              <span className="inline-flex items-center gap-1.5">
-                <FaInbox aria-hidden="true" />
-                Inbox
-                {unreadInquiries > 0 && (
-                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-brand-600 px-1 text-[11px] font-bold text-white">
-                    {unreadInquiries > 9 ? "9+" : unreadInquiries}
-                  </span>
-                )}
-              </span>
-            </NavLink>
-          )}
-          {user && ["agent", "owner"].includes(userRole) && (
-            <NavLink to="/create-listing" className={navLinkClass}>
-              List property
-            </NavLink>
-          )}
-          {user?.role === "admin" && (
-            <NavLink to="/admin" className={navLinkClass}>
-              Admin
-            </NavLink>
-          )}
-        </nav>
 
-        <div className="ml-auto flex items-center gap-2 lg:ml-3">
-          <div className="hidden items-center gap-2 xl:flex">
-            <CountrySwitcher />
-            <CurrencySwitcher />
+          <div className="relative" ref={prefsRef}>
+            <button
+              type="button"
+              onClick={() => {
+                setAccountOpen(false);
+                setPrefsOpen((open) => !open);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+              aria-label={STRINGS.header.openPreferences}
+              aria-haspopup="dialog"
+              aria-expanded={prefsOpen}
+            >
+              <FaSlidersH aria-hidden="true" />
+              <span className="hidden lg:inline">
+                {STRINGS.common.preferences}
+              </span>
+            </button>
+
+            {prefsOpen && (
+              <div
+                role="dialog"
+                aria-label={STRINGS.common.preferences}
+                className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl"
+              >
+                <p className="px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  {STRINGS.common.preferences}
+                </p>
+                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                  <p className="mb-2 text-xs font-semibold text-slate-500">
+                    {STRINGS.header.countryLanguage}
+                  </p>
+                  <CountrySwitcher />
+                </div>
+                <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                  <p className="mb-2 text-xs font-semibold text-slate-500">
+                    {STRINGS.header.currency}
+                  </p>
+                  <CurrencySwitcher />
+                </div>
+                <p className="mt-2 px-1 text-xs text-slate-400">
+                  {STRINGS.header.preferencesHint}
+                </p>
+              </div>
+            )}
           </div>
 
           {user ? (
-            <div className="hidden items-center gap-2 sm:flex">
-              <Link
-                to="/profile"
-                className="flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-3 transition hover:border-brand-200 hover:bg-brand-50/60"
-              >
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 text-sm font-bold text-white">
-                  {user.username?.charAt(0).toUpperCase() || "U"}
-                </span>
-                <span className="hidden max-w-[7rem] truncate text-sm font-medium text-slate-700 md:block">
-                  {user.username}
-                </span>
-                <RoleBadge role={userRole} />
-              </Link>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                disabled={signingOut}
-                className="btn-ghost px-2.5 py-2 text-sm"
-              >
-                {signingOut ? "…" : "Sign out"}
-              </button>
-            </div>
+            <>
+              {canUseInbox && (
+                <Link
+                  to="/inbox"
+                  onClick={closeMenus}
+                  className="relative grid h-10 w-10 place-items-center rounded-xl text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                  aria-label={
+                    unreadInquiries > 0
+                      ? STRINGS.header.inboxWithCount(unreadInquiries)
+                      : STRINGS.common.inbox
+                  }
+                >
+                  <FaInbox aria-hidden="true" />
+                  {unreadInquiries > 0 && (
+                    <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-brand-600 px-1 text-[10px] font-bold text-white">
+                      {unreadInquiries > 9 ? "9+" : unreadInquiries}
+                    </span>
+                  )}
+                </Link>
+              )}
+
+              {primaryAction && (
+                <Link
+                  to={primaryAction.to}
+                  onClick={closeMenus}
+                  className="btn-primary hidden px-3.5 py-2 md:inline-flex"
+                >
+                  {primaryAction.label}
+                </Link>
+              )}
+
+              <div className="relative" ref={accountRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrefsOpen(false);
+                    setAccountOpen((open) => !open);
+                  }}
+                  className="flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-2 text-sm font-medium text-slate-700 transition hover:border-brand-200 hover:bg-brand-50/60 sm:pr-3"
+                  aria-label={STRINGS.header.openAccount}
+                  aria-haspopup="menu"
+                  aria-expanded={accountOpen}
+                >
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 text-sm font-bold text-white">
+                    {user.username?.charAt(0).toUpperCase() || "U"}
+                  </span>
+                  <span className="hidden max-w-[7rem] truncate md:block">
+                    {user.username}
+                  </span>
+                  <FaChevronDown
+                    className={`hidden text-[10px] text-slate-400 transition sm:block ${
+                      accountOpen ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {accountOpen && (
+                  <div
+                    ref={accountMenuRef}
+                    role="menu"
+                    aria-label={STRINGS.header.accountMenu}
+                    className="absolute right-0 mt-2 w-64 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl"
+                  >
+                    <div className="border-b border-slate-100 px-3 pb-3 pt-2">
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {user.username}
+                      </p>
+                      <p className="truncate text-xs text-slate-500">
+                        {user.email}
+                      </p>
+                      <div className="mt-2">
+                        <RoleBadge role={userRole} />
+                      </div>
+                    </div>
+                    <div className="py-1.5">
+                      <Link
+                        to="/dashboard"
+                        role="menuitem"
+                        onClick={closeMenus}
+                        className={menuItemClass}
+                      >
+                        <FaThLarge
+                          className="text-slate-400"
+                          aria-hidden="true"
+                        />
+                        {STRINGS.common.dashboard}
+                      </Link>
+                      <Link
+                        to="/profile"
+                        role="menuitem"
+                        onClick={closeMenus}
+                        className={menuItemClass}
+                      >
+                        <FaUser className="text-slate-400" aria-hidden="true" />
+                        {STRINGS.common.profile}
+                      </Link>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={openPreferences}
+                        className={menuItemClass}
+                      >
+                        <FaSlidersH
+                          className="text-slate-400"
+                          aria-hidden="true"
+                        />
+                        {STRINGS.common.preferences}
+                      </button>
+                    </div>
+                    <div className="border-t border-slate-100 pt-1.5">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleSignOut}
+                        disabled={signingOut}
+                        className={`${menuItemClass} text-red-600 hover:bg-red-50 disabled:opacity-60`}
+                      >
+                        <FaSignOutAlt aria-hidden="true" />
+                        {signingOut
+                          ? "Signing out…"
+                          : STRINGS.common.signOut}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
           ) : (
-            <div className="hidden items-center gap-2 sm:flex">
+            <>
               <Link
                 to="/sign-in"
-                className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+                className="hidden rounded-lg px-2.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 sm:inline-flex"
               >
-                Sign in
+                {STRINGS.common.signIn}
               </Link>
-              <Link to="/sign-up" className="btn-primary px-3.5 py-2">
-                Get started
+              <Link
+                to="/sign-up"
+                className="btn-primary px-3.5 py-2 text-sm"
+              >
+                {STRINGS.common.join}
               </Link>
-            </div>
+            </>
           )}
-
-          <button
-            type="button"
-            onClick={() => setMenuOpen((open) => !open)}
-            className="grid h-10 w-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 lg:hidden"
-            aria-label={menuOpen ? "Close menu" : "Open menu"}
-            aria-expanded={menuOpen}
-          >
-            {menuOpen ? <FaTimes aria-hidden="true" /> : <FaBars aria-hidden="true" />}
-          </button>
         </div>
       </div>
 
-      {menuOpen && (
-        <div className="border-t border-slate-200 bg-white px-4 pb-5 pt-4 shadow-lg lg:hidden">
-          <form
-            onSubmit={handleSearch}
-            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-2.5 focus-within:bg-white"
-          >
-            <FaSearch className="shrink-0 text-slate-400" aria-hidden="true" />
-            <input
-              type="text"
-              placeholder="Search listings…"
-              aria-label="Search listings"
+      {searchOpen && !isHome && (
+        <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
+          <div className="flex items-center gap-2">
+            <SearchForm
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
+              onChange={setSearchTerm}
+              onSubmit={handleSearch}
+              autoFocus
+              className="flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-4 py-2.5 focus-within:bg-white"
             />
-            <button type="submit" className="sr-only">
-              Search
+            <button
+              type="button"
+              onClick={() => setSearchOpen(false)}
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-600"
+              aria-label={STRINGS.header.closeSearch}
+            >
+              <FaTimes aria-hidden="true" />
             </button>
-          </form>
-
-          <div className="mt-3 flex flex-wrap gap-2">
-            <CountrySwitcher />
-            <CurrencySwitcher />
-          </div>
-
-          <nav className="mt-3 flex flex-col gap-1">
-            <NavLink to="/" end className={mobileNavLinkClass}>
-              Home
-            </NavLink>
-            <NavLink to="/about" className={mobileNavLinkClass}>
-              About
-            </NavLink>
-            {user && (
-              <NavLink to="/saved" className={mobileNavLinkClass}>
-                <FaHeart aria-hidden="true" />
-                <span className="flex-1">Saved</span>
-              </NavLink>
-            )}
-            {canUseInbox && (
-              <NavLink to="/inbox" className={mobileNavLinkClass}>
-                <FaInbox aria-hidden="true" />
-                <span className="flex-1">Inbox</span>
-                {unreadInquiries > 0 && (
-                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-brand-600 px-1 text-[11px] font-bold text-white">
-                    {unreadInquiries > 9 ? "9+" : unreadInquiries}
-                  </span>
-                )}
-              </NavLink>
-            )}
-            {user && (
-              <NavLink to="/profile" className={mobileNavLinkClass}>
-                Profile
-              </NavLink>
-            )}
-            {user && ["agent", "owner"].includes(userRole) && (
-              <NavLink to="/create-listing" className={mobileNavLinkClass}>
-                List property
-              </NavLink>
-            )}
-            {user?.role === "admin" && (
-              <NavLink to="/admin" className={mobileNavLinkClass}>
-                Admin
-              </NavLink>
-            )}
-          </nav>
-
-          <div className="mt-4 border-t border-slate-100 pt-4">
-            {user ? (
-              <div className="flex items-center justify-between gap-3">
-                <Link
-                  to="/profile"
-                  className="flex min-w-0 items-center gap-2"
-                >
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-500 to-brand-700 text-sm font-bold text-white">
-                    {user.username?.charAt(0).toUpperCase() || "U"}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-slate-900">
-                      {user.username}
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      {user.email}
-                    </span>
-                  </span>
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  disabled={signingOut}
-                  className="btn-secondary px-3 py-2 text-xs"
-                >
-                  {signingOut ? "Signing out…" : "Sign out"}
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                <Link to="/sign-in" className="btn-secondary">
-                  Sign in
-                </Link>
-                <Link to="/sign-up" className="btn-primary">
-                  Get started
-                </Link>
-              </div>
-            )}
           </div>
         </div>
       )}

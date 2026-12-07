@@ -306,7 +306,7 @@ function ProfileForm({ user, onUpdate }) {
               />
               <input
                 type="text"
-                placeholder="Ferdous Properties"
+                placeholder="Aashiana Properties"
                 id="agencyName"
                 className="field pl-10"
                 value={formData.agencyName}

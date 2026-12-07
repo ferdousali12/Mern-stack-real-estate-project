@@ -7,6 +7,7 @@ import {
   FaShieldAlt,
 } from "react-icons/fa";
 import { Link } from "react-router-dom";
+import { BRAND } from "../config/brand.js";
 
 const values = [
   {
@@ -42,13 +43,13 @@ export const About = () => {
         <div className="relative max-w-2xl">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-brand-100">
             <span className="h-1.5 w-1.5 rounded-full bg-brand-400" />
-            About Ferdous Estate
+            About {BRAND.name}
           </span>
           <h1 className="mt-5 font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
             A simpler way to find, list, and compare property.
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-slate-300 sm:text-base">
-            Ferdous Estate is a full-stack real-estate marketplace. Buyers can
+            {BRAND.name} is a full-stack real-estate marketplace. Buyers can
             explore rentals and homes for sale, owners can publish rentals,
             agents can manage rentals and sales, and admins can keep accounts
             and roles in order.

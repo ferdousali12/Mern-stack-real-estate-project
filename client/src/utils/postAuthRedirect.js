@@ -1,0 +1,18 @@
+/** Where each role should land after signing in. */
+const ROLE_HOME = {
+  admin: "/admin",
+  buyer: "/dashboard",
+  owner: "/dashboard",
+  agent: "/dashboard",
+  company: "/dashboard",
+  provider: "/dashboard",
+};
+
+export const getRoleHome = (role) => ROLE_HOME[role] || "/dashboard";
+
+/** Only allow same-site paths, never protocol-relative or absolute URLs. */
+export const safeInternalPath = (value) => {
+  if (typeof value !== "string") return null;
+  if (!value.startsWith("/") || value.startsWith("//")) return null;
+  return value;
+};

@@ -32,26 +32,26 @@ router.get("/:id", optionalUser, getListing);
 router.post(
   "/upload",
   verifyUser,
-  requireRole("admin", "agent", "owner"),
+  requireRole("admin", "agent", "owner", "company"),
   uploadImageMiddleware,
   uploadListingImages,
 );
 router.post(
   "/create",
   verifyUser,
-  requireRole("admin", "agent", "owner"),
+  requireRole("admin", "agent", "owner", "company"),
   createListing,
 );
 router.put(
   "/update/:id",
   verifyUser,
-  requireRole("admin", "agent", "owner"),
+  requireRole("admin", "agent", "owner", "company"),
   updateListing,
 );
 router.patch(
   "/:id/status",
   verifyUser,
-  requireRole("admin", "agent", "owner"),
+  requireRole("admin", "agent", "owner", "company"),
   updateListingStatus,
 );
 router.patch(
@@ -63,7 +63,7 @@ router.patch(
 router.delete(
   "/delete/:id",
   verifyUser,
-  requireRole("admin", "agent", "owner"),
+  requireRole("admin", "agent", "owner", "company"),
   deleteListing,
 );
 

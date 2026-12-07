@@ -16,7 +16,11 @@ export function RequireAuth() {
 
   if (!user) {
     return (
-      <Navigate to="/sign-in" state={{ from: location.pathname }} replace />
+      <Navigate
+        to="/sign-in"
+        state={{ from: `${location.pathname}${location.search}` }}
+        replace
+      />
     );
   }
 

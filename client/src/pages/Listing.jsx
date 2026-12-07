@@ -30,6 +30,7 @@ import {
   PROPERTY_KIND_LABELS,
   RENT_PERIOD_LABELS,
 } from "../utils/format.js";
+import { saveRecentListing } from "../utils/recentListings.js";
 
 const FURNISHING_LABELS = {
   unfurnished: "Unfurnished",
@@ -81,6 +82,7 @@ export const Listing = () => {
 
         const data = await res.json();
         setListing(data.listing || data);
+        saveRecentListing(data.listing || data);
         setPoster(data.poster || null);
         setActiveImage(0);
       } catch (err) {

@@ -3,9 +3,11 @@ import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { Footer } from "./components/Footer.jsx";
 import { Header } from "./components/Header.jsx";
+import { BottomNav } from "./components/BottomNav.jsx";
 import { RequireAuth } from "./components/RequireAuth.jsx";
 import { RequireRole } from "./components/RequireRole.jsx";
 import { ServerStatusBanner } from "./components/ServerStatusBanner.jsx";
+import { WelcomeToast } from "./components/WelcomeToast.jsx";
 
 const About = lazy(() =>
   import("./pages/About").then((module) => ({ default: module.About })),
@@ -16,6 +18,16 @@ const Admin = lazy(() =>
 const CreateListing = lazy(() =>
   import("./pages/CreateListing").then((module) => ({
     default: module.CreateListing,
+  })),
+);
+const Dashboard = lazy(() =>
+  import("./pages/Dashboard").then((module) => ({
+    default: module.Dashboard,
+  })),
+);
+const ForgotPassword = lazy(() =>
+  import("./pages/ForgotPassword").then((module) => ({
+    default: module.ForgotPassword,
   })),
 );
 const Home = lazy(() =>
@@ -73,9 +85,10 @@ export default function App() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
-        <div className="flex min-h-screen flex-col">
+        <div className="flex min-h-screen flex-col pb-16 md:pb-0">
           <ServerStatusBanner />
           <Header />
+          <WelcomeToast />
           <main className="flex-1">
             <ScrollToTop />
             <Suspense fallback={<RouteFallback />}>
@@ -84,9 +97,11 @@ export default function App() {
                 <Route path="/about" element={<About />} />
                 <Route path="/sign-in" element={<SignIn />} />
                 <Route path="/sign-up" element={<SignUp />} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/listing/:id" element={<Listing />} />
 
                 <Route element={<RequireAuth />}>
+                  <Route path="/dashboard" element={<Dashboard />} />
                   <Route path="/profile" element={<Profile />} />
                   <Route path="/saved" element={<Saved />} />
                   <Route element={<RequireRole roles={["agent", "owner"]} />}>
@@ -113,6 +128,7 @@ export default function App() {
             </Suspense>
           </main>
           <Footer />
+          <BottomNav />
         </div>
       </BrowserRouter>
     </ErrorBoundary>

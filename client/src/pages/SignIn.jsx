@@ -1,47 +1,51 @@
 import { useState } from "react";
 import { FaEye, FaEyeSlash, FaLock, FaEnvelope } from "react-icons/fa";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import { AuthShell } from "../components/AuthShell.jsx";
 import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
-import { roleLabel } from "../utils/roles.js";
+import { getRoleHome, safeInternalPath } from "../utils/postAuthRedirect.js";
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
 
-const inputClass = (hasError) =>
-  `field ${hasError ? "field-error" : ""}`;
+const inputClass = (hasError) => `field ${hasError ? "field-error" : ""}`;
 
 export const SignIn = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
-  const redirect = searchParams.get("redirect");
   const safeRedirect =
-    redirect && redirect.startsWith("/") && !redirect.startsWith("//")
-      ? redirect
-      : null;
+    safeInternalPath(searchParams.get("redirect")) ||
+    safeInternalPath(location.state?.from);
   const { setUser } = useUser();
   const [formData, setFormData] = useState({ email: "", password: "" });
+  const [remember, setRemember] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  const handleChange = (e) => {
+  const handleChange = (event) => {
     setError(null);
     setFieldErrors((current) => {
-      if (!current[e.target.id]) return current;
+      if (!current[event.target.id]) return current;
       const next = { ...current };
-      delete next[e.target.id];
+      delete next[event.target.id];
       return next;
     });
     setFormData({
       ...formData,
-      [e.target.id]: e.target.value,
+      [event.target.id]: event.target.value,
     });
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
 
     const validationErrors = {};
     const email = formData.email.trim();
@@ -73,7 +77,7 @@ export const SignIn = () => {
           "Content-Type": "application/json",
         },
         credentials: "include",
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, remember }),
       });
 
       const data = await res.json();
@@ -85,15 +89,11 @@ export const SignIn = () => {
       const signedInUser = { ...data, role: data.role || "buyer" };
       setUser(signedInUser);
 
-      if (safeRedirect) {
-        navigate(safeRedirect);
-      } else {
-        navigate(signedInUser.role === "buyer" ? "/" : "/profile", {
-          state: {
-            welcomeMessage: `Welcome back, ${signedInUser.username} (${roleLabel(signedInUser.role)})`,
-          },
-        });
-      }
+      navigate(safeRedirect || getRoleHome(signedInUser.role), {
+        state: {
+          welcome: { name: signedInUser.username },
+        },
+      });
     } catch (err) {
       setError(friendlyErrorMessage(err));
     } finally {
@@ -104,12 +104,16 @@ export const SignIn = () => {
   return (
     <AuthShell
       title="Welcome back"
-      subtitle="Sign in to manage your listings and preferences."
+      subtitle="Sign in to pick up where you left off."
       footer={
         <p className="text-slate-500">
           Don&apos;t have an account?{" "}
           <Link
-            to={safeRedirect ? `/sign-up?redirect=${encodeURIComponent(safeRedirect)}` : "/sign-up"}
+            to={
+              safeRedirect
+                ? `/sign-up?redirect=${encodeURIComponent(safeRedirect)}`
+                : "/sign-up"
+            }
             className="font-semibold text-brand-700 hover:underline"
           >
             Create one free
@@ -171,16 +175,39 @@ export const SignIn = () => {
               onClick={() => setShowPassword((visible) => !visible)}
               className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:text-slate-700"
               aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
             >
               {showPassword ? <FaEyeSlash /> : <FaEye />}
             </button>
           </div>
           {fieldErrors.password && (
-            <p id="password-error" className="text-sm text-red-600" role="alert">
+            <p
+              id="password-error"
+              className="text-sm text-red-600"
+              role="alert"
+            >
               {fieldErrors.password}
             </p>
           )}
         </label>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(event) => setRemember(event.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 accent-brand-600"
+            />
+            Remember me
+          </label>
+          <Link
+            to="/forgot-password"
+            className="text-sm font-semibold text-brand-700 hover:underline"
+          >
+            Forgot password?
+          </Link>
+        </div>
 
         <button
           disabled={loading}
@@ -191,7 +218,10 @@ export const SignIn = () => {
         </button>
 
         {error && (
-          <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600" role="alert">
+          <p
+            className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600"
+            role="alert"
+          >
             {error}
           </p>
         )}

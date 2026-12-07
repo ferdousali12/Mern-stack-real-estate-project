@@ -481,6 +481,9 @@ export const getListings = async (req, res, next) => {
     const offer = ["true", "false"].includes(req.query.offer)
       ? req.query.offer === "true"
       : undefined;
+    const featured = ["true", "false"].includes(req.query.featured)
+      ? req.query.featured === "true"
+      : undefined;
     const furnished = ["true", "false"].includes(req.query.furnished)
       ? req.query.furnished === "true"
       : undefined;
@@ -520,6 +523,7 @@ export const getListings = async (req, res, next) => {
     const query = {};
 
     if (offer !== undefined) query.offer = offer;
+    if (featured !== undefined) query.featured = featured;
     if (furnished !== undefined) query.furnished = furnished;
     if (parking !== undefined) query.parking = parking;
     if (type) query.type = type;

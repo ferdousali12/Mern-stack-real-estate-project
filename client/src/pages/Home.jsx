@@ -1,23 +1,30 @@
 ﻿import { useEffect, useState } from "react";
 import {
   FaArrowRight,
-  FaBath,
-  FaBed,
   FaCheckCircle,
   FaFilter,
   FaHome,
   FaMapMarkerAlt,
   FaSearch,
   FaTimes,
+  FaTools,
+  FaUserTie,
 } from "react-icons/fa";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ListingCard } from "../components/ListingCard.jsx";
 import { usePreferences } from "../context/preferences-context.js";
+import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
-import { PROPERTY_KIND_LABELS } from "../utils/format.js";
+import {
+  formatArea,
+  formatConvertedMoney,
+  PROPERTY_KIND_LABELS,
+} from "../utils/format.js";
 import { getCountries } from "../utils/locationApi.js";
+import { getRecentListings } from "../utils/recentListings.js";
 
 const LIST_LIMIT = 12;
+const CURATED_LIMIT = 4;
 
 const BED_BATH_OPTIONS = ["1", "2", "3", "4", "5"];
 
@@ -50,7 +57,7 @@ const RENT_PERIOD_OPTIONS = [
   { value: "night", label: "Nightly" },
 ];
 
-const POPULAR_SEARCHES = [
+const POPULAR_CITIES = [
   "Peshawar",
   "Islamabad",
   "Lahore",
@@ -94,8 +101,110 @@ const readFilters = (params) => ({
   sort: params.get("sort") || "createdAt_desc",
 });
 
+const heroModeFromFilters = (filters) =>
+  filters.type === "rent" ? "rent" : "sale";
+
+const listingLocation = (listing) =>
+  [listing.location?.area, listing.location?.city, listing.location?.region]
+    .filter(Boolean)
+    .join(", ") || listing.address;
+
+function ListingRow({ title, subtitle, listings, moreTo, moreLabel }) {
+  if (!listings.length) return null;
+
+  return (
+    <section className="mt-10">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="section-title">{title}</h2>
+          {subtitle && (
+            <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
+          )}
+        </div>
+        {moreTo && (
+          <Link
+            to={moreTo}
+            className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 transition hover:gap-1.5 hover:underline"
+          >
+            {moreLabel || "See all"}
+            <FaArrowRight className="text-[10px]" aria-hidden="true" />
+          </Link>
+        )}
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {listings.map((listing) => (
+          <ListingCard key={listing._id} listing={listing} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function RecentStrip() {
+  const { displayCurrency, rates } = usePreferences();
+  const [recent] = useState(() => getRecentListings());
+
+  if (!recent.length) return null;
+
+  return (
+    <section className="mt-8">
+      <h2 className="section-title">Continue where you left off</h2>
+      <div className="mt-3 flex gap-3 overflow-x-auto pb-2">
+        {recent.map((item) => {
+          const price =
+            item.offer && item.discountPrice
+              ? item.discountPrice
+              : item.regularPrice;
+          return (
+            <Link
+              key={item._id}
+              to={`/listing/${item._id}`}
+              className="card flex w-72 shrink-0 items-center gap-3 p-2.5 transition hover:border-brand-200 hover:shadow-md"
+            >
+              {item.images?.[0] ? (
+                <img
+                  src={item.images[0]}
+                  alt=""
+                  loading="lazy"
+                  className="h-16 w-20 shrink-0 rounded-lg object-cover"
+                />
+              ) : (
+                <span className="grid h-16 w-20 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-400">
+                  <FaHome aria-hidden="true" />
+                </span>
+              )}
+              <span className="min-w-0">
+                <span className="line-clamp-2 text-sm font-semibold text-slate-900">
+                  {item.name}
+                </span>
+                <span className="mt-0.5 block truncate text-xs text-slate-500">
+                  {listingLocation(item)}
+                </span>
+                <span className="mt-1 block text-sm font-bold text-slate-900">
+                  {formatConvertedMoney(
+                    price,
+                    item.currency || "USD",
+                    displayCurrency,
+                    rates,
+                  )}
+                  {item.areaSqm ? (
+                    <span className="ml-1.5 text-xs font-medium text-slate-400">
+                      {formatArea(item.areaSqm, "sqft")}
+                    </span>
+                  ) : null}
+                </span>
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export const Home = () => {
   const { displayCurrency } = usePreferences();
+  const { user } = useUser();
   const [searchParams, setSearchParams] = useSearchParams();
   const searchTerm = searchParams.get("searchTerm") || "";
 
@@ -128,26 +237,38 @@ export const Home = () => {
   const [locating, setLocating] = useState(false);
   const [locationStatus, setLocationStatus] = useState("");
   const [showFilters, setShowFilters] = useState(false);
+  const [curated, setCurated] = useState({
+    featured: [],
+    rent: [],
+    sale: [],
+  });
 
-  const [uiState, setUiState] = useState(() => ({
-    key: filtersKey,
-    filters: readFilters(searchParams),
-    heroQuery: searchTerm,
-  }));
+  const [uiState, setUiState] = useState(() => {
+    const nextFilters = readFilters(searchParams);
+    return {
+      key: filtersKey,
+      filters: nextFilters,
+      heroQuery: searchTerm,
+      heroMode: heroModeFromFilters(nextFilters),
+    };
+  });
 
-  // Reset the filter panel and pagination when the URL changes, derived during
-  // render instead of inside an effect.
+  // Reset the filter panel, hero and pagination when the URL changes, derived
+  // during render instead of inside an effect.
   if (uiState.key !== filtersKey) {
+    const nextFilters = readFilters(searchParams);
     setUiState({
       key: filtersKey,
-      filters: readFilters(searchParams),
+      filters: nextFilters,
       heroQuery: searchTerm,
+      heroMode: heroModeFromFilters(nextFilters),
     });
     setStartIndex(0);
   }
 
   const filters = uiState.filters;
   const heroQuery = uiState.heroQuery;
+  const heroMode = uiState.heroMode;
 
   const setFilters = (updater) =>
     setUiState((current) => ({
@@ -163,12 +284,47 @@ export const Home = () => {
         typeof updater === "function" ? updater(current.heroQuery) : updater,
     }));
 
+  const setHeroMode = (mode) =>
+    setUiState((current) => ({ ...current, heroMode: mode }));
+
   useEffect(() => {
     getCountries()
       .then(setCountries)
       .catch(() => {
         // Country filter stays usable as a plain select fallback.
       });
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const loadCurated = async () => {
+      const endpoints = {
+        featured: `/api/listing/get?featured=true&limit=${CURATED_LIMIT}&sort=createdAt_desc`,
+        rent: `/api/listing/get?type=rent&limit=${CURATED_LIMIT}&sort=createdAt_desc`,
+        sale: `/api/listing/get?type=sale&limit=${CURATED_LIMIT}&sort=createdAt_desc`,
+      };
+
+      const entries = await Promise.all(
+        Object.entries(endpoints).map(async ([key, url]) => {
+          try {
+            const res = await fetch(url, { signal: controller.signal });
+            if (!res.ok) return [key, []];
+            const data = await res.json();
+            return [key, data.listings || []];
+          } catch {
+            return [key, []];
+          }
+        }),
+      );
+
+      if (!controller.signal.aborted) {
+        setCurated(Object.fromEntries(entries));
+      }
+    };
+
+    loadCurated();
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -263,12 +419,18 @@ export const Home = () => {
   const handleHeroSearch = (event) => {
     event.preventDefault();
     const term = heroQuery.trim();
-    setSearchParams(term ? { searchTerm: term } : {});
+    const params = new URLSearchParams();
+    if (term) params.set("searchTerm", term);
+    params.set("type", heroMode);
+    setSearchParams(params);
   };
 
   const handlePopularSearch = (term) => {
     setHeroQuery(term);
-    setSearchParams({ searchTerm: term });
+    const params = new URLSearchParams();
+    params.set("searchTerm", term);
+    params.set("type", heroMode);
+    setSearchParams(params);
   };
 
   const handleSortChange = (event) => {
@@ -320,11 +482,36 @@ export const Home = () => {
     ([key, value]) => key !== "sort" && value && value !== DEFAULT_FILTERS[key],
   ).length;
 
+  const canList = ["owner", "agent", "company", "admin"].includes(user?.role);
+  const actionCards = [
+    {
+      icon: FaSearch,
+      title: "Find a home",
+      text: "Browse rentals and homes for sale.",
+      to: user ? "/" : "/sign-up?role=buyer",
+    },
+    {
+      icon: FaHome,
+      title: "List a property",
+      text: "Publish a rental in a few steps.",
+      to: user ? (canList ? "/create-listing" : "/dashboard") : "/sign-up?role=owner",
+    },
+    {
+      icon: FaUserTie,
+      title: "Agent or company",
+      text: "Manage leads, teams and listings.",
+      to: user ? "/dashboard" : "/sign-up?role=agent",
+    },
+    {
+      icon: FaTools,
+      title: "Home services",
+      text: "Get help with repairs and upkeep.",
+      to: user ? "/dashboard" : "/sign-up?role=provider",
+    },
+  ];
+
   const filterForm = (
-    <form
-      onSubmit={handleApply}
-      className="card flex flex-col gap-5 p-5"
-    >
+    <form onSubmit={handleApply} className="card flex flex-col gap-5 p-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700">
@@ -540,85 +727,146 @@ export const Home = () => {
   );
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-10">
+    <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:py-7">
       <section className="relative overflow-hidden rounded-3xl bg-slate-950 text-white shadow-xl shadow-slate-900/10">
         <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-          <div className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-brand-500/30 blur-3xl" />
-          <div className="absolute -bottom-32 right-0 h-96 w-96 rounded-full bg-teal-400/20 blur-3xl" />
+          <div className="absolute -left-24 -top-24 h-64 w-64 rounded-full bg-brand-500/30 blur-3xl" />
+          <div className="absolute -bottom-32 right-0 h-80 w-80 rounded-full bg-teal-400/20 blur-3xl" />
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(16,185,129,0.18),transparent_45%)]" />
         </div>
 
-        <div className="relative px-6 py-10 sm:px-10 sm:py-14 lg:px-14">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-brand-100 backdrop-blur">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand-400" />
-            Trusted property marketplace
-          </span>
-
-          <h1 className="mt-5 max-w-2xl font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+        <div className="relative px-5 py-6 sm:px-8 sm:py-8 lg:px-10">
+          <h1 className="font-display text-2xl font-extrabold leading-tight tracking-tight sm:whitespace-nowrap sm:text-3xl lg:text-[2.1rem]">
             Find a place you&apos;ll{" "}
             <span className="text-brand-400">love</span> to call home.
           </h1>
-
-          <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-            Browse rentals and homes for sale, compare prices in your currency,
-            and connect with local owners and agents.
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-300">
+            Rent or buy with clear prices, real locations, and local owners and
+            agents.
           </p>
 
           <form
             onSubmit={handleHeroSearch}
-            className="mt-7 flex max-w-2xl flex-col gap-2 rounded-2xl bg-white p-2 shadow-2xl shadow-black/20 sm:flex-row"
+            className="mt-4 flex flex-col gap-2 rounded-2xl bg-white p-2 shadow-2xl shadow-black/20 sm:flex-row sm:items-center"
           >
-            <div className="flex flex-1 items-center gap-2.5 px-3 py-2">
+            <div
+              role="group"
+              aria-label="Buy or rent"
+              className="flex shrink-0 rounded-xl bg-slate-100 p-1"
+            >
+              {[
+                { value: "sale", label: "Buy" },
+                { value: "rent", label: "Rent" },
+              ].map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setHeroMode(option.value)}
+                  aria-pressed={heroMode === option.value}
+                  className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ${
+                    heroMode === option.value
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-1 items-center gap-2 px-3 py-1.5">
               <FaSearch className="shrink-0 text-slate-400" aria-hidden="true" />
               <input
                 type="text"
                 value={heroQuery}
                 onChange={(event) => setHeroQuery(event.target.value)}
-                placeholder="Search by city, area, or property name…"
+                placeholder="City, area, or property name"
                 aria-label="Search properties"
                 className="w-full bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
               />
             </div>
-            <button type="submit" className="btn-primary px-6">
+            <button type="submit" className="btn-primary shrink-0 px-6">
               Search
               <FaArrowRight className="text-xs" aria-hidden="true" />
             </button>
           </form>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-slate-400">
               Popular:
             </span>
-            {POPULAR_SEARCHES.map((term) => (
+            {POPULAR_CITIES.map((city) => (
               <button
-                key={term}
+                key={city}
                 type="button"
-                onClick={() => handlePopularSearch(term)}
+                onClick={() => handlePopularSearch(city)}
                 className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-slate-200 transition hover:border-brand-400/50 hover:bg-brand-500/15 hover:text-white"
               >
-                {term}
+                {city}
               </button>
             ))}
-          </div>
-
-          <div className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-300">
-            <span className="inline-flex items-center gap-1.5">
-              <FaCheckCircle className="text-brand-400" aria-hidden="true" />
-              Verified owners &amp; agents
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <FaCheckCircle className="text-brand-400" aria-hidden="true" />
-              Transparent pricing
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <FaCheckCircle className="text-brand-400" aria-hidden="true" />
-              Local + international listings
-            </span>
+            {!loading && total > 0 && (
+              <span
+                className="ml-auto hidden items-center gap-1.5 text-xs text-slate-300 sm:inline-flex"
+                aria-live="polite"
+              >
+                <FaCheckCircle className="text-brand-400" aria-hidden="true" />
+                {total} home{total === 1 ? "" : "s"} available right now
+              </span>
+            )}
           </div>
         </div>
       </section>
 
-      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start">
+      <section className="mt-6">
+        <h2 className="section-title">What do you want to do?</h2>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {actionCards.map(({ icon: Icon, title, text, to }) => (
+            <Link
+              key={title}
+              to={to}
+              className="card group flex items-start gap-3 p-4 transition hover:border-brand-200 hover:shadow-md"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+                <Icon aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <span className="block font-semibold text-slate-900">
+                  {title}
+                </span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
+                  {text}
+                </span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <RecentStrip />
+
+      <ListingRow
+        title="Featured homes"
+        subtitle="A closer look at places worth seeing first."
+        listings={curated.featured}
+        moreTo="/?sort=createdAt_desc"
+        moreLabel="Browse all"
+      />
+      <ListingRow
+        title="Latest rentals"
+        subtitle="New places to rent, freshest first."
+        listings={curated.rent}
+        moreTo="/?type=rent"
+        moreLabel="See all rentals"
+      />
+      <ListingRow
+        title="Latest for sale"
+        subtitle="New homes for sale, freshest first."
+        listings={curated.sale}
+        moreTo="/?type=sale"
+        moreLabel="See all sales"
+      />
+
+      <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start">
         <aside
           className={`${showFilters ? "block" : "hidden"} lg:sticky lg:top-24 lg:block`}
         >
@@ -629,7 +877,7 @@ export const Home = () => {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-                {searchTerm ? "Search results" : "Explore properties"}
+                {searchTerm ? "Search results" : "Browse all homes"}
               </h2>
               <p className="mt-1 text-sm text-slate-500">
                 {searchTerm ? (
@@ -640,7 +888,7 @@ export const Home = () => {
                     </span>
                   </>
                 ) : (
-                  "Hand-picked rentals and homes for sale."
+                  "Every active rental and sale in one place."
                 )}
               </p>
             </div>
@@ -679,8 +927,8 @@ export const Home = () => {
           <div className="mt-4 flex items-center justify-between border-b border-slate-200 pb-3">
             <p className="text-sm text-slate-500" aria-live="polite">
               {loading
-                ? "Finding properties…"
-                : `${total} propert${total === 1 ? "y" : "ies"} found`}
+                ? "Finding homes…"
+                : `${total} home${total === 1 ? "" : "s"} found`}
             </p>
             {activeFilterCount > 0 && (
               <button
@@ -712,19 +960,18 @@ export const Home = () => {
           ) : error ? (
             <div className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-6">
               <h3 className="font-display text-lg font-bold text-red-800">
-                Could not load listings
+                Could not load homes
               </h3>
               <p className="mt-1 text-sm text-red-700" role="alert">
                 {error}
               </p>
-              <p className="mt-3 text-sm text-red-600">
-                If the backend is stopped, start it with{" "}
-                <code className="rounded bg-red-100 px-1.5 py-0.5 font-mono text-xs">
-                  npm run dev
-                </code>
-                . MongoDB can stay running — the browser only reads through the
-                API.
-              </p>
+              <button
+                type="button"
+                onClick={() => setStartIndex(0)}
+                className="btn-secondary mt-4"
+              >
+                Try again
+              </button>
             </div>
           ) : listings.length === 0 ? (
             <div className="mt-5 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
@@ -732,7 +979,7 @@ export const Home = () => {
                 <FaHome className="h-6 w-6" aria-hidden="true" />
               </span>
               <h3 className="mt-4 font-display text-lg font-bold text-slate-900">
-                No properties match these filters
+                No homes match these filters
               </h3>
               <p className="mt-1 max-w-sm text-sm text-slate-500">
                 Try widening your price range, removing a feature, or searching
@@ -762,44 +1009,12 @@ export const Home = () => {
                 disabled={loadingMore}
                 className="btn-secondary px-6"
               >
-                {loadingMore ? "Loading more…" : "Load more properties"}
+                {loadingMore ? "Loading more…" : "Load more homes"}
               </button>
             </div>
           )}
         </section>
       </div>
-
-      <section className="mt-14 grid gap-4 sm:grid-cols-3">
-        {[
-          {
-            icon: FaHome,
-            title: "Curated listings",
-            text: "Every property includes real details, location and pricing.",
-          },
-          {
-            icon: FaBed,
-            title: "Compare with ease",
-            text: "Filter by beds, baths, features and price in your currency.",
-          },
-          {
-            icon: FaBath,
-            title: "Built for everyone",
-            text: "Buyers explore, owners list, and agents manage — all in one place.",
-          },
-        ].map(({ icon: Icon, title, text }) => (
-          <div key={title} className="card flex items-start gap-3 p-5">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
-              <Icon aria-hidden="true" />
-            </span>
-            <div>
-              <h3 className="font-display text-sm font-bold text-slate-900">
-                {title}
-              </h3>
-              <p className="mt-1 text-sm text-slate-500">{text}</p>
-            </div>
-          </div>
-        ))}
-      </section>
     </div>
   );
 };

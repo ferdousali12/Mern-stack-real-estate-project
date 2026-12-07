@@ -1,5 +1,6 @@
 const DEFAULT_LOCALE = "en-US";
-const CURRENCY_LOCALE_KEY = "ferdous.displayCurrency";
+const CURRENCY_LOCALE_KEY = "aashiana.displayCurrency";
+const LEGACY_CURRENCY_LOCALE_KEY = "ferdous.displayCurrency";
 
 export const SUPPORTED_CURRENCIES = [
   "USD",
@@ -25,7 +26,9 @@ const SOUTH_ASIAN_GROUPS = [
 
 export const getPreferredCurrency = () => {
   if (typeof window === "undefined") return "USD";
-  const stored = window.localStorage.getItem(CURRENCY_LOCALE_KEY);
+  const stored =
+    window.localStorage.getItem(CURRENCY_LOCALE_KEY) ||
+    window.localStorage.getItem(LEGACY_CURRENCY_LOCALE_KEY);
   return SUPPORTED_CURRENCIES.includes(stored) ? stored : "USD";
 };
 
@@ -33,6 +36,7 @@ export const savePreferredCurrency = (currency) => {
   if (typeof window === "undefined") return;
   if (!SUPPORTED_CURRENCIES.includes(currency)) return;
   window.localStorage.setItem(CURRENCY_LOCALE_KEY, currency);
+  window.localStorage.removeItem(LEGACY_CURRENCY_LOCALE_KEY);
 };
 
 export const formatNumber = (value, locale = DEFAULT_LOCALE, options = {}) => {

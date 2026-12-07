@@ -1,5 +1,6 @@
 import express from "express";
 import {
+  assignInquiry,
   createInquiry,
   getInquiries,
   getInquiry,
@@ -29,5 +30,6 @@ router.get("/", verifyUser, getInquiries);
 router.get("/unread-count", verifyUser, getUnreadCount);
 router.get("/:id", verifyUser, getInquiry);
 router.patch("/:id/status", verifyUser, updateInquiryStatus);
+router.patch("/:id/assign", verifyUser, assignInquiry);
 
 export default router;

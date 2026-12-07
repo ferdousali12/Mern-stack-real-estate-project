@@ -1,11 +1,13 @@
 import { Link } from "react-router-dom";
-import { FaEnvelope, FaHome, FaMapMarkerAlt, FaPhone } from "react-icons/fa";
+import { FaEnvelope, FaMapMarkerAlt, FaPhone } from "react-icons/fa";
+import { BRAND } from "../config/brand.js";
+import { Logo } from "./Logo.jsx";
 
 const CONTACT_EMAIL =
-  import.meta.env.VITE_CONTACT_EMAIL || "hello@ferdousestate.com";
-const CONTACT_PHONE = import.meta.env.VITE_CONTACT_PHONE || "+920000000000";
+  import.meta.env.VITE_CONTACT_EMAIL || BRAND.supportEmail;
+const CONTACT_PHONE = import.meta.env.VITE_CONTACT_PHONE || BRAND.supportPhone;
 const CONTACT_PHONE_DISPLAY =
-  import.meta.env.VITE_CONTACT_PHONE_DISPLAY || "+92 000 0000000";
+  import.meta.env.VITE_CONTACT_PHONE_DISPLAY || BRAND.supportPhone;
 const CONTACT_LOCATION =
   import.meta.env.VITE_CONTACT_LOCATION ||
   "Peshawar, Khyber Pakhtunkhwa, Pakistan";
@@ -35,14 +37,7 @@ export function Footer() {
     <footer className="mt-16 border-t border-slate-200 bg-white">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]">
         <div>
-          <Link to="/" className="inline-flex items-center gap-2">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm">
-              <FaHome aria-hidden="true" />
-            </span>
-            <span className="font-display text-lg font-extrabold tracking-tight text-slate-900">
-              Ferdous<span className="text-brand-600">Estate</span>
-            </span>
-          </Link>
+          <Logo />
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-slate-500">
             A modern property marketplace for rentals and sales. Browse with
             confidence, compare in your currency, and list your home in minutes.
@@ -98,7 +93,7 @@ export function Footer() {
       <div className="border-t border-slate-100">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-slate-400 sm:flex-row sm:px-6">
           <p>
-            &copy; {new Date().getFullYear()} Ferdous Estate. All rights
+            &copy; {new Date().getFullYear()} {BRAND.name}. All rights
             reserved.
           </p>
           <p>Built with the MERN stack.</p>

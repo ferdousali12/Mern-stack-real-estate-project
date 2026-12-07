@@ -10,11 +10,18 @@ import adminrouter from "./routes/admin.route.js";
 import locationrouter from "./routes/location.route.js";
 import exchangeRateRouter from "./routes/exchangeRate.route.js";
 import inquiryRouter from "./routes/inquiry.route.js";
+import companyRouter from "./routes/company.route.js";
+import providerRouter from "./routes/provider.route.js";
+import serviceRequestRouter from "./routes/serviceRequest.route.js";
+import tenancyRouter from "./routes/tenancy.route.js";
+import reportRouter from "./routes/report.route.js";
+import dashboardRouter from "./routes/dashboard.route.js";
 import User from "./model/user.model.js";
 import { normalizeEmails } from "./migrations/normalizeEmails.js";
 import { applyLocationDefaults } from "./migrations/locationDefaults.js";
 import { applyListingPhase3Defaults } from "./migrations/listingPhase3Defaults.js";
 import { applyListingStatusDefaults } from "./migrations/listingStatusDefaults.js";
+import { applyRoleProfileDefaults } from "./migrations/roleProfileDefaults.js";
 import { startExchangeRateScheduler } from "./services/exchangeRates.js";
 
 const app = express();
@@ -50,6 +57,7 @@ mongoose
       await applyLocationDefaults();
       await applyListingPhase3Defaults();
       await applyListingStatusDefaults();
+      await applyRoleProfileDefaults();
     } catch (err) {
       console.error("Startup migration error:", err);
     }
@@ -65,6 +73,12 @@ app.use("/api/locations", locationrouter);
 app.use("/api/rates", exchangeRateRouter);
 app.use("/api/admin", adminrouter);
 app.use("/api/inquiry", inquiryRouter);
+app.use("/api/company", companyRouter);
+app.use("/api/provider", providerRouter);
+app.use("/api/service-requests", serviceRequestRouter);
+app.use("/api/tenancy", tenancyRouter);
+app.use("/api/report", reportRouter);
+app.use("/api/dashboard", dashboardRouter);
 
 // Lightweight status check used by the client banner. The browser can only
 // reach MongoDB through this API, so this is the source of truth for

@@ -1,5 +1,26 @@
 ﻿import mongoose from "mongoose";
 
+const savedSearchSchema = new mongoose.Schema(
+  {
+    label: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 160,
+    },
+    query: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    createdAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { _id: true },
+);
+
 const userSchema = new mongoose.Schema(
   {
     //user input required
@@ -19,7 +40,7 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["admin", "agent", "owner", "buyer"],
+      enum: ["admin", "agent", "owner", "buyer", "company", "provider"],
       default: "buyer",
     },
     status: {
@@ -49,6 +70,10 @@ const userSchema = new mongoose.Schema(
     favorites: {
       type: [mongoose.Schema.Types.ObjectId],
       ref: "Listing",
+      default: [],
+    },
+    savedSearches: {
+      type: [savedSearchSchema],
       default: [],
     },
   },

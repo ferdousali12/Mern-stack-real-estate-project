@@ -9,8 +9,15 @@ const cookieOptions = {
   secure: process.env.NODE_ENV === "production",
 };
 
-const createToken = (user) =>
-  jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: "7d" });
+const createToken = (user, remember = false) =>
+  jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
+    expiresIn: remember ? "30d" : "7d",
+  });
+
+const REMEMBER_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
+
+const cookieOptionsFor = (remember = false) =>
+  remember ? { ...cookieOptions, maxAge: REMEMBER_MAX_AGE } : cookieOptions;
 
 const toPublicUser = (user) => {
   const publicUser = user.toObject();
@@ -33,8 +40,10 @@ export const signup = async (req, res, next) => {
     return next(errorHandler(400, "Username, email, and password are required"));
   }
 
-  if (!["buyer", "owner", "agent"].includes(role)) {
-    return next(errorHandler(400, "Role must be buyer, owner, or agent"));
+  if (!["buyer", "owner", "agent", "company", "provider"].includes(role)) {
+    return next(
+      errorHandler(400, "Role must be buyer, owner, agent, company, or provider"),
+    );
   }
 
   if (password.length < 6) {
@@ -73,6 +82,7 @@ export const signin = async (req, res, next) => {
       ? req.body.email.trim().toLowerCase()
       : "";
   const { password } = req.body;
+  const remember = req.body.remember === true;
 
   if (!email || !password) {
     return next(errorHandler(400, "Email and password are required"));
@@ -95,9 +105,9 @@ export const signin = async (req, res, next) => {
       return next(errorHandler(401, "Wrong credentials"));
     }
 
-    const token = createToken(validUser);
+    const token = createToken(validUser, remember);
     res
-      .cookie("access_token", token, cookieOptions)
+      .cookie("access_token", token, cookieOptionsFor(remember))
       .status(200)
       .json(toPublicUser(validUser));
   } catch (err) {

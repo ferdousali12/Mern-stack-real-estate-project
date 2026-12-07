@@ -1,10 +1,9 @@
-import { Link } from "react-router-dom";
 import {
   FaCheckCircle,
-  FaHome,
   FaShieldAlt,
   FaStar,
 } from "react-icons/fa";
+import { Logo } from "./Logo.jsx";
 
 const highlights = [
   {
@@ -38,14 +37,7 @@ export function AuthShell({ title, subtitle, children, footer }) {
         </div>
 
         <div className="relative">
-          <Link to="/" className="inline-flex items-center gap-2">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-brand-400 to-brand-700 text-white shadow-lg">
-              <FaHome aria-hidden="true" />
-            </span>
-            <span className="font-display text-xl font-extrabold tracking-tight">
-              Ferdous<span className="text-brand-400">Estate</span>
-            </span>
-          </Link>
+          <Logo to="/" size="lg" tone="light" />
 
           <h2 className="mt-12 max-w-sm font-display text-3xl font-extrabold leading-tight tracking-tight xl:text-4xl">
             Your next chapter starts with the right address.

@@ -1,7 +1,14 @@
 import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
 
-const allowedRoles = ["admin", "agent", "owner", "buyer"];
+const allowedRoles = [
+  "admin",
+  "agent",
+  "owner",
+  "buyer",
+  "company",
+  "provider",
+];
 const allowedStatuses = ["active", "disabled"];
 
 export const getUsers = async (req, res, next) => {

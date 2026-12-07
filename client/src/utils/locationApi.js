@@ -47,7 +47,8 @@ export const getCities = (regionId, query = "") =>
     }`,
   );
 
-export const PREFERRED_COUNTRY_KEY = "ferdous.preferredCountry";
+export const PREFERRED_COUNTRY_KEY = "aashiana.preferredCountry";
+const LEGACY_PREFERRED_COUNTRY_KEY = "ferdous.preferredCountry";
 
 export const detectCountryFromBrowser = () => {
   if (typeof navigator === "undefined") return "";
@@ -79,6 +80,7 @@ export const getPreferredCountry = () => {
 
   return (
     window.localStorage.getItem(PREFERRED_COUNTRY_KEY) ||
+    window.localStorage.getItem(LEGACY_PREFERRED_COUNTRY_KEY) ||
     detectCountryFromBrowser()
   );
 };
@@ -86,4 +88,5 @@ export const getPreferredCountry = () => {
 export const savePreferredCountry = (countryCode) => {
   if (typeof window === "undefined" || !countryCode) return;
   window.localStorage.setItem(PREFERRED_COUNTRY_KEY, countryCode);
+  window.localStorage.removeItem(LEGACY_PREFERRED_COUNTRY_KEY);
 };

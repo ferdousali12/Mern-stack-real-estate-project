@@ -1,5 +1,7 @@
 import nodemailer from "nodemailer";
 
+const APP_NAME = process.env.APP_NAME || "Aashiana";
+
 let transporter = null;
 
 const isConfigured = () =>
@@ -51,7 +53,7 @@ export const sendInquiryNotification = async ({ to, inquiry, listing }) => {
         "",
         inquiry.message,
         "",
-        "View and manage this inquiry in your FerdousEstate inbox.",
+        `View and manage this inquiry in your ${APP_NAME} inbox.`,
       ]
         .filter(Boolean)
         .join("\n"),

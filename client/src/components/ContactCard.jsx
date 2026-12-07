@@ -9,6 +9,7 @@ import {
   FaWhatsapp,
 } from "react-icons/fa";
 import { RoleBadge } from "./RoleBadge.jsx";
+import { BRAND } from "../config/brand.js";
 import { useUser } from "../context/user-context.js";
 import { formatDate } from "../utils/format.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
@@ -16,7 +17,7 @@ import { friendlyErrorMessage } from "../utils/errors.js";
 const digitsOnly = (value) => String(value || "").replace(/[^\d]/g, "");
 
 const whatsappUrl = (phone, listing) => {
-  const message = `Hi, I'm interested in "${listing.name}" on FerdousEstate: ${window.location.href}`;
+  const message = `Hi, I'm interested in "${listing.name}" on ${BRAND.name}: ${window.location.href}`;
   return `https://wa.me/${digitsOnly(phone)}?text=${encodeURIComponent(message)}`;
 };
 
