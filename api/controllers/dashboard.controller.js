@@ -235,7 +235,7 @@ const getAdminSummary = async () => {
   ] = await Promise.all([
     User.countDocuments(),
     Listing.countDocuments({ listingStatus: "pending" }),
-    Report.countDocuments({ status: "open" }),
+    Report.countDocuments({ status: { $in: ["new", "reviewing"] } }),
     Company.countDocuments({ approvalStatus: "pending" }),
     ProviderProfile.countDocuments({ approvalStatus: "pending" }),
     Inquiry.countDocuments({ isRead: false }),
@@ -272,9 +272,11 @@ export const getDashboardSummary = async (req, res, next) => {
       summary.provider = await getProviderSummary(user);
     } else if (role === "owner" || role === "agent") {
       summary.seller = await getSellerSummary(user);
-      if (role === "owner" || role === "agent") {
-        summary.buyer = await getBuyerSummary(user);
-      }
+      summary.buyer = await getBuyerSummary(user);
+
+      // Invited agents keep their account role, so attach agency data here too.
+      const company = await getCompanyForUser(user._id);
+      if (company) summary.company = await getCompanySummary(user);
     } else {
       summary.buyer = await getBuyerSummary(user);
     }

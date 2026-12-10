@@ -2,6 +2,7 @@ import User from "../model/user.model.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { errorHandler } from "../error.js";
+import { acceptPendingInvites } from "../utils/companyInvites.js";
 
 const cookieOptions = {
   httpOnly: true,
@@ -67,6 +68,9 @@ export const signup = async (req, res, next) => {
 
     await newUser.save();
 
+    // A pending company invite wins over the role picked on the form.
+    await acceptPendingInvites(newUser);
+
     res
       .cookie("access_token", createToken(newUser), cookieOptions)
       .status(201)
@@ -104,6 +108,9 @@ export const signin = async (req, res, next) => {
     if (!validPassword) {
       return next(errorHandler(401, "Wrong credentials"));
     }
+
+    // Join any company that invited this email before issuing the session.
+    await acceptPendingInvites(validUser);
 
     const token = createToken(validUser, remember);
     res

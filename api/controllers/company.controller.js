@@ -1,5 +1,6 @@
 import { isValidObjectId } from "mongoose";
 import Company from "../model/company.model.js";
+import CompanyInvite from "../model/companyInvite.model.js";
 import Listing from "../model/listing.model.js";
 import User from "../model/user.model.js";
 import Inquiry from "../model/inquiry.model.js";
@@ -10,6 +11,11 @@ import {
   isCompanyManager,
   toId,
 } from "../utils/access.js";
+import {
+  acceptPendingInvites,
+  createInviteToken,
+  inviteExpiry,
+} from "../utils/companyInvites.js";
 import { normalizePhone } from "../utils/phone.js";
 
 const normalizeText = (value) =>
@@ -25,6 +31,24 @@ const slugify = (value) =>
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const APPROVAL_STATUSES = ["pending", "approved", "rejected"];
 const MEMBER_ROLES = ["manager", "agent"];
+
+const uniqueSlug = async (name, ignoreId) => {
+  const base = slugify(name) || `company-${Date.now()}`;
+  let slug = base;
+  let attempt = 1;
+
+  while (
+    await Company.exists({
+      slug,
+      ...(ignoreId ? { _id: { $ne: ignoreId } } : {}),
+    })
+  ) {
+    slug = `${base}-${attempt}`;
+    attempt += 1;
+  }
+
+  return slug;
+};
 
 const startOfMonth = () => {
   const date = new Date();
@@ -55,10 +79,27 @@ export const getMyCompany = async (req, res, next) => {
     const members = await User.find({ _id: { $in: memberIds } }).select(
       "username email role phone",
     );
+    const isManager = isCompanyManager(company, req.user.id);
+    const invites = isManager
+      ? await CompanyInvite.find({
+          companyRef: company._id,
+          acceptedAt: { $exists: false },
+          revokedAt: { $exists: false },
+          expiresAt: { $gt: new Date() },
+        }).select("email role expiresAt createdAt token")
+      : [];
 
     res.status(200).json({
       ...company.toObject(),
-      isManager: isCompanyManager(company, req.user.id),
+      isManager,
+      invites: invites.map((invite) => ({
+        _id: invite._id,
+        email: invite.email,
+        role: invite.role,
+        expiresAt: invite.expiresAt,
+        createdAt: invite.createdAt,
+        joinUrl: `/company/join?token=${invite.token}`,
+      })),
       members: members.map((member) => {
         const record = company.members?.find(
           (item) => toId(item.userRef) === toId(member._id),
@@ -87,7 +128,7 @@ export const createMyCompany = async (req, res, next) => {
       return next(errorHandler(409, "You already belong to a company"));
     }
 
-    if (!["company", "admin"].includes(req.authUser?.role)) {
+    if (!["company", "admin", "owner", "agent"].includes(req.authUser?.role)) {
       return next(
         errorHandler(403, "Switch your account to a company profile first"),
       );
@@ -98,7 +139,7 @@ export const createMyCompany = async (req, res, next) => {
 
     const company = await Company.create({
       name,
-      slug: slugify(name) || `company-${Date.now()}`,
+      slug: await uniqueSlug(name),
       ownerRef: req.user.id,
       description: normalizeText(req.body.description),
       city: normalizeText(req.body.city),
@@ -128,7 +169,7 @@ export const updateMyCompany = async (req, res, next) => {
       const name = normalizeText(req.body.name);
       if (!name) return next(errorHandler(400, "Company name cannot be empty"));
       updates.name = name;
-      updates.slug = slugify(name) || company.slug;
+      updates.slug = await uniqueSlug(name, company._id);
     }
 
     if (req.body.description !== undefined) {
@@ -175,49 +216,211 @@ export const inviteCompanyMember = async (req, res, next) => {
       return next(errorHandler(400, "Enter a valid email address"));
     }
 
-    const invited = await User.findOne({ email });
-    if (!invited) {
-      return next(
-        errorHandler(
-          404,
-          "No account uses that email yet. Ask them to create an account, then invite again.",
-        ),
-      );
-    }
-
-    if (toId(invited._id) === toId(req.user.id)) {
+    if (email === String(req.authUser?.email || "").toLowerCase()) {
       return next(errorHandler(400, "You are already on this company"));
     }
 
-    if (companyMemberIds(company).includes(toId(invited._id))) {
-      return next(errorHandler(409, "That person is already on your team"));
+    const invited = await User.findOne({ email });
+    if (invited) {
+      if (companyMemberIds(company).includes(toId(invited._id))) {
+        return next(errorHandler(409, "That person is already on your team"));
+      }
+
+      const otherCompany = await Company.findOne({
+        _id: { $ne: company._id },
+        $or: [{ ownerRef: invited._id }, { "members.userRef": invited._id }],
+      });
+      if (otherCompany) {
+        return next(
+          errorHandler(409, "That person already belongs to another company"),
+        );
+      }
     }
 
-    const otherCompany = await Company.findOne({
-      _id: { $ne: company._id },
-      $or: [{ ownerRef: invited._id }, { "members.userRef": invited._id }],
+    // One live invitation per email; re-inviting refreshes the link.
+    await CompanyInvite.updateMany(
+      {
+        companyRef: company._id,
+        email,
+        acceptedAt: { $exists: false },
+        revokedAt: { $exists: false },
+      },
+      { $set: { revokedAt: new Date() } },
+    );
+
+    const invite = await CompanyInvite.create({
+      companyRef: company._id,
+      email,
+      role: normalizeText(req.body.role).toLowerCase() === "manager" ? "manager" : "agent",
+      token: createInviteToken(),
+      invitedBy: req.user.id,
+      expiresAt: inviteExpiry(),
     });
-    if (otherCompany) {
+
+    res.status(201).json({
+      _id: invite._id,
+      email: invite.email,
+      role: invite.role,
+      expiresAt: invite.expiresAt,
+      token: invite.token,
+      joinUrl: `/company/join?token=${invite.token}`,
+      message: "Invitation created. Share the link with your teammate.",
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getCompanyInvites = async (req, res, next) => {
+  try {
+    const company = await getCompanyForUser(req.user.id);
+    if (!company) return next(errorHandler(404, "Company not found"));
+    if (!isCompanyManager(company, req.user.id)) {
+      return next(errorHandler(403, "Only company managers can view invites"));
+    }
+
+    const invites = await CompanyInvite.find({
+      companyRef: company._id,
+      acceptedAt: { $exists: false },
+      revokedAt: { $exists: false },
+      expiresAt: { $gt: new Date() },
+    }).sort({ createdAt: -1 });
+
+    res.status(200).json({
+      invites: invites.map((invite) => ({
+        _id: invite._id,
+        email: invite.email,
+        role: invite.role,
+        expiresAt: invite.expiresAt,
+        createdAt: invite.createdAt,
+        joinUrl: `/company/join?token=${invite.token}`,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const revokeCompanyInvite = async (req, res, next) => {
+  try {
+    const company = await getCompanyForUser(req.user.id);
+    if (!company) return next(errorHandler(404, "Company not found"));
+    if (!isCompanyManager(company, req.user.id)) {
+      return next(errorHandler(403, "Only company managers can revoke invites"));
+    }
+
+    const invite = await CompanyInvite.findOne({
+      _id: req.params.id,
+      companyRef: company._id,
+      acceptedAt: { $exists: false },
+    });
+
+    if (!invite) return next(errorHandler(404, "Invitation not found"));
+
+    invite.revokedAt = new Date();
+    await invite.save();
+    res.status(200).json({ success: true });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const joinCompany = async (req, res, next) => {
+  try {
+    const token = normalizeText(req.body.token || req.query.token);
+    if (!token) return next(errorHandler(400, "An invitation token is required"));
+
+    const invite = await CompanyInvite.findOne({
+      token,
+      acceptedAt: { $exists: false },
+      revokedAt: { $exists: false },
+      expiresAt: { $gt: new Date() },
+    });
+
+    const email = String(req.authUser?.email || "").toLowerCase();
+
+    // Signup/signin already consumes pending invites. A member who lands here
+    // afterwards should still see a success screen instead of an error.
+    if (!invite) {
+      const acceptedInvite = await CompanyInvite.findOne({
+        token,
+        acceptedAt: { $exists: true },
+      });
+
+      if (!acceptedInvite) {
+        return next(
+          errorHandler(400, "This invitation is invalid or has expired"),
+        );
+      }
+
+      if (email !== acceptedInvite.email) {
+        return next(
+          errorHandler(403, "Sign in with the email address that was invited"),
+        );
+      }
+
+      const joinedCompany = await Company.findById(acceptedInvite.companyRef);
+      if (!joinedCompany) {
+        return next(errorHandler(404, "Company not found"));
+      }
+
+      return res.status(200).json({
+        success: true,
+        alreadyJoined: true,
+        company: publicCompany(joinedCompany, {
+          role: acceptedInvite.role || "agent",
+          isManager: isCompanyManager(joinedCompany, req.user.id),
+        }),
+      });
+    }
+
+    if (email !== invite.email) {
       return next(
-        errorHandler(409, "That person already belongs to another company"),
+        errorHandler(403, "Sign in with the email address that was invited"),
       );
     }
 
-    company.members.push({ userRef: invited._id, role: "agent" });
-    await company.save();
-
-    // Agency members work with listings, so a buyer account becomes an agent.
-    if (invited.role === "buyer") {
-      invited.role = "agent";
-      await invited.save();
+    const existing = await getCompanyForUser(req.user.id);
+    if (existing && toId(existing._id) !== toId(invite.companyRef)) {
+      return next(
+        errorHandler(409, "You already belong to another company. Leave it first."),
+      );
     }
 
+    const company = await Company.findById(invite.companyRef);
+    if (!company) return next(errorHandler(404, "Company not found"));
+
+    if (!companyMemberIds(company).includes(toId(req.user.id))) {
+      company.members.push({ userRef: req.user.id, role: invite.role || "agent" });
+      await company.save();
+    }
+
+    if (req.authUser.role === "buyer" || req.authUser.role === "company") {
+      req.authUser.role = "agent";
+      await req.authUser.save();
+    }
+
+    invite.acceptedAt = new Date();
+    await invite.save();
+
     res.status(200).json({
-      _id: invited._id,
-      username: invited.username,
-      email: invited.email,
-      role: invited.role,
-      memberRole: "agent",
+      success: true,
+      company: publicCompany(company, {
+        role: invite.role || "agent",
+        isManager: isCompanyManager(company, req.user.id),
+      }),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const acceptCompanyInvites = async (req, res, next) => {
+  try {
+    const accepted = await acceptPendingInvites(req.authUser);
+    res.status(200).json({
+      accepted: accepted.length,
+      company: accepted[0] ? publicCompany(accepted[0]) : null,
     });
   } catch (err) {
     next(err);

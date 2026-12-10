@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FaBan,
+  FaBuilding,
   FaCheckCircle,
   FaClipboardList,
   FaExternalLinkAlt,
+  FaFlag,
   FaSearch,
   FaShieldAlt,
   FaStar,
@@ -11,12 +13,16 @@ import {
   FaUserShield,
   FaUsers,
 } from "react-icons/fa";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { RoleBadge } from "../components/RoleBadge.jsx";
 import { friendlyErrorMessage } from "../utils/errors.js";
-import { formatMoney, PROPERTY_KIND_LABELS } from "../utils/format.js";
+import {
+  formatDate,
+  formatMoney,
+  PROPERTY_KIND_LABELS,
+} from "../utils/format.js";
 
-const roles = ["admin", "agent", "owner", "buyer"];
+const roles = ["admin", "agent", "owner", "buyer", "company"];
 const statuses = ["active", "disabled"];
 
 const LISTING_STATUS_FILTERS = [
@@ -35,6 +41,40 @@ const LISTING_STATUS_STYLES = {
   rented: "bg-teal-100 text-teal-800",
   archived: "bg-slate-100 text-slate-600",
   draft: "bg-slate-100 text-slate-600",
+};
+
+const REPORT_STATUS_FILTERS = [
+  { value: "new", label: "New" },
+  { value: "reviewing", label: "Reviewing" },
+  { value: "resolved", label: "Resolved" },
+  { value: "all", label: "All" },
+];
+
+const REPORT_STATUS_STYLES = {
+  new: "bg-amber-100 text-amber-800",
+  reviewing: "bg-blue-100 text-blue-800",
+  resolved: "bg-brand-100 text-brand-800",
+};
+
+const REPORT_REASON_LABELS = {
+  spam: "Spam or scam",
+  "wrong-info": "Wrong information",
+  unavailable: "No longer available",
+  safety: "Safety concern",
+  other: "Other",
+};
+
+const COMPANY_STATUS_FILTERS = [
+  { value: "pending", label: "Pending" },
+  { value: "approved", label: "Approved" },
+  { value: "rejected", label: "Rejected" },
+  { value: "all", label: "All" },
+];
+
+const COMPANY_STATUS_STYLES = {
+  pending: "bg-amber-100 text-amber-800",
+  approved: "bg-brand-100 text-brand-800",
+  rejected: "bg-red-100 text-red-700",
 };
 
 function StatCard({ icon: Icon, label, value, tone = "brand" }) {
@@ -506,8 +546,472 @@ function ListingsPanel({ setError }) {
   );
 }
 
+function ReportsPanel({ setError }) {
+  const [reports, setReports] = useState([]);
+  const [statusFilter, setStatusFilter] = useState("new");
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState(null);
+
+  const loadReports = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const params = new URLSearchParams();
+      if (statusFilter !== "all") params.set("status", statusFilter);
+
+      const res = await fetch(`/api/admin/reports?${params.toString()}`, {
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Could not load reports");
+
+      setReports(data.reports || []);
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, setError]);
+
+  useEffect(() => {
+    loadReports();
+  }, [loadReports]);
+
+  const runAction = async (report, action) => {
+    let note = "";
+
+    if (["hide", "ban", "dismiss"].includes(action)) {
+      const answer = window.prompt(
+        "Add an optional note for the moderation log:",
+        "",
+      );
+      if (answer === null) return;
+      note = answer.trim();
+    }
+
+    if (action === "hide" && !window.confirm("Hide this listing from the public feed?")) {
+      return;
+    }
+
+    if (
+      action === "ban" &&
+      !window.confirm(
+        "Disable the poster's account? They will be signed out and unable to sign in.",
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setBusyId(report._id);
+      setError(null);
+      const res = await fetch(`/api/admin/reports/${report._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ action, note }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Could not update report");
+      await loadReports();
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <section className="card mt-6 overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
+        <h2 className="font-display text-lg font-bold text-slate-900">
+          Listing reports
+        </h2>
+        <span className="chip">
+          <FaFlag aria-hidden="true" />
+          {reports.length} shown
+        </span>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5 border-b border-slate-100 p-4">
+        {REPORT_STATUS_FILTERS.map((filter) => (
+          <button
+            key={filter.value}
+            type="button"
+            onClick={() => setStatusFilter(filter.value)}
+            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+              statusFilter === filter.value
+                ? "bg-brand-600 text-white"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+            }`}
+          >
+            {filter.label}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="space-y-3 p-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="skeleton h-24 rounded-xl" />
+          ))}
+        </div>
+      ) : reports.length === 0 ? (
+        <p className="p-10 text-center text-sm text-slate-500">
+          Nothing in this queue right now.
+        </p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {reports.map((report) => {
+            const listing = report.listingRef;
+            const poster = listing?.userRef;
+            const resolved = report.status === "resolved";
+
+            return (
+              <li key={report._id} className="flex flex-col gap-4 p-4">
+                <div className="flex flex-col gap-4 sm:flex-row">
+                  <div className="h-20 w-28 shrink-0 overflow-hidden rounded-lg bg-slate-100">
+                    {listing?.images?.[0] ? (
+                      <img
+                        src={listing.images[0]}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : null}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {listing?._id ? (
+                        <Link
+                          to={`/listing/${listing._id}`}
+                          className="truncate font-semibold text-slate-900 hover:text-brand-700"
+                        >
+                          {listing.name || "Listing"}
+                        </Link>
+                      ) : (
+                        <span className="font-semibold text-slate-500">
+                          Listing removed
+                        </span>
+                      )}
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${
+                          REPORT_STATUS_STYLES[report.status] ||
+                          "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {report.status}
+                      </span>
+                      {listing?.listingStatus && (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold capitalize text-slate-600">
+                          {listing.listingStatus}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="mt-1 text-sm font-medium text-slate-800">
+                      {REPORT_REASON_LABELS[report.reason] || report.reason}
+                      {report.details ? (
+                        <span className="font-normal text-slate-500">
+                          {" "}
+                          — {report.details}
+                        </span>
+                      ) : null}
+                    </p>
+
+                    <p className="mt-1 text-xs text-slate-500">
+                      Reported by{" "}
+                      {report.reporterRef?.username || "a guest"}
+                      {report.reporterRef?.email
+                        ? ` (${report.reporterRef.email})`
+                        : ""}{" "}
+                      · {formatDate(report.createdAt)}
+                      {poster?.username
+                        ? ` · Poster: ${poster.username} (${poster.status || "active"})`
+                        : ""}
+                    </p>
+                  </div>
+                </div>
+
+                {report.actions?.length > 0 && (
+                  <ul className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+                    {report.actions.map((entry, index) => (
+                      <li key={`${entry.at}-${index}`}>
+                        <span className="font-semibold capitalize text-slate-800">
+                          {entry.action}
+                        </span>{" "}
+                        by {entry.adminName || "Admin"} · {formatDate(entry.at)}
+                        {entry.note ? ` — ${entry.note}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  {!resolved && (
+                    <button
+                      type="button"
+                      disabled={busyId === report._id}
+                      onClick={() => runAction(report, "reviewing")}
+                      className="btn-secondary px-2.5 py-1.5 text-xs"
+                    >
+                      Mark reviewing
+                    </button>
+                  )}
+                  {!resolved && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyId === report._id}
+                        onClick={() => runAction(report, "hide")}
+                        className="btn-secondary px-2.5 py-1.5 text-xs text-amber-700"
+                      >
+                        Hide listing
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === report._id}
+                        onClick={() => runAction(report, "dismiss")}
+                        className="btn-secondary px-2.5 py-1.5 text-xs"
+                      >
+                        Dismiss
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === report._id}
+                        onClick={() => runAction(report, "resolve")}
+                        className="btn-primary px-2.5 py-1.5 text-xs"
+                      >
+                        <FaCheckCircle aria-hidden="true" />
+                        Resolve
+                      </button>
+                      {poster?._id && (
+                        <button
+                          type="button"
+                          disabled={busyId === report._id}
+                          onClick={() => runAction(report, "ban")}
+                          className="btn-danger px-2.5 py-1.5 text-xs"
+                        >
+                          <FaBan aria-hidden="true" />
+                          Ban poster
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function CompaniesPanel({ setError }) {
+  const [companies, setCompanies] = useState([]);
+  const [statusFilter, setStatusFilter] = useState("pending");
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState(null);
+
+  const loadCompanies = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const params = new URLSearchParams();
+      if (statusFilter !== "all") params.set("status", statusFilter);
+
+      const res = await fetch(`/api/admin/companies?${params.toString()}`, {
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Could not load companies");
+
+      setCompanies(data.companies || []);
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, setError]);
+
+  useEffect(() => {
+    loadCompanies();
+  }, [loadCompanies]);
+
+  const setApproval = async (company, approvalStatus) => {
+    let rejectionReason = "";
+
+    if (approvalStatus === "rejected") {
+      const answer = window.prompt(
+        "Why is this company being rejected? The owner will see this reason.",
+        "Please add a complete description and a valid phone number.",
+      );
+      if (answer === null) return;
+      rejectionReason = answer.trim();
+    }
+
+    try {
+      setBusyId(company._id);
+      setError(null);
+      const res = await fetch(`/api/admin/companies/${company._id}/approval`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ approvalStatus, rejectionReason }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Could not update company");
+      await loadCompanies();
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <section className="card mt-6 overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
+        <h2 className="font-display text-lg font-bold text-slate-900">
+          Company approvals
+        </h2>
+        <span className="chip">
+          <FaBuilding aria-hidden="true" />
+          {companies.length} shown
+        </span>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5 border-b border-slate-100 p-4">
+        {COMPANY_STATUS_FILTERS.map((filter) => (
+          <button
+            key={filter.value}
+            type="button"
+            onClick={() => setStatusFilter(filter.value)}
+            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+              statusFilter === filter.value
+                ? "bg-brand-600 text-white"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+            }`}
+          >
+            {filter.label}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="space-y-3 p-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="skeleton h-20 rounded-xl" />
+          ))}
+        </div>
+      ) : companies.length === 0 ? (
+        <p className="p-10 text-center text-sm text-slate-500">
+          No companies in this queue.
+        </p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {companies.map((company) => (
+            <li
+              key={company._id}
+              className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center"
+            >
+              <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100 text-slate-400">
+                {company.logo ? (
+                  <img
+                    src={company.logo}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <FaBuilding aria-hidden="true" />
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="truncate font-semibold text-slate-900">
+                    {company.name}
+                  </p>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${
+                      COMPANY_STATUS_STYLES[company.approvalStatus] ||
+                      "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {company.approvalStatus}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {[company.city, company.country].filter(Boolean).join(", ") ||
+                    "No location"}{" "}
+                  · Owner: {company.ownerRef?.username || "unknown"}
+                  {company.ownerRef?.email
+                    ? ` (${company.ownerRef.email})`
+                    : ""}
+                </p>
+                {company.rejectionReason && (
+                  <p className="mt-1 text-xs text-red-600">
+                    Reason: {company.rejectionReason}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {company.approvalStatus !== "approved" && (
+                  <button
+                    type="button"
+                    disabled={busyId === company._id}
+                    onClick={() => setApproval(company, "approved")}
+                    className="btn-primary px-2.5 py-1.5 text-xs"
+                  >
+                    <FaCheckCircle aria-hidden="true" />
+                    Approve
+                  </button>
+                )}
+                {company.approvalStatus !== "rejected" && (
+                  <button
+                    type="button"
+                    disabled={busyId === company._id}
+                    onClick={() => setApproval(company, "rejected")}
+                    className="btn-secondary px-2.5 py-1.5 text-xs text-red-600"
+                  >
+                    Reject
+                  </button>
+                )}
+                {company.approvalStatus === "approved" && company.slug && (
+                  <Link
+                    to={`/company/${company.slug}`}
+                    className="btn-ghost px-2 py-1.5 text-xs"
+                    aria-label="Open public company page"
+                  >
+                    <FaExternalLinkAlt aria-hidden="true" />
+                  </Link>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function Admin() {
-  const [tab, setTab] = useState("listings");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get("tab") || "listings";
+
+  const setTab = (nextTab) => {
+    const params = new URLSearchParams(searchParams);
+    if (nextTab === "listings") {
+      params.delete("tab");
+    } else {
+      params.set("tab", nextTab);
+    }
+    setSearchParams(params, { replace: true });
+  };
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -556,31 +1060,27 @@ export function Admin() {
         </span>
       </div>
 
-      <div className="mt-5 inline-flex rounded-xl border border-slate-200 bg-white p-1">
-        <button
-          type="button"
-          onClick={() => setTab("listings")}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
-            tab === "listings"
-              ? "bg-brand-600 text-white"
-              : "text-slate-600 hover:bg-slate-100"
-          }`}
-        >
-          <FaClipboardList aria-hidden="true" />
-          Listings
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("users")}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
-            tab === "users"
-              ? "bg-brand-600 text-white"
-              : "text-slate-600 hover:bg-slate-100"
-          }`}
-        >
-          <FaUsers aria-hidden="true" />
-          Users
-        </button>
+      <div className="mt-5 inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1">
+        {[
+          { key: "listings", label: "Listings", icon: FaClipboardList },
+          { key: "reports", label: "Reports", icon: FaFlag },
+          { key: "companies", label: "Companies", icon: FaBuilding },
+          { key: "users", label: "Users", icon: FaUsers },
+        ].map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTab(key)}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              tab === key
+                ? "bg-brand-600 text-white"
+                : "text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <Icon aria-hidden="true" />
+            {label}
+          </button>
+        ))}
       </div>
 
       {error && (
@@ -592,17 +1092,19 @@ export function Admin() {
         </p>
       )}
 
-      {tab === "listings" ? (
-        <ListingsPanel setError={setError} />
-      ) : loading ? (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="skeleton h-20 rounded-2xl" />
-          ))}
-        </div>
-      ) : (
-        <UsersPanel users={users} setUsers={setUsers} setError={setError} />
-      )}
+      {tab === "listings" && <ListingsPanel setError={setError} />}
+      {tab === "reports" && <ReportsPanel setError={setError} />}
+      {tab === "companies" && <CompaniesPanel setError={setError} />}
+      {tab === "users" &&
+        (loading ? (
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div key={index} className="skeleton h-20 rounded-2xl" />
+            ))}
+          </div>
+        ) : (
+          <UsersPanel users={users} setUsers={setUsers} setError={setError} />
+        ))}
     </div>
   );
 }

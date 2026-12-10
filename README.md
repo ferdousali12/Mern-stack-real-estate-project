@@ -56,10 +56,12 @@ A MERN real-estate app: Express + MongoDB API in `api/`, React + Vite client in 
    npm run test:api
    ```
 
-   The smoke test creates temporary users and listings and deletes them when
-   it finishes. It also checks `/api/health`, the inquiry honeypot, the
-   7-day duplicate rule, the per-IP inquiry rate limit, and pending-listing
-   visibility.
+   The smoke test creates temporary users, companies, invitations, listings,
+   inquiries, and reports, and deletes them when it finishes. It also checks
+   `/api/health`, the inquiry honeypot, the 7-day duplicate rule, duplicate
+   phone attachment to a shared agency inbox, inquiry assignment rules,
+   company/invite isolation and expiry, report permissions and moderation
+   logging, the per-IP inquiry rate limit, and pending-listing visibility.
 
 ## Admin access
 
@@ -121,8 +123,18 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 - `PATCH /api/listing/:id/status` — poster lifecycle actions (sold/rented/archived/reactivate) and admin moderation (approve/reject/archive)
 - `PATCH /api/listing/:id/feature` — admin only, toggles featured
 - `POST /api/listing/upload` — requires an agent/owner/admin session; multipart field `images`, up to 10 files, 5 MB each, JPG/PNG/WEBP only
-- `POST /api/inquiry` — public inquiry (honeypot, rate limit, self-inquiry and 7-day duplicate rules)
-- `GET /api/inquiry`, `GET /api/inquiry/unread-count`, `GET /api/inquiry/:id`, `PATCH /api/inquiry/:id/status` — require auth; posters see their own inquiries, admins see all
+- `POST /api/inquiry` — public inquiry (honeypot, rate limit, self-inquiry and 7-day duplicate rules; duplicate phones attach to the agency's open lead)
+- `GET /api/inquiry`, `GET /api/inquiry/unread-count`, `GET /api/inquiry/:id`, `PATCH /api/inquiry/:id/status` — require auth; posters see their own inquiries, company members share their agency inbox, admins see all
+- `PATCH /api/inquiry/:id/assign` — company owner/manager or admin sets the single assignee; every change is appended to the inquiry's reassignment log
+- `GET /api/company`, `GET /api/company/:slug` — public approved company directory and company page (about, city, contact, team, active listings)
+- `GET|POST|PATCH /api/company/me` — signed-in company workspace: read, create (one company per owner), and edit
+- `GET /api/company/me/listings`, `GET /api/company/me/stats` — agency-wide listings and totals
+- `POST /api/company/me/members`, `GET /api/company/me/invites`, `DELETE /api/company/me/invites/:id` — invite by email, list, revoke (7-day link)
+- `PATCH|DELETE /api/company/me/members/:userId` — change a teammate's role or remove them
+- `POST /api/company/join`, `POST /api/company/accept-invites` — accept an invite (also runs automatically on signup/signin)
+- `POST /api/report` — public listing report (signed-in users are limited to one report per listing; guests are rate-limited)
+- `GET|PATCH /api/admin/reports`, `PATCH /api/admin/reports/:id` — admin report queue and moderation actions (`reviewing`, `hide`, `dismiss`, `ban`, `resolve`) with an action log
+- `GET /api/admin/companies`, `PATCH /api/admin/companies/:id/approval` — admin company approval queue
 - `GET /api/locations/countries`
 - `GET /api/locations/regions?country=PK`
 - `GET /api/locations/cities?region=<regionId>&q=<prefix>`
@@ -135,7 +147,7 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 
 - Signup and signin both set an httpOnly `access_token` cookie; the client stores the user in React context and rehydrates it via `/api/auth/me`.
 - Emails are trimmed and lowercased on signup, signin, and profile update. On startup, a repeatable migration normalizes existing emails and logs any duplicates it has to skip instead of crashing.
-- Signup supports buyer, property owner, and agent accounts; admin accounts must be assigned separately. Owners can create rent listings, agents can create rentals and sales, and admins can create either. New agent/owner submissions start `pending` and must be approved by an admin; admin-created listings go live immediately. Admins can edit or delete any listing but never change its owner.
+- Signup supports buyer, property owner, agent, and company-owner accounts; admin accounts must be assigned separately. The provider/service signup card is hidden while that UI is unfinished (the backend role still exists). Owners can create rent listings, agents can create rentals and sales, company owners and admins can create either. New agent/owner/company submissions start `pending` and must be approved by an admin; admin-created listings go live immediately. Admins can edit or delete any listing but never change its owner.
 - Listing lifecycle: `pending → active → sold/rented → archived`, with reactivation. Posters manage status from Profile ("My Listings"); admins moderate from Admin → Listings (approve, reject with a reason the poster can see, feature, archive, delete). Public search, home, and detail pages only expose `active` listings; posters and admins can still open their own non-active listings.
 - `/profile`, `/create-listing`, and `/update-listing/:id` are protected on the client by `RequireAuth`; `/update-listing/:id` also allows admins. The API independently verifies the cookie on every protected route.
 - Home keeps filters in the URL and loads pages of 12 listings with a "Load more" button (`startIndex` under the hood).
@@ -147,7 +159,10 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 - Area is stored in square meters and can be displayed as sq ft, sq m, marla, kanal, acre, or hectare. Rent listings include a period (month/week/year/night). Listings also include property kind, floors, year built, furnishing, amenities, and listing status (draft/pending/active/sold/rented/archived). A repeatable startup migration backfills safe Phase 3 defaults and `priceUsd` for existing listings.
 - Profile includes a "My Listings" section with edit, delete, mark sold/rented, archive, and reactivate actions. Profile also stores optional contact fields (phone in E.164, agency name, languages) shown on the public contact card.
 - Each listing page has a contact card (sticky sidebar on desktop, bottom bar on mobile). "Show phone" reveals the poster's number and counts the reveal; "WhatsApp" opens `wa.me` with a prefilled listing title and URL; "Send inquiry" posts to the public inquiry endpoint. Posters see "This is your listing" instead.
-- Inquiries are stored per listing and poster, with `new`/`contacted`/`closed` status, search, and a header unread badge. The public endpoint uses a honeypot, a per-IP rate limit, blocks self-inquiries, and merges duplicate phone + listing submissions within 7 days. If SMTP is configured, the poster also gets an email.
+- Inquiries are stored per listing and poster, with `new`/`contacted`/`closed` status, search, and a header unread badge. The public endpoint uses a honeypot, a per-IP rate limit, blocks self-inquiries, and merges duplicate phone + listing submissions within 7 days. Agency leads are shared: the same phone number attaches to the agency's existing open inquiry (showing the current assignee) instead of creating a duplicate. If SMTP is configured, the poster also gets an email.
+- Company workspace: one company per owner. Owners and managers can invite teammates by email (a 7-day link/code, also consumed automatically on signup or signin), change roles, or remove people. All agency members see the shared inbox and agency listings; only owners/managers can reassign a lead, and agents see "Assigned to <name>" read-only. Each inquiry has one assignee and a log of who changed it, when, and from/to whom. Companies are public at `/company/:slug` after admin approval and can be used as a search filter on Home (`?company=<slug>`).
+- Listing reports: any visitor can report a listing with a reason and an optional note. Signed-in users can report each listing once; guests are rate-limited. Admins review reports in Admin → Reports and can mark reviewing, hide the listing, dismiss the report, resolve it, or ban the poster; every action is logged with the admin name and note.
+- Provider profiles, service requests, quotes, and tenancy are **backend only, UI pending**. Their API routes and models remain in place, but the client hides every entry point (signup role, dashboard cards, navigation) until those flows are finished.
 - Photo uploads accept up to 10 JPG/PNG/WEBP files of 5 MB each. Files are checked by their actual bytes, not just the extension. Cloudinary is used when `CLOUDINARY_*` is configured; otherwise files are stored in `api/uploads/` (gitignored) and served from `/uploads`. Removed images and deleted listings clean up their stored files. Pasted image URLs still work.
 - Signed-in users can save listings with the heart on cards and detail pages, then review them on `/saved`. Guests are sent to sign in and returned to the listing. Each card shows its save count.
 - Client routes are code-split with `React.lazy`/`Suspense`, keeping the initial bundle under 500 kB. `npm run dev:all` starts the API and client together.

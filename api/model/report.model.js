@@ -1,5 +1,33 @@
 import mongoose from "mongoose";
 
+const reportActionSchema = new mongoose.Schema(
+  {
+    action: {
+      type: String,
+      enum: ["reviewing", "hide", "dismiss", "ban", "resolve", "note"],
+      required: true,
+    },
+    note: {
+      type: String,
+      trim: true,
+      maxlength: 2000,
+    },
+    adminRef: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+    },
+    adminName: {
+      type: String,
+      trim: true,
+    },
+    at: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { _id: false },
+);
+
 const reportSchema = new mongoose.Schema(
   {
     reporterRef: {
@@ -25,8 +53,8 @@ const reportSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["open", "resolved"],
-      default: "open",
+      enum: ["new", "reviewing", "resolved"],
+      default: "new",
       index: true,
     },
     resolutionNote: {
@@ -34,9 +62,15 @@ const reportSchema = new mongoose.Schema(
       trim: true,
       maxlength: 2000,
     },
+    actions: {
+      type: [reportActionSchema],
+      default: [],
+    },
   },
   { timestamps: true },
 );
+
+reportSchema.index({ listingRef: 1, reporterRef: 1 });
 
 const Report = mongoose.model("Report", reportSchema);
 

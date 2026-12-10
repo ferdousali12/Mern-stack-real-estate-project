@@ -7,7 +7,6 @@ import {
   FaMapMarkerAlt,
   FaSearch,
   FaTimes,
-  FaTools,
   FaUserTie,
 } from "react-icons/fa";
 import { Link, useSearchParams } from "react-router-dom";
@@ -68,6 +67,7 @@ const POPULAR_CITIES = [
 const DEFAULT_FILTERS = {
   type: "all",
   country: "",
+  company: "",
   offer: "",
   furnished: "",
   parking: "",
@@ -86,6 +86,7 @@ const DEFAULT_FILTERS = {
 const readFilters = (params) => ({
   type: params.get("type") || "all",
   country: params.get("country") || "",
+  company: params.get("company") || "",
   offer: params.get("offer") || "",
   furnished: params.get("furnished") || "",
   parking: params.get("parking") || "",
@@ -212,6 +213,7 @@ export const Home = () => {
     searchTerm,
     searchParams.get("type") || "all",
     searchParams.get("country") || "",
+    searchParams.get("company") || "",
     searchParams.get("offer") || "",
     searchParams.get("furnished") || "",
     searchParams.get("parking") || "",
@@ -234,6 +236,7 @@ export const Home = () => {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
   const [countries, setCountries] = useState([]);
+  const [companies, setCompanies] = useState([]);
   const [locating, setLocating] = useState(false);
   const [locationStatus, setLocationStatus] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -292,6 +295,13 @@ export const Home = () => {
       .then(setCountries)
       .catch(() => {
         // Country filter stays usable as a plain select fallback.
+      });
+
+    fetch("/api/company")
+      .then((res) => (res.ok ? res.json() : { companies: [] }))
+      .then((data) => setCompanies(data.companies || []))
+      .catch(() => {
+        // The company filter simply stays empty if agencies cannot load.
       });
   }, []);
 
@@ -500,13 +510,7 @@ export const Home = () => {
       icon: FaUserTie,
       title: "Agent or company",
       text: "Manage leads, teams and listings.",
-      to: user ? "/dashboard" : "/sign-up?role=agent",
-    },
-    {
-      icon: FaTools,
-      title: "Home services",
-      text: "Get help with repairs and upkeep.",
-      to: user ? "/dashboard" : "/sign-up?role=provider",
+      to: user ? "/company" : "/sign-up?role=agent",
     },
   ];
 
@@ -578,6 +582,24 @@ export const Home = () => {
           ))}
         </select>
       </label>
+
+      {companies.length > 0 && (
+        <label className="flex flex-col gap-1.5">
+          <span className="field-label">Company</span>
+          <select
+            value={filters.company}
+            onChange={updateFilter("company")}
+            className="field"
+          >
+            <option value="">Any company</option>
+            {companies.map((company) => (
+              <option key={company._id} value={company.slug || company._id}>
+                {company.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <fieldset className="flex flex-col gap-2">
         <legend className="field-label mb-1">
@@ -819,7 +841,7 @@ export const Home = () => {
 
       <section className="mt-6">
         <h2 className="section-title">What do you want to do?</h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {actionCards.map(({ icon: Icon, title, text, to }) => (
             <Link
               key={title}

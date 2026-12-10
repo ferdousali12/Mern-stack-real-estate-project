@@ -6,6 +6,9 @@ import mongoose from "mongoose";
 import User from "../api/model/user.model.js";
 import Listing from "../api/model/listing.model.js";
 import Inquiry from "../api/model/inquiry.model.js";
+import Company from "../api/model/company.model.js";
+import CompanyInvite from "../api/model/companyInvite.model.js";
+import Report from "../api/model/report.model.js";
 
 const BASE_URL = process.env.API_URL || "http://localhost:3000";
 const MONGO_URI =
@@ -25,6 +28,41 @@ const ownerUser = {
 const buyerUser = {
   username: `smoke_buyer_${suffix}`,
   email: `smoke_buyer_${suffix}@example.com`,
+  password,
+  role: "buyer",
+};
+
+const companyOwnerUser = {
+  username: `smoke_co_${suffix}`,
+  email: `smoke_co_${suffix}@example.com`,
+  password,
+  role: "company",
+};
+
+const companyAgentUser = {
+  username: `smoke_cagent_${suffix}`,
+  email: `smoke_cagent_${suffix}@example.com`,
+  password,
+  role: "buyer",
+};
+
+const otherCompanyOwnerUser = {
+  username: `smoke_co2_${suffix}`,
+  email: `smoke_co2_${suffix}@example.com`,
+  password,
+  role: "company",
+};
+
+const outsiderUser = {
+  username: `smoke_outsider_${suffix}`,
+  email: `smoke_outsider_${suffix}@example.com`,
+  password,
+  role: "agent",
+};
+
+const expiredInviteUser = {
+  username: `smoke_expired_${suffix}`,
+  email: `smoke_expired_${suffix}@example.com`,
   password,
   role: "buyer",
 };
@@ -758,11 +796,604 @@ const run = async () => {
 
   res = await request(searchRoute());
   expect("listings are deleted", res.data?.total === 0, `total ${res.data?.total}`);
+
+  // 6. Company workspace: one company per owner, invitations, shared inbox
+  // and strict isolation between agencies.
+  res = await request("/api/auth/signup", {
+    method: "POST",
+    body: companyOwnerUser,
+  });
+  let companyOwnerCookie = res.cookie;
+  const companyOwnerId = res.data?._id;
+  expect(
+    "sign up company owner",
+    res.status === 201 && res.data?.role === "company",
+    `status ${res.status} role=${res.data?.role}`,
+  );
+
+  const companyPayload = {
+    name: `Smoke Agency ${suffix}`,
+    description: "Agency created by the API smoke test.",
+    city: "Peshawar",
+    country: "PK",
+    phone: "+923001112222",
+    email: `agency_${suffix}@example.com`,
+  };
+
+  res = await request("/api/company/me", {
+    method: "POST",
+    cookie: companyOwnerCookie,
+    body: companyPayload,
+  });
+  const companyId = res.data?._id;
+  const companySlug = res.data?.slug;
+  expect(
+    "company owner can create one company",
+    res.status === 201 && Boolean(companyId) && Boolean(companySlug),
+    `status ${res.status}`,
+  );
+
+  res = await request("/api/company/me", {
+    method: "POST",
+    cookie: companyOwnerCookie,
+    body: { ...companyPayload, name: `${companyPayload.name} Duplicate` },
+  });
+  expect(
+    "one company per owner",
+    res.status === 409,
+    `status ${res.status}`,
+  );
+
+  res = await request(`/api/admin/companies/${companyId}/approval`, {
+    method: "PATCH",
+    cookie: ownerCookie,
+    body: { approvalStatus: "approved" },
+  });
+  expect(
+    "admin approves the company",
+    res.status === 200 && res.data?.approvalStatus === "approved",
+    `status ${res.status}`,
+  );
+
+  res = await request("/api/company/me", { cookie: companyOwnerCookie });
+  expect(
+    "owner sees a manager workspace",
+    res.status === 200 &&
+      res.data?._id === companyId &&
+      res.data?.isManager === true,
+    `status ${res.status}`,
+  );
+
+  // 6a. Invitation link with a seven-day expiry.
+  res = await request("/api/company/me/members", {
+    method: "POST",
+    cookie: companyOwnerCookie,
+    body: { email: companyAgentUser.email, role: "agent" },
+  });
+  const agentInviteToken = res.data?.token;
+  const inviteTtlDays =
+    (new Date(res.data?.expiresAt).getTime() - Date.now()) / 86400000;
+  expect(
+    "owner invites an agent with a 7-day link",
+    res.status === 201 &&
+      Boolean(agentInviteToken) &&
+      inviteTtlDays > 6.5 &&
+      inviteTtlDays <= 7.1,
+    `status ${res.status} ttl=${inviteTtlDays.toFixed(2)}d`,
+  );
+
+  res = await request("/api/company/me/members", {
+    method: "POST",
+    cookie: companyOwnerCookie,
+    body: { email: expiredInviteUser.email, role: "agent" },
+  });
+  const expiredInviteToken = res.data?.token;
+
+  if (mongoose.connection.readyState === 0) {
+    await mongoose.connect(MONGO_URI);
+  }
+  await CompanyInvite.updateOne(
+    { token: expiredInviteToken },
+    { $set: { expiresAt: new Date(Date.now() - 60 * 1000) } },
+  );
+
+  res = await request("/api/auth/signup", {
+    method: "POST",
+    body: expiredInviteUser,
+  });
+  const expiredUserCookie = res.cookie;
+  expect(
+    "expired invite does not auto-join on signup",
+    res.status === 201 && res.data?.role === "buyer",
+    `status ${res.status} role=${res.data?.role}`,
+  );
+
+  res = await request("/api/company/join", {
+    method: "POST",
+    cookie: expiredUserCookie,
+    body: { token: expiredInviteToken },
+  });
+  expect(
+    "expired invite cannot be joined",
+    res.status === 400,
+    `status ${res.status}`,
+  );
+
+  res = await request("/api/auth/signup", {
+    method: "POST",
+    body: companyAgentUser,
+  });
+  const companyAgentCookie = res.cookie;
+  const companyAgentId = res.data?._id;
+  expect(
+    "invited agent joins automatically on signup",
+    res.status === 201 && res.data?.role === "agent",
+    `status ${res.status} role=${res.data?.role}`,
+  );
+
+  res = await request("/api/company/me", { cookie: companyAgentCookie });
+  expect(
+    "invited agent sees the shared workspace",
+    res.status === 200 &&
+      res.data?._id === companyId &&
+      res.data?.isManager === false,
+    `status ${res.status} company=${res.data?._id}`,
+  );
+
+  res = await request("/api/auth/signup", {
+    method: "POST",
+    body: outsiderUser,
+  });
+  const outsiderCookie = res.cookie;
+  expect("sign up an agent without a company", res.status === 201);
+
+  res = await request("/api/company/me", { cookie: outsiderCookie });
+  expect(
+    "an agent without a company has no workspace",
+    res.status === 200 && res.data === null,
+    `status ${res.status}`,
+  );
+
+  // Second agency for cross-company isolation checks.
+  res = await request("/api/auth/signup", {
+    method: "POST",
+    body: otherCompanyOwnerUser,
+  });
+  const otherCompanyOwnerCookie = res.cookie;
+  const otherCompanyOwnerId = res.data?._id;
+
+  res = await request("/api/company/me", {
+    method: "POST",
+    cookie: otherCompanyOwnerCookie,
+    body: {
+      ...companyPayload,
+      name: `Smoke Agency ${suffix} Two`,
+      email: `agency_two_${suffix}@example.com`,
+    },
+  });
+  const otherCompanyId = res.data?._id;
+
+  res = await request(`/api/admin/companies/${otherCompanyId}/approval`, {
+    method: "PATCH",
+    cookie: ownerCookie,
+    body: { approvalStatus: "approved" },
+  });
+  expect(
+    "admin approves the second company",
+    res.status === 200 && res.data?.approvalStatus === "approved",
+    `status ${res.status}`,
+  );
+
+  // 6b. Listings posted by company members belong to the company feed.
+  const agencyListingOne = await request("/api/listing/create", {
+    method: "POST",
+    cookie: companyOwnerCookie,
+    body: listingPayload({
+      name: `Smoke Test ${suffix} Agency One`,
+      regularPrice: 1200,
+    }),
+  });
+  const agencyListingTwo = await request("/api/listing/create", {
+    method: "POST",
+    cookie: companyOwnerCookie,
+    body: listingPayload({
+      name: `Smoke Test ${suffix} Agency Two`,
+      regularPrice: 1300,
+    }),
+  });
+  const otherAgencyListing = await request("/api/listing/create", {
+    method: "POST",
+    cookie: otherCompanyOwnerCookie,
+    body: listingPayload({
+      name: `Smoke Test ${suffix} Other Agency`,
+      regularPrice: 1400,
+    }),
+  });
+
+  expect(
+    "company owner can publish a listing",
+    agencyListingOne.status === 201,
+    `status ${agencyListingOne.status}`,
+  );
+
+  const agencyListingIds = [
+    agencyListingOne.data?._id,
+    agencyListingTwo.data?._id,
+    otherAgencyListing.data?._id,
+  ].filter(Boolean);
+  createdListingIds.push(...agencyListingIds);
+
+  for (const id of agencyListingIds) {
+    res = await request(`/api/listing/${id}/status`, {
+      method: "PATCH",
+      cookie: ownerCookie,
+      body: { status: "active" },
+    });
+    expect(
+      `admin approves company listing ${id.slice(-4)}`,
+      res.status === 200 && res.data?.listingStatus === "active",
+      `status ${res.status}`,
+    );
+  }
+
+  res = await request(searchRoute({ company: companySlug }));
+  expect(
+    "company filter returns only that agency's listings",
+    res.data?.total === 2,
+    `total ${res.data?.total}`,
+  );
+
+  res = await request(`/api/company/${companySlug}`);
+  expect(
+    "public company page shows team and active listings",
+    res.status === 200 &&
+      res.data?.name === companyPayload.name &&
+      res.data?.listings?.length === 2 &&
+      res.data?.teamSize === 2 &&
+      res.data?.members?.some(
+        (member) => member.username === companyAgentUser.username,
+      ),
+    `status ${res.status} listings=${res.data?.listings?.length} team=${res.data?.teamSize}`,
+  );
+
+  res = await request("/api/company/me/listings", {
+    cookie: otherCompanyOwnerCookie,
+  });
+  expect(
+    "another company only sees its own listings",
+    res.status === 200 &&
+      res.data?.total === 1 &&
+      res.data?.listings?.[0]?._id === otherAgencyListing.data?._id,
+    `status ${res.status} total=${res.data?.total}`,
+  );
+
+  // 6c. Duplicate phone numbers attach to one open agency inquiry.
+  const visitorInquiry = {
+    listingId: agencyListingIds[0],
+    name: `Smoke Visitor ${suffix}`,
+    phone: "+923009998877",
+    email: `smoke_inquiry_${suffix}_visitor@example.com`,
+    message: "Please call me about this home.",
+    website: "",
+  };
+
+  res = await request("/api/inquiry", {
+    method: "POST",
+    body: visitorInquiry,
+    headers: { "x-forwarded-for": `company-visitor-${suffix}` },
+  });
+  const companyInquiryId = res.data?.inquiry?._id;
+  expect(
+    "create a company inquiry",
+    res.status === 201 && Boolean(companyInquiryId),
+    `status ${res.status}`,
+  );
+
+  res = await request("/api/inquiry", {
+    method: "POST",
+    body: { ...visitorInquiry, listingId: agencyListingIds[1] },
+    headers: { "x-forwarded-for": `company-visitor-2-${suffix}` },
+  });
+  expect(
+    "same phone attaches to the open company inquiry",
+    res.status === 200 && res.data?.duplicate === true,
+    `status ${res.status} duplicate=${res.data?.duplicate}`,
+  );
+
+  res = await request(
+    `/api/inquiry?search=${encodeURIComponent(`Smoke Visitor ${suffix}`)}`,
+    { cookie: companyOwnerCookie },
+  );
+  expect(
+    "company inbox holds one shared lead",
+    res.status === 200 && res.data?.total === 1,
+    `status ${res.status} total=${res.data?.total}`,
+  );
+
+  // 6d. One assignee, logged reassignments, agents read-only.
+  res = await request(`/api/inquiry/${companyInquiryId}/assign`, {
+    method: "PATCH",
+    cookie: companyOwnerCookie,
+    body: { assignedTo: companyAgentId },
+  });
+  expect(
+    "owner assigns the lead to an agent",
+    res.status === 200 &&
+      res.data?.assignedTo?._id === companyAgentId &&
+      res.data?.assignmentLog?.length === 1,
+    `status ${res.status} log=${res.data?.assignmentLog?.length}`,
+  );
+
+  res = await request(`/api/inquiry/${companyInquiryId}/assign`, {
+    method: "PATCH",
+    cookie: companyAgentCookie,
+    body: { assignedTo: companyOwnerId },
+  });
+  expect(
+    "agents cannot reassign a lead",
+    res.status === 403,
+    `status ${res.status}`,
+  );
+
+  res = await request("/api/inquiry", {
+    method: "POST",
+    body: visitorInquiry,
+    headers: { "x-forwarded-for": `company-visitor-3-${suffix}` },
+  });
+  expect(
+    "duplicate phone shows the current assignee",
+    res.status === 200 &&
+      res.data?.duplicate === true &&
+      res.data?.assignedTo === companyAgentUser.username,
+    `status ${res.status} assignee=${res.data?.assignedTo}`,
+  );
+
+  res = await request(`/api/inquiry/${companyInquiryId}/assign`, {
+    method: "PATCH",
+    cookie: companyOwnerCookie,
+    body: { assignedTo: otherCompanyOwnerId },
+  });
+  expect(
+    "leads cannot be assigned across companies",
+    res.status === 403,
+    `status ${res.status}`,
+  );
+
+  res = await request(`/api/inquiry/${companyInquiryId}/assign`, {
+    method: "PATCH",
+    cookie: companyOwnerCookie,
+    body: { assignedTo: companyOwnerId },
+  });
+  expect(
+    "reassignment records from, to and who",
+    res.status === 200 &&
+      res.data?.assignmentLog?.length === 2 &&
+      res.data.assignmentLog[1].fromName === companyAgentUser.username &&
+      res.data.assignmentLog[1].toName === companyOwnerUser.username &&
+      Boolean(res.data.assignmentLog[1].byName),
+    `status ${res.status} log=${res.data?.assignmentLog?.length}`,
+  );
+
+  res = await request(`/api/inquiry/${companyInquiryId}`, {
+    cookie: companyAgentCookie,
+  });
+  expect(
+    "company agent can open a shared lead",
+    res.status === 200,
+    `status ${res.status}`,
+  );
+
+  res = await request(`/api/inquiry/${companyInquiryId}`, {
+    cookie: otherCompanyOwnerCookie,
+  });
+  expect(
+    "another company cannot read the lead",
+    res.status === 403,
+    `status ${res.status}`,
+  );
+
+  res = await request("/api/inquiry", {
+    method: "POST",
+    body: {
+      ...visitorInquiry,
+      listingId: otherAgencyListing.data?._id,
+      phone: "+923007776655",
+    },
+    headers: { "x-forwarded-for": `other-visitor-${suffix}` },
+  });
+  expect(
+    "the same phone at another agency creates a new lead",
+    res.status === 201,
+    `status ${res.status}`,
+  );
+
+  res = await request(
+    `/api/inquiry?search=${encodeURIComponent(`Smoke Visitor ${suffix}`)}`,
+    { cookie: otherCompanyOwnerCookie },
+  );
+  expect(
+    "the other company inbox is isolated",
+    res.status === 200 && res.data?.total === 1,
+    `status ${res.status} total=${res.data?.total}`,
+  );
+
+  // 7. Listing reports: guest + signed-in permissions and moderation log.
+  res = await request("/api/report", {
+    method: "POST",
+    body: {
+      listingId: agencyListingIds[0],
+      reason: "spam",
+      details: `Smoke guest report ${suffix}`,
+    },
+    headers: { "x-forwarded-for": `report-guest-${suffix}` },
+  });
+  expect(
+    "a guest can report a listing",
+    res.status === 201,
+    `status ${res.status}`,
+  );
+
+  res = await request("/api/report", {
+    method: "POST",
+    cookie: companyAgentCookie,
+    body: { listingId: agencyListingIds[0], reason: "wrong-info" },
+  });
+  expect(
+    "a signed-in user can report a listing",
+    res.status === 201,
+    `status ${res.status}`,
+  );
+
+  res = await request("/api/report", {
+    method: "POST",
+    cookie: companyAgentCookie,
+    body: { listingId: agencyListingIds[0], reason: "spam" },
+  });
+  expect(
+    "one report per user per listing",
+    res.status === 200 && res.data?.duplicate === true,
+    `status ${res.status} duplicate=${res.data?.duplicate}`,
+  );
+
+  res = await request("/api/report", {
+    method: "POST",
+    cookie: companyOwnerCookie,
+    body: { listingId: agencyListingIds[0], reason: "spam" },
+  });
+  expect(
+    "posters cannot report their own listing",
+    res.status === 403,
+    `status ${res.status}`,
+  );
+
+  res = await request("/api/admin/reports?status=new", { cookie: ownerCookie });
+  expect(
+    "admin sees the listing report queue",
+    res.status === 200 &&
+      Array.isArray(res.data?.reports) &&
+      res.data.reports.some(
+        (report) =>
+          String(report.listingRef?._id) === String(agencyListingIds[0]),
+      ),
+    `status ${res.status} reports=${res.data?.reports?.length}`,
+  );
+
+  const agentReport = res.data?.reports?.find(
+    (report) =>
+      String(report.listingRef?._id) === String(agencyListingIds[0]) &&
+      String(report.reporterRef?._id) === String(companyAgentId),
+  );
+
+  res = await request("/api/admin/reports", { cookie: companyAgentCookie });
+  expect(
+    "non-admins cannot open the report queue",
+    res.status === 403,
+    `status ${res.status}`,
+  );
+
+  res = await request(`/api/admin/reports/${agentReport?._id}`, {
+    method: "PATCH",
+    cookie: ownerCookie,
+    body: { action: "reviewing" },
+  });
+  expect(
+    "admin moves a report to reviewing",
+    res.status === 200 &&
+      res.data?.status === "reviewing" &&
+      res.data?.actions?.[0]?.action === "reviewing",
+    `status ${res.status} state=${res.data?.status}`,
+  );
+
+  res = await request(`/api/admin/reports/${agentReport?._id}`, {
+    method: "PATCH",
+    cookie: ownerCookie,
+    body: { action: "dismiss", note: "No policy breach found." },
+  });
+  expect(
+    "admin dismissal is logged",
+    res.status === 200 &&
+      res.data?.status === "resolved" &&
+      res.data?.actions?.length === 2 &&
+      res.data?.actions?.[1]?.action === "dismiss" &&
+      res.data?.actions?.[1]?.note === "No policy breach found.",
+    `status ${res.status} actions=${res.data?.actions?.length}`,
+  );
+
+  res = await request("/api/report", {
+    method: "POST",
+    body: {
+      listingId: otherAgencyListing.data?._id,
+      reason: "safety",
+      details: `Smoke safety report ${suffix}`,
+    },
+    headers: { "x-forwarded-for": `report-safety-${suffix}` },
+  });
+  expect(
+    "a guest can report the second agency listing",
+    res.status === 201,
+    `status ${res.status}`,
+  );
+
+  res = await request("/api/admin/reports?status=new", { cookie: ownerCookie });
+  const safetyReport = res.data?.reports?.find(
+    (report) =>
+      String(report.listingRef?._id) === String(otherAgencyListing.data?._id),
+  );
+  expect(
+    "safety report is queued for admin review",
+    Boolean(safetyReport),
+    `reports=${res.data?.reports?.length}`,
+  );
+
+  res = await request(`/api/admin/reports/${safetyReport?._id}`, {
+    method: "PATCH",
+    cookie: ownerCookie,
+    body: { action: "hide", note: "Listing hid after report." },
+  });
+  expect(
+    "hide action archives the reported listing",
+    res.status === 200 && res.data?.status === "resolved",
+    `status ${res.status}`,
+  );
+
+  res = await request(`/api/listing/${otherAgencyListing.data?._id}`, {
+    cookie: ownerCookie,
+  });
+  expect(
+    "hidden listing is archived",
+    res.status === 200 && res.data?.listingStatus === "archived",
+    `status=${res.data?.listingStatus}`,
+  );
+
+  res = await request(`/api/admin/reports/${safetyReport?._id}`, {
+    method: "PATCH",
+    cookie: ownerCookie,
+    body: { action: "ban", note: "Repeat safety violation." },
+  });
+  expect(
+    "ban action resolves the report",
+    res.status === 200 && res.data?.status === "resolved",
+    `status ${res.status}`,
+  );
+
+  res = await request("/api/auth/signin", {
+    method: "POST",
+    body: {
+      email: otherCompanyOwnerUser.email,
+      password: otherCompanyOwnerUser.password,
+    },
+  });
+  expect(
+    "a banned poster cannot sign in",
+    res.status === 403,
+    `status ${res.status}`,
+  );
 };
 
 const cleanup = async () => {
   try {
     await mongoose.connect(MONGO_URI);
+    await Report.deleteMany({ listingRef: { $in: createdListingIds } });
     await Inquiry.deleteMany({
       $or: [
         { listingRef: { $in: createdListingIds } },
@@ -775,8 +1406,14 @@ const cleanup = async () => {
         { name: new RegExp(`Smoke Test ${suffix}`) },
       ],
     });
+    await CompanyInvite.deleteMany({
+      email: new RegExp(`${suffix}@example\\.com`, "i"),
+    });
+    await Company.deleteMany({
+      name: new RegExp(`Smoke Agency ${suffix}`),
+    });
     await User.deleteMany({
-      email: { $in: [ownerUser.email, buyerUser.email] },
+      email: new RegExp(`smoke_.*${suffix}@example\\.com`, "i"),
     });
   } finally {
     await mongoose.disconnect();

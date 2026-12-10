@@ -8,11 +8,13 @@ import {
   FaCheckCircle,
   FaCouch,
   FaEdit,
+  FaFlag,
   FaHome,
   FaLayerGroup,
   FaMapMarkerAlt,
   FaParking,
   FaRulerCombined,
+  FaTimes,
   FaTrash,
 } from "react-icons/fa";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -38,6 +40,14 @@ const FURNISHING_LABELS = {
   furnished: "Furnished",
 };
 
+const REPORT_REASONS = [
+  { value: "spam", label: "Spam or scam" },
+  { value: "wrong-info", label: "Wrong information" },
+  { value: "unavailable", label: "No longer available" },
+  { value: "safety", label: "Safety concern" },
+  { value: "other", label: "Something else" },
+];
+
 function Stat({ icon: Icon, label, value }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-3">
@@ -57,11 +67,17 @@ export const Listing = () => {
   const { displayCurrency, rates } = usePreferences();
   const [listing, setListing] = useState(null);
   const [poster, setPoster] = useState(null);
+  const [company, setCompany] = useState(null);
   const [activeImage, setActiveImage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [areaUnit, setAreaUnit] = useState("sqm");
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState("spam");
+  const [reportDetails, setReportDetails] = useState("");
+  const [reportStatus, setReportStatus] = useState("idle");
+  const [reportMessage, setReportMessage] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -84,6 +100,7 @@ export const Listing = () => {
         setListing(data.listing || data);
         saveRecentListing(data.listing || data);
         setPoster(data.poster || null);
+        setCompany(data.company || null);
         setActiveImage(0);
       } catch (err) {
         if (err.name !== "AbortError") {
@@ -122,6 +139,44 @@ export const Listing = () => {
     } catch (err) {
       setError(friendlyErrorMessage(err));
       setDeleting(false);
+    }
+  };
+
+  const openReport = () => {
+    setReportOpen(true);
+    setReportStatus("idle");
+    setReportMessage(null);
+    setReportReason("spam");
+    setReportDetails("");
+  };
+
+  const submitReport = async (event) => {
+    event.preventDefault();
+
+    try {
+      setReportStatus("sending");
+      setReportMessage(null);
+      const res = await fetch("/api/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          listingId: listing._id,
+          reason: reportReason,
+          details: reportDetails,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Could not send report");
+
+      setReportStatus("sent");
+      setReportMessage(
+        data.message || "Thanks. Our team will review this listing.",
+      );
+      setReportDetails("");
+    } catch (err) {
+      setReportStatus("error");
+      setReportMessage(friendlyErrorMessage(err));
     }
   };
 
@@ -563,7 +618,45 @@ export const Listing = () => {
               </Link>
             </div>
           ) : (
-            <ContactCard listing={listing} poster={poster} className="mt-4" />
+            <>
+              {company && company.approvalStatus === "approved" && (
+                <Link
+                  to={`/company/${company.slug}`}
+                  className="card mt-4 flex items-center gap-3 p-4 transition hover:border-brand-200 hover:shadow-md"
+                >
+                  <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-50 text-brand-700">
+                    {company.logo ? (
+                      <img
+                        src={company.logo}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <FaBuilding aria-hidden="true" />
+                    )}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-slate-900">
+                      {company.name}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-slate-500">
+                      Listings managed by this agency
+                    </span>
+                  </span>
+                </Link>
+              )}
+
+              <ContactCard listing={listing} poster={poster} className="mt-4" />
+
+              <button
+                type="button"
+                onClick={openReport}
+                className="btn-ghost mt-2 w-full px-3 py-2 text-xs text-slate-500"
+              >
+                <FaFlag aria-hidden="true" />
+                Report this listing
+              </button>
+            </>
           )}
 
           <p className="mt-3 px-2 text-xs leading-relaxed text-slate-400">
@@ -577,6 +670,119 @@ export const Listing = () => {
       {!isOwner && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-8px_30px_-12px_rgba(15,23,42,0.25)] backdrop-blur lg:hidden">
           <ContactCard listing={listing} poster={poster} compact />
+        </div>
+      )}
+
+      {reportOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="report-listing-title"
+        >
+          <button
+            type="button"
+            aria-label="Close report dialog"
+            onClick={() => setReportOpen(false)}
+            className="absolute inset-0 bg-slate-950/50"
+          />
+
+          <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="report-listing-title"
+                  className="font-display text-lg font-bold text-slate-900"
+                >
+                  Report this listing
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Tell us what looks wrong. Reports are private.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReportOpen(false)}
+                aria-label="Close"
+                className="btn-ghost p-2 text-slate-500"
+              >
+                <FaTimes aria-hidden="true" />
+              </button>
+            </div>
+
+            {reportStatus === "sent" ? (
+              <div className="mt-4">
+                <p className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800">
+                  {reportMessage}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setReportOpen(false)}
+                  className="btn-primary mt-4 w-full"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={submitReport} className="mt-4">
+                <fieldset className="space-y-2">
+                  <legend className="field-label mb-1">Reason</legend>
+                  {REPORT_REASONS.map((reason) => (
+                    <label
+                      key={reason.value}
+                      className="flex cursor-pointer items-center gap-2.5 rounded-lg px-1 py-1 text-sm text-slate-700 transition hover:bg-slate-50"
+                    >
+                      <input
+                        type="radio"
+                        name="report-reason"
+                        value={reason.value}
+                        checked={reportReason === reason.value}
+                        onChange={(event) =>
+                          setReportReason(event.target.value)
+                        }
+                        className="h-4 w-4 accent-brand-600"
+                      />
+                      {reason.label}
+                    </label>
+                  ))}
+                </fieldset>
+
+                <label className="mt-4 block">
+                  <span className="field-label mb-1 block">
+                    Note (optional)
+                  </span>
+                  <textarea
+                    rows={3}
+                    maxLength={2000}
+                    value={reportDetails}
+                    onChange={(event) => setReportDetails(event.target.value)}
+                    placeholder="Add any details that help us review this listing."
+                    className="field"
+                  />
+                </label>
+
+                {reportStatus === "error" && (
+                  <p className="mt-3 text-sm text-red-600" role="alert">
+                    {reportMessage}
+                  </p>
+                )}
+
+                <p className="mt-3 text-xs text-slate-500">
+                  Signed-in accounts can report each listing once. Guests can
+                  report too, with a short rate limit.
+                </p>
+
+                <button
+                  type="submit"
+                  disabled={reportStatus === "sending"}
+                  className="btn-primary mt-4 w-full"
+                >
+                  <FaFlag aria-hidden="true" />
+                  {reportStatus === "sending" ? "Sending…" : "Send report"}
+                </button>
+              </form>
+            )}
+          </div>
         </div>
       )}
     </div>

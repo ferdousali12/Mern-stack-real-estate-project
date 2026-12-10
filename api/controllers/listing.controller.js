@@ -1,7 +1,9 @@
 ﻿import { isValidObjectId } from "mongoose";
 import Listing from "../model/listing.model.js";
+import Company from "../model/company.model.js";
 import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
+import { companyMemberIds, getCompanyForUser } from "../utils/access.js";
 import {
   DEFAULT_CURRENCY,
   FURNISHING_OPTIONS,
@@ -336,9 +338,12 @@ export const createListing = async (req, res, next) => {
     const role = req.authUser.role;
     const listingType = req.body.type;
 
-    if (!["admin", "agent", "owner"].includes(role)) {
+    if (!["admin", "agent", "owner", "company"].includes(role)) {
       return next(
-        errorHandler(403, "Only admins, agents and owners can create listings"),
+        errorHandler(
+          403,
+          "Only admins, agents, owners and company owners can create listings",
+        ),
       );
     }
 
@@ -426,9 +431,21 @@ export const getPublicListing = async (req, res, next) => {
       payload.userRef = posterUser._id;
     }
 
+    const company = posterUser ? await getCompanyForUser(posterUser._id) : null;
+
     res.status(200).json({
       listing: payload,
       poster: toSafePoster(posterUser),
+      company: company
+        ? {
+            _id: company._id,
+            name: company.name,
+            slug: company.slug,
+            logo: company.logo,
+            phone: company.phone,
+            approvalStatus: company.approvalStatus,
+          }
+        : null,
     });
   } catch (err) {
     next(err);
@@ -519,8 +536,20 @@ export const getListings = async (req, res, next) => {
 
     const searchTerm =
       typeof req.query.searchTerm === "string" ? req.query.searchTerm.trim() : "";
+    const companyKey =
+      typeof req.query.company === "string" ? req.query.company.trim() : "";
 
     const query = {};
+
+    // "Company" filter: match every listing posted by an agency member.
+    if (companyKey) {
+      const company = isValidObjectId(companyKey)
+        ? await Company.findById(companyKey)
+        : await Company.findOne({ slug: companyKey.toLowerCase() });
+      query.userRef = company
+        ? { $in: companyMemberIds(company) }
+        : { $in: [] };
+    }
 
     if (offer !== undefined) query.offer = offer;
     if (featured !== undefined) query.featured = featured;
@@ -607,6 +636,20 @@ export const getListings = async (req, res, next) => {
         { "location.country": { $regex: pattern } },
         { propertyKind: { $regex: pattern } },
       ];
+
+      // Searching an agency name should also surface its team's listings.
+      const matchingCompanies = await Company.find({
+        approvalStatus: "approved",
+        name: { $regex: pattern },
+      }).select("ownerRef members");
+
+      const agencyUserIds = matchingCompanies.flatMap((company) =>
+        companyMemberIds(company),
+      );
+
+      if (agencyUserIds.length > 0) {
+        query.$or.push({ userRef: { $in: agencyUserIds } });
+      }
     }
 
     const sortOptions = {

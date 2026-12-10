@@ -10,7 +10,6 @@ import {
   FaLock,
   FaEnvelope,
   FaSearch,
-  FaTools,
   FaUser,
   FaUserTie,
 } from "react-icons/fa";
@@ -52,20 +51,11 @@ const ROLE_CARDS = [
     text: "Manage a team and shared leads.",
     icon: FaBuilding,
   },
-  {
-    value: "provider",
-    title: "I offer home services",
-    text: "Get repair and maintenance requests.",
-    icon: FaTools,
-  },
 ];
 
 const ROLE_ALIASES = {
   agency: "company",
   company: "company",
-  service: "provider",
-  "service-pro": "provider",
-  provider: "provider",
   buyer: "buyer",
   owner: "owner",
   agent: "agent",

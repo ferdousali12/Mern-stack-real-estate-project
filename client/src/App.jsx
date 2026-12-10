@@ -15,6 +15,14 @@ const About = lazy(() =>
 const Admin = lazy(() =>
   import("./pages/Admin").then((module) => ({ default: module.Admin })),
 );
+const Company = lazy(() =>
+  import("./pages/Company").then((module) => ({ default: module.Company })),
+);
+const CompanyJoin = lazy(() =>
+  import("./pages/CompanyJoin").then((module) => ({
+    default: module.CompanyJoin,
+  })),
+);
 const CreateListing = lazy(() =>
   import("./pages/CreateListing").then((module) => ({
     default: module.CreateListing,
@@ -44,6 +52,11 @@ const NotFound = lazy(() =>
 );
 const Profile = lazy(() =>
   import("./pages/Profile").then((module) => ({ default: module.Profile })),
+);
+const PublicCompany = lazy(() =>
+  import("./pages/PublicCompany.jsx").then((module) => ({
+    default: module.PublicCompany,
+  })),
 );
 const Saved = lazy(() =>
   import("./pages/Saved").then((module) => ({ default: module.Saved })),
@@ -99,9 +112,12 @@ export default function App() {
                 <Route path="/sign-up" element={<SignUp />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/listing/:id" element={<Listing />} />
+                <Route path="/company/:slug" element={<PublicCompany />} />
 
                 <Route element={<RequireAuth />}>
                   <Route path="/dashboard" element={<Dashboard />} />
+                  <Route path="/company" element={<Company />} />
+                  <Route path="/company/join" element={<CompanyJoin />} />
                   <Route path="/profile" element={<Profile />} />
                   <Route path="/saved" element={<Saved />} />
                   <Route element={<RequireRole roles={["agent", "owner"]} />}>

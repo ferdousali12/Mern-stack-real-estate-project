@@ -1,11 +1,12 @@
 import { isValidObjectId } from "mongoose";
 import Report from "../model/report.model.js";
 import Listing from "../model/listing.model.js";
+import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
 
 const REASONS = ["spam", "wrong-info", "unavailable", "safety", "other"];
-const STATUSES = ["open", "resolved"];
-const DUPLICATE_WINDOW_DAYS = 7;
+const STATUSES = ["new", "reviewing", "resolved"];
+const ACTIONS = ["reviewing", "hide", "dismiss", "ban", "resolve", "note"];
 
 const normalizeText = (value) =>
   typeof value === "string" ? value.trim() : "";
@@ -21,10 +22,7 @@ export const createReport = async (req, res, next) => {
     );
     if (!listing) return next(errorHandler(404, "Listing not found"));
 
-    if (
-      req.user?.id &&
-      String(listing.userRef) === String(req.user.id)
-    ) {
+    if (req.user?.id && String(listing.userRef) === String(req.user.id)) {
       return next(errorHandler(403, "You cannot report your own listing"));
     }
 
@@ -33,21 +31,18 @@ export const createReport = async (req, res, next) => {
       return next(errorHandler(400, "Invalid report reason"));
     }
 
+    // One report per signed-in user per listing, no matter how old it is.
     if (req.user?.id) {
-      const since = new Date(
-        Date.now() - DUPLICATE_WINDOW_DAYS * 24 * 60 * 60 * 1000,
-      );
       const duplicate = await Report.findOne({
         listingRef: listing._id,
         reporterRef: req.user.id,
-        createdAt: { $gte: since },
       }).select("_id");
 
       if (duplicate) {
         return res.status(200).json({
           success: true,
           duplicate: true,
-          message: "You already reported this listing recently.",
+          message: "You already reported this listing. Our team is on it.",
         });
       }
     }
@@ -57,6 +52,7 @@ export const createReport = async (req, res, next) => {
       reporterRef: req.user?.id || undefined,
       reason,
       details: normalizeText(req.body.details),
+      status: "new",
     });
 
     res.status(201).json({
@@ -76,7 +72,11 @@ export const getReports = async (req, res, next) => {
     const reports = await Report.find(query)
       .sort({ createdAt: -1 })
       .limit(100)
-      .populate("listingRef", "name listingStatus images userRef")
+      .populate({
+        path: "listingRef",
+        select: "name listingStatus images userRef address type currency regularPrice",
+        populate: { path: "userRef", select: "username email status role" },
+      })
       .populate("reporterRef", "username email");
 
     res.status(200).json({ reports });
@@ -91,16 +91,63 @@ export const updateReport = async (req, res, next) => {
       return next(errorHandler(404, "Report not found"));
     }
 
-    const status = normalizeText(req.body.status).toLowerCase();
-    if (!STATUSES.includes(status)) {
+    const requestedStatus = normalizeText(req.body.status).toLowerCase();
+    const action = normalizeText(req.body.action).toLowerCase();
+
+    if (requestedStatus && !STATUSES.includes(requestedStatus)) {
       return next(errorHandler(400, "Invalid report status"));
     }
 
-    const report = await Report.findById(req.params.id);
+    if (action && !ACTIONS.includes(action)) {
+      return next(errorHandler(400, "Invalid moderation action"));
+    }
+
+    if (!requestedStatus && !action) {
+      return next(errorHandler(400, "Choose a status or moderation action"));
+    }
+
+    const report = await Report.findById(req.params.id).populate(
+      "listingRef",
+      "name userRef listingStatus",
+    );
     if (!report) return next(errorHandler(404, "Report not found"));
 
-    report.status = status;
-    report.resolutionNote = normalizeText(req.body.resolutionNote);
+    const note = normalizeText(req.body.resolutionNote || req.body.note);
+
+    if (action === "hide" && report.listingRef?._id) {
+      await Listing.updateOne(
+        { _id: report.listingRef._id },
+        { $set: { listingStatus: "archived" } },
+      );
+      report.status = "resolved";
+    } else if (action === "ban" && report.listingRef?.userRef) {
+      await User.updateOne(
+        { _id: report.listingRef.userRef },
+        { $set: { status: "disabled" } },
+      );
+      report.status = "resolved";
+    } else if (action === "dismiss") {
+      report.status = "resolved";
+    } else if (action === "resolve") {
+      report.status = "resolved";
+    } else if (action === "reviewing") {
+      report.status = "reviewing";
+    } else if (requestedStatus) {
+      report.status = requestedStatus;
+    }
+
+    if (action) {
+      report.actions.push({
+        action,
+        note,
+        adminRef: req.user.id,
+        adminName: req.authUser?.username || "",
+        at: new Date(),
+      });
+    }
+
+    if (note) report.resolutionNote = note;
+
     await report.save();
 
     res.status(200).json(report);

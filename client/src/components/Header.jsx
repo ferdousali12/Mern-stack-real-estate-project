@@ -8,6 +8,7 @@ import {
   FaThLarge,
   FaTimes,
   FaUser,
+  FaUsers,
 } from "react-icons/fa";
 import {
   Link,
@@ -22,7 +23,7 @@ import { CountrySwitcher } from "./CountrySwitcher.jsx";
 import { CurrencySwitcher } from "./CurrencySwitcher.jsx";
 import { RoleBadge } from "./RoleBadge.jsx";
 
-const INBOX_ROLES = ["admin", "agent", "owner", "company", "provider"];
+const INBOX_ROLES = ["admin", "agent", "owner", "company"];
 
 const getPrimaryAction = (role) => {
   switch (role) {
@@ -32,9 +33,7 @@ const getPrimaryAction = (role) => {
     case "admin":
       return { to: "/admin", label: STRINGS.primaryActions.admin };
     case "company":
-      return { to: "/dashboard", label: STRINGS.primaryActions.company };
-    case "provider":
-      return { to: "/dashboard", label: STRINGS.primaryActions.provider };
+      return { to: "/company", label: STRINGS.primaryActions.company };
     case "buyer":
     default:
       return { to: "/saved", label: STRINGS.primaryActions.buyer };
@@ -375,6 +374,20 @@ export const Header = () => {
                         />
                         {STRINGS.common.dashboard}
                       </Link>
+                      {["company", "agent", "owner"].includes(userRole) && (
+                        <Link
+                          to="/company"
+                          role="menuitem"
+                          onClick={closeMenus}
+                          className={menuItemClass}
+                        >
+                          <FaUsers
+                            className="text-slate-400"
+                            aria-hidden="true"
+                          />
+                          Team &amp; company
+                        </Link>
+                      )}
                       <Link
                         to="/profile"
                         role="menuitem"

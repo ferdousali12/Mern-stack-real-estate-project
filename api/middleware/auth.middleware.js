@@ -2,7 +2,12 @@ import jwt from "jsonwebtoken";
 import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
 
-export const verifyUser = (req, res, next) => {
+/**
+ * Verify the cookie token and load the live user record. Controllers rely on
+ * `req.authUser` for role/status checks, so it must always be populated here
+ * rather than in individual routes.
+ */
+export const verifyUser = async (req, res, next) => {
   const token = req.cookies?.access_token;
 
   if (!token) {
@@ -11,7 +16,20 @@ export const verifyUser = (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
+    const user = await User.findById(decoded.id).select(
+      "username email role status",
+    );
+
+    if (!user) {
+      return next(errorHandler(401, "Your session is invalid or has expired"));
+    }
+
+    if (user.status === "disabled") {
+      return next(errorHandler(403, "Your account has been disabled"));
+    }
+
+    req.user = { ...decoded, id: String(user._id) };
+    req.authUser = user;
     next();
   } catch (err) {
     next(errorHandler(401, "Your session is invalid or has expired"));
@@ -40,7 +58,7 @@ export const requireRole =
   (...roles) =>
   async (req, res, next) => {
     try {
-      const user = await User.findById(req.user.id).select("role status");
+      const user = req.authUser || (await User.findById(req.user.id).select("role status"));
 
       if (!user) {
         return next(errorHandler(401, "Your session is invalid"));

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import {
   FaArrowRight,
-  FaBriefcase,
   FaBuilding,
   FaCheckCircle,
   FaClipboardList,
+  FaExternalLinkAlt,
   FaEye,
   FaHeart,
   FaHome,
@@ -13,10 +13,7 @@ import {
   FaRegCalendarAlt,
   FaSearch,
   FaShieldAlt,
-  FaStar,
   FaTimes,
-  FaTools,
-  FaUserFriends,
   FaUsers,
 } from "react-icons/fa";
 import { Link } from "react-router-dom";
@@ -24,7 +21,7 @@ import { RoleBadge } from "../components/RoleBadge.jsx";
 import { STRINGS } from "../config/strings.js";
 import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
-import { formatDate, formatMoney } from "../utils/format.js";
+import { formatMoney } from "../utils/format.js";
 import { useOnboarding } from "../utils/onboarding.js";
 import { roleLabel } from "../utils/roles.js";
 
@@ -154,58 +151,6 @@ function Onboarding({ items, doneCount, total, onDismiss }) {
   );
 }
 
-function TenancyCard({ tenancy }) {
-  if (!tenancy) return null;
-
-  return (
-    <section className="card mt-6 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">
-            {S.yourRent}
-          </p>
-          <h2 className="mt-1 font-display text-lg font-bold text-slate-900">
-            {tenancy.listingRef?.name || S.tenantFallback}
-          </h2>
-          <p className="mt-1 text-sm text-slate-500">
-            {[tenancy.unitLabel, tenancy.listingRef?.address]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        </div>
-        <Link to="/tenant" className="btn-primary px-4 py-2 text-sm">
-          {S.viewRentHome}
-          <FaArrowRight className="text-[10px]" aria-hidden="true" />
-        </Link>
-      </div>
-
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <p className="text-xs text-slate-500">{S.nextRentDue}</p>
-          <p className="mt-0.5 font-semibold text-slate-900">
-            {tenancy.nextRentDue ? formatDate(tenancy.nextRentDue) : "—"}
-          </p>
-          <p className="mt-0.5 text-sm text-slate-600">
-            {formatMoney(
-              tenancy.rentAmount,
-              tenancy.currency || "USD",
-            )}
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <p className="text-xs text-slate-500">{STRINGS.tenant.documents}</p>
-          <p className="mt-0.5 font-semibold text-slate-900">
-            {tenancy.documents?.length || 0}
-          </p>
-          <p className="mt-0.5 text-sm text-slate-600">
-            {STRINGS.tenant.maintenance} · {STRINGS.tenant.requests}
-          </p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function RecentListings({ listings }) {
   if (!listings?.length) {
     return (
@@ -289,28 +234,14 @@ export function Dashboard() {
     return () => controller.abort();
   }, [user?._id, role]);
 
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
-        <div className="skeleton h-40 rounded-3xl" />
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="skeleton h-20 rounded-2xl" />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
   const seller = summary?.seller;
   const buyer = summary?.buyer;
   const company = summary?.company;
-  const provider = summary?.provider;
   const admin = summary?.admin;
 
   const stepsByRole = {
     buyer: [
-      { key: "browse", label: STRINGS.tenant.browse || "Browse homes", to: "/" },
+      { key: "browse", label: "Browse homes", to: "/" },
       {
         key: "save",
         label: S.savedHomes,
@@ -343,12 +274,6 @@ export function Dashboard() {
         to: "/inbox",
         auto: (seller?.inquiries || 0) > 0,
       },
-      {
-        key: "tenant",
-        label: "Add a tenant to a rental",
-        to: "/tenant",
-        auto: false,
-      },
     ],
     agent: [
       {
@@ -366,7 +291,7 @@ export function Dashboard() {
       {
         key: "company",
         label: "Join or set up a company",
-        to: "/team",
+        to: "/company",
         auto: Boolean(seller?.hasCompany),
       },
     ],
@@ -374,13 +299,13 @@ export function Dashboard() {
       {
         key: "profile",
         label: "Create your company profile",
-        to: "/team",
+        to: "/company",
         auto: Boolean(company?.hasCompany),
       },
       {
         key: "team",
         label: "Invite a teammate",
-        to: "/team",
+        to: "/company",
         auto: (company?.teamSize || 0) > 1,
       },
       {
@@ -398,34 +323,8 @@ export function Dashboard() {
       {
         key: "approval",
         label: "Wait for admin approval",
-        to: "/team",
+        to: "/company",
         auto: company?.company?.approvalStatus === "approved",
-      },
-    ],
-    provider: [
-      {
-        key: "profile",
-        label: "Create your service profile",
-        to: "/jobs",
-        auto: Boolean(provider?.hasProfile),
-      },
-      {
-        key: "approval",
-        label: "Wait for admin approval",
-        to: "/jobs",
-        auto: provider?.approvalStatus === "approved",
-      },
-      {
-        key: "quote",
-        label: "Send your first quote",
-        to: "/jobs",
-        auto: (provider?.pendingQuotes || 0) > 0,
-      },
-      {
-        key: "done",
-        label: "Complete a job",
-        to: "/jobs",
-        auto: (provider?.completedJobs || 0) > 0,
       },
     ],
     admin: [
@@ -447,14 +346,12 @@ export function Dashboard() {
         to: "/admin?tab=companies",
         auto: (admin?.pendingCompanies || 0) === 0,
       },
-      {
-        key: "providers",
-        label: "Review service profiles",
-        to: "/admin?tab=providers",
-        auto: (admin?.pendingProviders || 0) === 0,
-      },
     ],
   };
+
+  // Any role that belongs (or tries to belong) to an agency sees the company
+  // workspace, including invited agents whose account role stays "agent".
+  const showCompany = role === "company" || Boolean(company?.hasCompany);
 
   const steps = (stepsByRole[role] || stepsByRole.buyer).map((step) => ({
     ...step,
@@ -463,6 +360,19 @@ export function Dashboard() {
 
   // The onboarding hook owns dismissal so it survives reloads.
   const onboarding = useOnboarding(role, steps);
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+        <div className="skeleton h-40 rounded-3xl" />
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="skeleton h-20 rounded-2xl" />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
@@ -504,16 +414,18 @@ export function Dashboard() {
         </p>
       )}
 
-      <Onboarding
-        role={role}
-        steps={steps}
-        dismissed={onboarding.dismissed}
-        onDismiss={onboarding.dismiss}
-      />
+      {!onboarding.dismissed && (
+        <Onboarding
+          items={onboarding.steps}
+          doneCount={onboarding.doneCount}
+          total={onboarding.total}
+          onDismiss={onboarding.dismiss}
+        />
+      )}
 
       {(role === "buyer" || role === "owner" || role === "agent") && (
         <>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <StatCard
               icon={FaHeart}
               label={S.savedHomes}
@@ -533,27 +445,15 @@ export function Dashboard() {
               to="/saved"
               tone="slate"
             />
-            <StatCard
-              icon={FaHome}
-              label={S.yourRent}
-              value={buyer?.tenancyCount || 0}
-              to="/tenant"
-              tone="blue"
-            />
           </div>
 
-          <TenancyCard tenancy={buyer?.activeTenancy} />
-
           <h2 className="section-title mt-8">{S.quickLinks}</h2>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             <QuickLink to="/" icon={FaSearch}>
               {S.browseHomes}
             </QuickLink>
             <QuickLink to="/saved" icon={FaHeart}>
               {S.viewSaved}
-            </QuickLink>
-            <QuickLink to="/tenant" icon={FaHome}>
-              {S.viewRentHome}
             </QuickLink>
             <QuickLink to="/sign-in?redirect=/profile" icon={FaUsers}>
               {STRINGS.common.profile}
@@ -618,7 +518,7 @@ export function Dashboard() {
         </>
       )}
 
-      {role === "company" && (
+      {showCompany && (
         <>
           {!company?.hasCompany ? (
             <section className="card mt-6 flex flex-col items-start gap-3 p-6">
@@ -632,7 +532,7 @@ export function Dashboard() {
                 Add your agency details once, then invite agents and share every
                 lead from one inbox.
               </p>
-              <Link to="/team" className="btn-primary mt-1">
+              <Link to="/company" className="btn-primary mt-1">
                 {STRINGS.team.createCompany}
                 <FaArrowRight className="text-xs" aria-hidden="true" />
               </Link>
@@ -655,18 +555,34 @@ export function Dashboard() {
                 </p>
               )}
 
+              {company.company?.slug && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Link
+                    to={`/company/${company.company.slug}`}
+                    className="btn-secondary px-3 py-2 text-sm"
+                  >
+                    <FaExternalLinkAlt className="text-xs" aria-hidden="true" />
+                    View public page
+                  </Link>
+                  <Link to="/company" className="btn-secondary px-3 py-2 text-sm">
+                    <FaUsers className="text-xs" aria-hidden="true" />
+                    Team &amp; invitations
+                  </Link>
+                </div>
+              )}
+
               <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard
                   icon={FaUsers}
                   label={S.teamSize}
                   value={company.teamSize}
-                  to="/team"
+                  to="/company"
                 />
                 <StatCard
                   icon={FaHome}
                   label={S.activeListings}
                   value={company.listings.active}
-                  to="/team"
+                  to="/company"
                 />
                 <StatCard
                   icon={FaInbox}
@@ -679,7 +595,7 @@ export function Dashboard() {
                   icon={FaRegCalendarAlt}
                   label={S.balanceThisMonth}
                   value={`${company.listingsThisMonth} new`}
-                  to="/team"
+                  to="/company"
                   tone="blue"
                 />
               </div>
@@ -691,7 +607,7 @@ export function Dashboard() {
                       {STRINGS.team.members}
                     </h2>
                     <Link
-                      to="/team"
+                      to="/company"
                       className="text-sm font-semibold text-brand-700 hover:underline"
                     >
                       {S.viewTeam}
@@ -713,6 +629,10 @@ export function Dashboard() {
                     ))}
                   </ul>
                   <div className="mt-4 flex flex-wrap gap-2">
+                    <Link to="/company" className="btn-secondary px-3 py-2 text-sm">
+                      <FaUsers aria-hidden="true" />
+                      {STRINGS.team.title}
+                    </Link>
                     <Link to="/inbox" className="btn-secondary px-3 py-2 text-sm">
                       <FaInbox aria-hidden="true" />
                       {S.viewInbox}
@@ -732,92 +652,6 @@ export function Dashboard() {
                   </div>
                   <RecentListings listings={company.recentListings.slice(0, 5)} />
                 </section>
-              </div>
-            </>
-          )}
-        </>
-      )}
-
-      {role === "provider" && (
-        <>
-          {!provider?.hasProfile ? (
-            <section className="card mt-6 flex flex-col items-start gap-3 p-6">
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-amber-50 text-amber-700">
-                <FaTools aria-hidden="true" />
-              </span>
-              <h2 className="font-display text-xl font-bold text-slate-900">
-                {S.noProviderYet}
-              </h2>
-              <p className="max-w-lg text-sm text-slate-500">
-                Tell us what you fix and where you work. Approved providers can
-                quote on tenant requests.
-              </p>
-              <Link to="/jobs" className="btn-primary mt-1">
-                {STRINGS.jobs.profile}
-                <FaArrowRight className="text-xs" aria-hidden="true" />
-              </Link>
-            </section>
-          ) : (
-            <>
-              {provider.approvalStatus !== "approved" && (
-                <p
-                  className={`mt-6 rounded-xl border px-4 py-3 text-sm ${
-                    provider.approvalStatus === "rejected"
-                      ? "border-red-200 bg-red-50 text-red-700"
-                      : "border-amber-200 bg-amber-50 text-amber-800"
-                  }`}
-                  role="status"
-                >
-                  {provider.approvalStatus === "rejected"
-                    ? provider.rejectionReason ||
-                      "Your service profile needs changes."
-                    : S.providerPending}
-                </p>
-              )}
-
-              <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard
-                  icon={FaBriefcase}
-                  label={S.openJobs}
-                  value={provider.openJobs}
-                  to="/jobs"
-                />
-                <StatCard
-                  icon={FaTools}
-                  label={S.activeJobs}
-                  value={provider.activeJobs}
-                  to="/jobs"
-                  tone="blue"
-                />
-                <StatCard
-                  icon={FaCheckCircle}
-                  label={S.completedJobs}
-                  value={provider.completedJobs}
-                  to="/jobs"
-                  tone="slate"
-                />
-                <StatCard
-                  icon={FaStar}
-                  label={S.rating}
-                  value={
-                    provider.ratingCount
-                      ? `${provider.ratingAvg} (${provider.ratingCount})`
-                      : "—"
-                  }
-                  to="/jobs"
-                  tone="amber"
-                />
-              </div>
-
-              <div className="mt-6 flex flex-wrap gap-2">
-                <Link to="/jobs" className="btn-primary px-4 py-2.5 text-sm">
-                  <FaBriefcase aria-hidden="true" />
-                  {S.viewJobs}
-                </Link>
-                <Link to="/profile" className="btn-secondary px-4 py-2.5 text-sm">
-                  <FaUserFriends aria-hidden="true" />
-                  {STRINGS.common.profile}
-                </Link>
               </div>
             </>
           )}
@@ -847,12 +681,6 @@ export function Dashboard() {
               value={admin.pendingCompanies}
               to="/admin?tab=companies"
             />
-            <StatCard
-              icon={FaTools}
-              label={S.pendingProviders}
-              value={admin.pendingProviders}
-              to="/admin?tab=providers"
-            />
           </div>
 
           <section className="card mt-6 p-5">
@@ -868,9 +696,6 @@ export function Dashboard() {
               </QuickLink>
               <QuickLink to="/admin?tab=companies" icon={FaBuilding}>
                 {S.pendingCompanies}
-              </QuickLink>
-              <QuickLink to="/admin?tab=providers" icon={FaTools}>
-                {S.pendingProviders}
               </QuickLink>
               <QuickLink to="/admin?tab=users" icon={FaUsers}>
                 {S.totalUsers}

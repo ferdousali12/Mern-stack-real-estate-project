@@ -47,34 +47,26 @@ const canManage = async (inquiry, requester) => {
     return true;
   }
 
-  if (requester.role === "company") {
-    const company = await getCompanyForUser(requester._id);
-    return (
-      company &&
-      companyMemberIds(company).includes(toId(inquiry.posterRef))
-    );
-  }
-
-  return false;
+  // Any company member (owner, manager, or invited agent) shares team leads.
+  const company = await getCompanyForUser(requester._id);
+  return Boolean(
+    company && companyMemberIds(company).includes(toId(inquiry.posterRef)),
+  );
 };
 
 const inboxScope = async (requester) => {
   if (requester.role === "admin") return {};
 
-  if (requester.role === "company") {
-    const company = await getCompanyForUser(requester._id);
-    return company
-      ? { posterRef: { $in: companyMemberIds(company) } }
-      : { posterRef: requester._id };
+  // Check the company first so invited agents (whose account role is "agent")
+  // still see the shared agency inbox.
+  const company = await getCompanyForUser(requester._id);
+  if (company) {
+    return { posterRef: { $in: companyMemberIds(company) } };
   }
 
-  if (requester.role === "agent") {
-    return {
-      $or: [{ posterRef: requester._id }, { assignedTo: requester._id }],
-    };
-  }
-
-  return { posterRef: requester._id };
+  return {
+    $or: [{ posterRef: requester._id }, { assignedTo: requester._id }],
+  };
 };
 
 export const createInquiry = async (req, res, next) => {
@@ -127,6 +119,46 @@ export const createInquiry = async (req, res, next) => {
       return next(errorHandler(403, "You cannot inquire about your own listing"));
     }
 
+    const posterCompany = await getCompanyForUser(listing.userRef);
+
+    // Shared company inbox: the same phone number keeps one open thread per
+    // agency instead of creating a separate lead for every listing.
+    if (posterCompany) {
+      const openCompanyInquiry = await Inquiry.findOne({
+        companyRef: posterCompany._id,
+        phone,
+        status: { $ne: "closed" },
+      })
+        .sort({ createdAt: -1 })
+        .populate("assignedTo", "username");
+
+      if (openCompanyInquiry) {
+        openCompanyInquiry.lastContactAt = new Date();
+        openCompanyInquiry.isRead = false;
+
+        if (
+          String(openCompanyInquiry.listingRef) !== String(listing._id) &&
+          !openCompanyInquiry.relatedListings.some(
+            (id) => String(id) === String(listing._id),
+          )
+        ) {
+          openCompanyInquiry.relatedListings.push(listing._id);
+        }
+
+        await openCompanyInquiry.save();
+
+        const assignedName = openCompanyInquiry.assignedTo?.username;
+        return res.status(200).json({
+          success: true,
+          duplicate: true,
+          assignedTo: assignedName || null,
+          message: assignedName
+            ? `This number already has an open inquiry with this agency, assigned to ${assignedName}.`
+            : "This number already has an open inquiry with this agency. The team will follow up soon.",
+        });
+      }
+    }
+
     const since = new Date(
       Date.now() - DUPLICATE_WINDOW_DAYS * 24 * 60 * 60 * 1000,
     );
@@ -148,12 +180,14 @@ export const createInquiry = async (req, res, next) => {
     const inquiry = await Inquiry.create({
       listingRef: listing._id,
       posterRef: listing.userRef,
+      companyRef: posterCompany?._id,
       name,
       phone,
       email: email || undefined,
       message,
       source: "website",
       inquirerRef: requester?._id,
+      lastContactAt: new Date(),
     });
 
     // Notify the poster when SMTP is configured, but never block on it.
@@ -237,7 +271,8 @@ export const getInquiry = async (req, res, next) => {
         "listingRef",
         "name images type currency regularPrice location address listingStatus",
       )
-      .populate("assignedTo", "username role");
+      .populate("assignedTo", "username role")
+      .populate("relatedListings", "name images type currency regularPrice");
 
     if (!inquiry) {
       return next(errorHandler(404, "Inquiry not found"));
@@ -337,47 +372,54 @@ export const assignInquiry = async (req, res, next) => {
     const assignedTo = req.body.assignedTo;
     const company = await getCompanyForUser(requester._id);
 
-    // Only managers and admins can hand a lead to someone else.
-    if (
-      company &&
-      !isCompanyManager(company, requester._id) &&
-      requester.role !== "admin" &&
-      toId(assignedTo) !== toId(requester._id)
-    ) {
+    // Agents see "Assigned to" read-only; only owners/managers (or admins)
+    // can change the single assignee.
+    if (company && !isCompanyManager(company, requester._id) && requester.role !== "admin") {
       return next(errorHandler(403, "Only managers can assign leads"));
     }
 
-    if (!assignedTo) {
-      inquiry.assignedTo = undefined;
-      await inquiry.save();
-      return res.status(200).json(inquiry);
-    }
-
-    if (!isValidObjectId(assignedTo)) {
-      return next(errorHandler(400, "Choose a valid team member"));
-    }
-
-    const assignee = await User.findById(assignedTo).select("role status");
-    if (!assignee || assignee.status === "disabled") {
-      return next(errorHandler(404, "That account cannot take leads"));
-    }
-
-    if (company) {
-      if (!companyMemberIds(company).includes(toId(assignee._id))) {
-        return next(
-          errorHandler(403, "You can only assign leads to your own company"),
-        );
-      }
-    } else if (
-      requester.role !== "admin" &&
-      toId(assignee._id) !== toId(requester._id)
-    ) {
+    if (!company && requester.role !== "admin" && assignedTo && toId(assignedTo) !== toId(requester._id)) {
       return next(
         errorHandler(403, "Join a company to assign leads to other people"),
       );
     }
 
-    inquiry.assignedTo = assignee._id;
+    const previousAssignee = inquiry.assignedTo
+      ? await User.findById(inquiry.assignedTo).select("username")
+      : null;
+
+    let assignee = null;
+
+    if (assignedTo) {
+      if (!isValidObjectId(assignedTo)) {
+        return next(errorHandler(400, "Choose a valid team member"));
+      }
+
+      assignee = await User.findById(assignedTo).select("role status username");
+      if (!assignee || assignee.status === "disabled") {
+        return next(errorHandler(404, "That account cannot take leads"));
+      }
+
+      if (company && !companyMemberIds(company).includes(toId(assignee._id))) {
+        return next(
+          errorHandler(403, "You can only assign leads to your own company"),
+        );
+      }
+    }
+
+    if (toId(previousAssignee?._id) !== toId(assignee?._id)) {
+      inquiry.assignmentLog.push({
+        fromRef: previousAssignee?._id,
+        fromName: previousAssignee?.username || "",
+        toRef: assignee?._id,
+        toName: assignee?.username || "",
+        byRef: requester._id,
+        byName: requester.username || "",
+        at: new Date(),
+      });
+    }
+
+    inquiry.assignedTo = assignee?._id;
     inquiry.isRead = true;
     await inquiry.save();
 

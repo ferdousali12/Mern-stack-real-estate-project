@@ -9,6 +9,7 @@ import {
   FaSignInAlt,
   FaThLarge,
   FaUser,
+  FaUsers,
 } from "react-icons/fa";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useUser } from "../context/user-context.js";
@@ -72,6 +73,12 @@ const profileItem = item(
   FaUser,
   (pathname) => pathname === "/profile",
 );
+const companyItem = item(
+  "/company",
+  STRINGS.bottomNav.team,
+  FaUsers,
+  (pathname) => pathname === "/company" || pathname.startsWith("/company/"),
+);
 const signInItem = item(
   "/sign-in",
   STRINGS.bottomNav.signIn,
@@ -82,13 +89,13 @@ const signInItem = item(
 const getItems = (role) => {
   switch (role) {
     case "buyer":
+    case "provider":
       return [exploreItem, savedItem, dashboardItem, profileItem];
     case "owner":
     case "agent":
+      return [dashboardItem, listItem, inboxItem, companyItem];
     case "company":
-      return [dashboardItem, listItem, inboxItem, profileItem];
-    case "provider":
-      return [exploreItem, dashboardItem, inboxItem, profileItem];
+      return [dashboardItem, inboxItem, companyItem, profileItem];
     case "admin":
       return [dashboardItem, adminItem, inboxItem, profileItem];
     default:

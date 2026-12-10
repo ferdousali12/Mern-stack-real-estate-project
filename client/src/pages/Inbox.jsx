@@ -5,6 +5,7 @@ import {
   FaInbox,
   FaPhone,
   FaSearch,
+  FaUserCheck,
   FaWhatsapp,
 } from "react-icons/fa";
 import { Link } from "react-router-dom";
@@ -37,6 +38,29 @@ export function Inbox() {
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [company, setCompany] = useState(null);
+  const [assigning, setAssigning] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadCompany = async () => {
+      try {
+        const res = await fetch("/api/company/me", { credentials: "include" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active) setCompany(data || null);
+      } catch {
+        // Non-company accounts simply have no assignment controls.
+      }
+    };
+
+    loadCompany();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const loadInquiries = useCallback(async () => {
     try {
@@ -110,6 +134,39 @@ export function Inbox() {
       setError(friendlyErrorMessage(err));
     }
   };
+
+  const assignInquiry = async (assignedTo) => {
+    if (!selected) return;
+
+    try {
+      setAssigning(true);
+      setError(null);
+      const res = await fetch(`/api/inquiry/${selected._id}/assign`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ assignedTo: assignedTo || undefined }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Could not assign inquiry");
+
+      setSelected(data);
+      setInquiries((current) =>
+        current.map((item) =>
+          item._id === data._id
+            ? { ...item, assignedTo: data.assignedTo }
+            : item,
+        ),
+      );
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const canAssign = Boolean(company?.isManager);
+  const teamMembers = company?.members || [];
 
   const unreadCount = useMemo(
     () => inquiries.filter((inquiry) => !inquiry.isRead).length,
@@ -220,7 +277,10 @@ export function Inbox() {
                       {inquiry.listingRef?.name || "Listing"}
                     </span>
                     <span className="text-xs text-slate-400">
-                      {inquiry.phone} · {formatDate(inquiry.createdAt)}
+                      {inquiry.assignedTo?.username
+                        ? `Assigned to ${inquiry.assignedTo.username}`
+                        : "Unassigned"}{" "}
+                      · {inquiry.phone} · {formatDate(inquiry.createdAt)}
                     </span>
                   </button>
                 </li>
@@ -303,6 +363,60 @@ export function Inbox() {
                 )}
               </div>
 
+              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <FaUserCheck aria-hidden="true" />
+                  Assigned to
+                </p>
+
+                {canAssign ? (
+                  <select
+                    value={selected.assignedTo?._id || ""}
+                    onChange={(event) => assignInquiry(event.target.value)}
+                    disabled={assigning}
+                    aria-label="Assign inquiry"
+                    className="field mt-2 w-full max-w-xs py-1.5 text-sm"
+                  >
+                    <option value="">Unassigned</option>
+                    {teamMembers.map((member) => (
+                      <option key={member._id} value={member._id}>
+                        {member.username}
+                        {member.memberRole === "owner"
+                          ? " (owner)"
+                          : member.memberRole === "manager"
+                            ? " (manager)"
+                            : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="mt-1 text-sm font-semibold text-slate-800">
+                    {selected.assignedTo?.username || "Unassigned"}
+                  </p>
+                )}
+
+                <p className="mt-1 text-xs text-slate-500">
+                  {canAssign
+                    ? "You can hand this lead to one team member at a time. Every change is logged."
+                    : "Only the owner or a manager can change the assignee."}
+                </p>
+
+                {selected.assignmentLog?.length > 0 && (
+                  <ul className="mt-3 space-y-1.5 border-t border-slate-200 pt-3 text-xs text-slate-600">
+                    {selected.assignmentLog.map((entry, index) => (
+                      <li key={`${entry.at}-${index}`}>
+                        <span className="font-medium text-slate-800">
+                          {entry.fromName || "Unassigned"} →{" "}
+                          {entry.toName || "Unassigned"}
+                        </span>{" "}
+                        by {entry.byName || "Manager"} ·{" "}
+                        {formatDate(entry.at)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
               <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="text-xs text-slate-500">Phone</dt>
@@ -334,6 +448,26 @@ export function Inbox() {
                   </dd>
                 </div>
               </dl>
+
+              {selected.relatedListings?.length > 0 && (
+                <div className="mt-4 rounded-xl border border-slate-200 p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Also asked about
+                  </p>
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {selected.relatedListings.map((listing) => (
+                      <li key={listing._id}>
+                        <Link
+                          to={`/listing/${listing._id}`}
+                          className="text-brand-700 hover:underline"
+                        >
+                          {listing.name || "View listing"}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">

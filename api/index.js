@@ -22,6 +22,7 @@ import { applyLocationDefaults } from "./migrations/locationDefaults.js";
 import { applyListingPhase3Defaults } from "./migrations/listingPhase3Defaults.js";
 import { applyListingStatusDefaults } from "./migrations/listingStatusDefaults.js";
 import { applyRoleProfileDefaults } from "./migrations/roleProfileDefaults.js";
+import { applyReportStatusDefaults } from "./migrations/reportStatusDefaults.js";
 import { startExchangeRateScheduler } from "./services/exchangeRates.js";
 
 const app = express();
@@ -58,6 +59,7 @@ mongoose
       await applyListingPhase3Defaults();
       await applyListingStatusDefaults();
       await applyRoleProfileDefaults();
+      await applyReportStatusDefaults();
     } catch (err) {
       console.error("Startup migration error:", err);
     }
