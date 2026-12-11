@@ -38,6 +38,20 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    passwordResetHash: {
+      type: String,
+      select: false,
+      index: { unique: true, sparse: true },
+    },
+    passwordResetExpiresAt: {
+      type: Date,
+      select: false,
+    },
+    sessionVersion: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
     role: {
       type: String,
       enum: ["admin", "agent", "owner", "buyer", "company", "provider"],

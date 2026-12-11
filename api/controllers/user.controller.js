@@ -56,6 +56,11 @@ export const updateUser = async (req, res, next) => {
   if (password) updates.password = bcrypt.hashSync(password, 10);
   if (preferredCurrency) updates.preferredCurrency = preferredCurrency;
 
+  if (email || password) {
+    unset.passwordResetHash = 1;
+    unset.passwordResetExpiresAt = 1;
+  }
+
   if (hasPhone) {
     const normalizedPhone = normalizePhone(req.body.phone);
 

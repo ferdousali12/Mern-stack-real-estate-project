@@ -26,7 +26,7 @@ Aashiana helps people find properties for sale or rent, gives owners and agencie
 | Area | v1 acceptance criteria |
 | --- | --- |
 | Discovery | Buyers can filter and sort properties, share a filtered URL, open a listing on mobile or desktop, and see accurate location and original price. Converted prices are identified as approximate where available. Only active properties appear in public results. |
-| Accounts | Users can sign up, sign in, sign out, edit their profile, and recover access through a tested recovery path. Favorites survive a new session. A user can save, reopen, and remove a saved search. |
+| Accounts | Users can sign up, sign in, sign out, edit their profile, and request a one-time email link to reset their password. Resetting a password ends existing sessions. Favorites survive a new session. A user can save, reopen, and remove a saved search. |
 | Listing workflow | Owners, agents, and company owners can open the listing form, upload photos, submit a valid listing, and see its current status. An admin can approve or reject a submission. Sellers can manage the lifecycle of their own listings. Company-owner create, edit, and inbox behavior matches the approved permissions. |
 | Inquiries and agencies | A visitor can submit a property inquiry. The appropriate poster or agency sees it. Authorized agency managers can assign it and see reassignment history. Another agency has no access. Invited teammates can join, and approved agencies have public pages. |
 | Moderation | Users can report a listing. Admins can review reports and moderate listings, accounts, agencies, and provider profiles. The report queue records actions taken. |
@@ -36,11 +36,11 @@ Aashiana helps people find properties for sale or rent, gives owners and agencie
 
 ## What exists today
 
-The property marketplace, agency workspace, shared inquiries, and listing moderation have working API coverage. The latest local audit passed 119 API smoke checks and the frontend build. The browser preview timed out during that audit. Services, quotes, and tenancy have backend routes and models and still need user-facing flows and end-to-end verification. Saved searches have an API and dashboard count. The current recovery page opens a support email.
+The property marketplace, agency workspace, shared inquiries, and listing moderation have working API coverage. Services, quotes, and tenancy have backend routes and models and still need user-facing flows and end-to-end verification. Saved searches have an API and dashboard count. Self-service password reset is implemented and requires SMTP and the public app origin in each deployed environment.
 
 ## Product decisions to confirm during implementation
 
-- **Account recovery** — Self-service email reset is the proposed v1 flow. Confirm the real support address and how assisted recovery should work.
+- **Assisted account recovery** — Confirm the real support address and how support should handle requests from users who can no longer access their email.
 - **Service access** — Confirm which service categories launch and when a provider should receive a request or see customer contact details.
 - **Tenancy documents** — Confirm allowed document types, retention, and whether tenants can add documents as well as view them. Verify the approved policy in both the interface and API.
 - **Launch settings** — Confirm public contact details, launch regions, and who owns moderation and customer support.

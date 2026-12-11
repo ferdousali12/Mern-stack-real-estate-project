@@ -1,18 +1,37 @@
-import { BRAND } from "../config/brand.js";
+import { useState } from "react";
 import { AuthShell } from "../components/AuthShell.jsx";
 import { Link } from "react-router-dom";
-import { FaEnvelope } from "react-icons/fa";
-
-const resetSubject = encodeURIComponent("Password reset request");
-const resetBody = encodeURIComponent(
-  "Hi Aashiana team,\n\nI would like help resetting the password for my account.\n\nMy account email: \n",
-);
 
 export function ForgotPassword() {
+  const [email, setEmail] = useState("");
+  const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const requestReset = async (event) => {
+    event.preventDefault();
+    setSending(true);
+    setError("");
+    try {
+      const response = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const data = await response.json();
+      if (response.ok) setMessage(data.message);
+      else setError(data.message);
+    } catch {
+      setError("We couldn’t send the request. Try again.");
+    } finally {
+      setSending(false);
+    }
+  };
+
   return (
     <AuthShell
       title="Reset your password"
-      subtitle="Password resets are handled by our support team right now."
+      subtitle="Enter your account email and we’ll send you a reset link."
       footer={
         <p className="text-slate-500">
           Remembered it?{" "}
@@ -25,20 +44,34 @@ export function ForgotPassword() {
         </p>
       }
     >
-      <p className="text-sm leading-relaxed text-slate-600">
-        Email us from the address on your account and we will send you a
-        time-limited reset link. You will not lose any saved homes or listings.
-      </p>
-      <a
-        href={`mailto:${BRAND.supportEmail}?subject=${resetSubject}&body=${resetBody}`}
-        className="btn-primary mt-5 w-full py-3"
-      >
-        <FaEnvelope aria-hidden="true" />
-        Email support
-      </a>
-      <p className="mt-4 text-xs text-slate-400">
-        Support: {BRAND.supportEmail}
-      </p>
+      {message ? (
+        <p className="rounded-xl bg-brand-50 px-3 py-3 text-sm text-brand-800" role="status">
+          {message} Check your spam folder if the email doesn’t arrive.
+        </p>
+      ) : (
+        <form onSubmit={requestReset} className="space-y-4">
+          <label className="flex flex-col gap-1.5">
+            <span className="field-label">Email</span>
+            <input
+              className="field"
+              type="email"
+              autoComplete="email"
+              maxLength={254}
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </label>
+          {error && (
+            <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="btn-primary w-full py-3" disabled={sending}>
+            {sending ? "Sending…" : "Send reset link"}
+          </button>
+        </form>
+      )}
     </AuthShell>
   );
 }

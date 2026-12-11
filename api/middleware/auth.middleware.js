@@ -2,6 +2,13 @@ import jwt from "jsonwebtoken";
 import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
 
+const getSessionUser = async (decoded) => {
+  const user = await User.findById(decoded.id).select(
+    "username email role status +sessionVersion",
+  );
+  return (decoded.sv ?? 0) === (user?.sessionVersion ?? 0) ? user : null;
+};
+
 /**
  * Verify the cookie token and load the live user record. Controllers rely on
  * `req.authUser` for role/status checks, so it must always be populated here
@@ -16,9 +23,7 @@ export const verifyUser = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select(
-      "username email role status",
-    );
+    const user = await getSessionUser(decoded);
 
     if (!user) {
       return next(errorHandler(401, "Your session is invalid or has expired"));
@@ -40,13 +45,17 @@ export const verifyUser = async (req, res, next) => {
  * Best-effort auth for public endpoints: a valid cookie sets req.user, but a
  * missing or invalid cookie is not an error. Never blocks the request.
  */
-export const optionalUser = (req, res, next) => {
+export const optionalUser = async (req, res, next) => {
   const token = req.cookies?.access_token;
 
   if (!token) return next();
 
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await getSessionUser(decoded);
+    if (user && user.status !== "disabled") {
+      req.user = { ...decoded, id: String(user._id) };
+    }
   } catch {
     // Ignore invalid/expired sessions for public reads.
   }

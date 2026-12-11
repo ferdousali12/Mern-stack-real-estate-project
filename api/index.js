@@ -26,6 +26,8 @@ import { applyReportStatusDefaults } from "./migrations/reportStatusDefaults.js"
 import { startExchangeRateScheduler } from "./services/exchangeRates.js";
 
 const app = express();
+const trustedProxies = process.env.TRUSTED_PROXIES?.trim();
+if (trustedProxies) app.set("trust proxy", trustedProxies);
 
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());

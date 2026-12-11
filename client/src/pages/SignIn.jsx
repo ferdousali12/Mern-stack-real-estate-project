@@ -122,6 +122,11 @@ export const SignIn = () => {
       }
     >
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+        {location.state?.passwordReset && (
+          <p className="rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-800" role="status">
+            Your password was reset. Sign in with your new password.
+          </p>
+        )}
         <label className="flex flex-col gap-1.5" htmlFor="email">
           <span className="field-label">Email</span>
           <div className="relative">

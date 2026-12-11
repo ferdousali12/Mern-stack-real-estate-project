@@ -38,6 +38,11 @@ const ForgotPassword = lazy(() =>
     default: module.ForgotPassword,
   })),
 );
+const ResetPassword = lazy(() =>
+  import("./pages/ResetPassword").then((module) => ({
+    default: module.ResetPassword,
+  })),
+);
 const Home = lazy(() =>
   import("./pages/Home").then((module) => ({ default: module.Home })),
 );
@@ -111,6 +116,7 @@ export default function App() {
                 <Route path="/sign-in" element={<SignIn />} />
                 <Route path="/sign-up" element={<SignUp />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/listing/:id" element={<Listing />} />
                 <Route path="/company/:slug" element={<PublicCompany />} />
 

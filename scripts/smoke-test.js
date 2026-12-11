@@ -1,5 +1,6 @@
 ﻿import "dotenv/config";
 import { execFileSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
@@ -1414,6 +1415,74 @@ const run = async () => {
   expect(
     "a banned poster cannot sign in",
     res.status === 403,
+    `status ${res.status}`,
+  );
+
+  const token = randomBytes(32).toString("base64url");
+  const passwordResetHash = createHash("sha256").update(token).digest("hex");
+  const buyerFilter = { email: buyerUser.email };
+  await User.updateOne(buyerFilter, {
+    $set: { passwordResetHash, passwordResetExpiresAt: new Date(Date.now() - 1000) },
+  });
+  const replacementPassword = "smoke-test-replacement-password";
+  const redeem = () => request("/api/auth/reset-password", {
+    method: "POST",
+    body: { token, password: replacementPassword },
+  });
+
+  res = await redeem();
+  expect("password reset rejects an expired link", res.status === 400, `status ${res.status}`);
+
+  await User.updateOne(buyerFilter, {
+    $set: { passwordResetExpiresAt: new Date(Date.now() + 60_000) },
+  });
+  res = await request("/api/auth/me", { cookie: buyerCookie });
+  expect(
+    "account responses omit password recovery and session metadata",
+    res.status === 200 &&
+      !("passwordResetHash" in res.data) &&
+      !("passwordResetExpiresAt" in res.data) &&
+      !("sessionVersion" in res.data),
+    `status ${res.status}`,
+  );
+
+  const pendingListing = await request("/api/listing/create", {
+    method: "POST",
+    cookie: buyerCookie,
+    body: listingPayload({ name: `Smoke Test ${suffix} Reset Session Listing` }),
+  });
+  const pendingListingId = pendingListing.data?._id;
+  if (pendingListingId) createdListingIds.push(pendingListingId);
+  expect("old session can open its pending listing before reset",
+    pendingListing.status === 201 &&
+      (await request(`/api/listing/${pendingListingId}`, { cookie: buyerCookie })).status === 200,
+  );
+
+  const attempts = await Promise.all([redeem(), redeem()]);
+  expect(
+    "only one concurrent attempt can consume a reset link",
+    attempts.map((attempt) => attempt.status).sort().join(",") === "200,400",
+  );
+
+  res = await redeem();
+  expect("password reset rejects a used link", res.status === 400, `status ${res.status}`);
+  res = await request("/api/auth/me", { cookie: buyerCookie });
+  expect("password reset revokes the old session", res.status === 401, `status ${res.status}`);
+  res = await request(`/api/listing/${pendingListingId}`, { cookie: buyerCookie });
+  expect("public listing routes ignore a revoked session", res.status === 404, `status ${res.status}`);
+
+  res = await request("/api/auth/signin", {
+    method: "POST",
+    body: { email: buyerUser.email, password: buyerUser.password },
+  });
+  expect("password reset invalidates the old password", res.status === 401, `status ${res.status}`);
+  res = await request("/api/auth/signin", {
+    method: "POST",
+    body: { email: buyerUser.email, password: replacementPassword },
+  });
+  expect(
+    "replacement password starts a valid session",
+    res.status === 200 && (await request("/api/auth/me", { cookie: res.cookie })).status === 200,
     `status ${res.status}`,
   );
 };

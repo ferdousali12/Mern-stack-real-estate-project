@@ -27,7 +27,7 @@ The React and Vite client runs in `client/`. It calls the Express API under `/ap
 
 ## Implementation sequence
 
-1. **Marketplace and account gaps.** Align company-owner route guards, profile actions, and navigation with the approved role matrix. Keep record-level authorization in Express. Wire up saved searches. Implement the approved recovery flow and verify token expiration and delivery if self-service email is selected.
+1. **Marketplace and account gaps.** Company-owner route access and email password reset are implemented. Reset tokens are stored as hashes, expire after 30 minutes, and are consumed in the same database update that changes the password and revokes earlier sessions. Wire up saved searches and verify password reset delivery through the staging SMTP provider.
 2. **Service-provider and request interfaces.** Add onboarding, provider profile and approval, customer request creation and status, provider quote and assignment views, and review after completion. Walk the existing endpoints and data states before adding UI. Verify that competing quote acceptance attempts leave a single selected quote and assignment.
 3. **Tenancy interfaces and documents.** Add landlord and tenant views based on their respective API queries. Validate property ownership and tenancy membership through normal API entry points. Cover document visibility, replacement or removal, and retention under the approved policy.
 4. **Staging and release.** Exercise real SMTP, uploads and file retention, rate refresh, secure cookies over HTTPS, and startup migrations against appropriate staging data. Run the [release checklist](release-checklist.md) before public launch.

@@ -1,4 +1,4 @@
-const buckets = new Map();
+const scopes = new Map();
 
 const prune = (entries, cutoff) => {
   while (entries.length > 0 && entries[0] < cutoff) entries.shift();
@@ -7,12 +7,15 @@ const prune = (entries, cutoff) => {
 // Small in-memory fixed-window limiter. Good enough for a single API process;
 // swap for a shared store (Redis) when running multiple instances.
 export const createRateLimit = ({
+  scope = "default",
   windowMs = 60 * 60 * 1000,
   max = 5,
   message = "Too many requests. Please try again later.",
   key = (req) => req.ip || req.socket?.remoteAddress || "unknown",
-} = {}) =>
-  (req, res, next) => {
+} = {}) => {
+  if (!scopes.has(scope)) scopes.set(scope, new Map());
+  const buckets = scopes.get(scope);
+  return (req, res, next) => {
     const bucketKey = key(req);
     const now = Date.now();
     const cutoff = now - windowMs;
@@ -43,5 +46,8 @@ export const createRateLimit = ({
 
     next();
   };
+};
 
-export const resetRateLimits = () => buckets.clear();
+export const resetRateLimits = () => {
+  for (const buckets of scopes.values()) buckets.clear();
+};

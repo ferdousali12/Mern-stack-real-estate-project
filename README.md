@@ -98,15 +98,17 @@ characters.
 | `JWT_SECRET` | Yes | — | Signs the auth cookie token |
 | `MONGO_URI` | No | `mongodb://127.0.0.1:27017/estate` | MongoDB connection string |
 | `NODE_ENV` | No | `development` | `production` enables the `Secure` cookie flag |
+| `APP_URL` | For password reset | — | Public web origin used for reset links. Use HTTPS in production. |
+| `TRUSTED_PROXIES` | Behind a trusted proxy | — | Comma-separated proxy IPs or CIDRs for per-client throttling when the proxy sets forwarding headers. |
 | `EXCHANGE_RATE_API_URL` | No | `https://api.frankfurter.app/latest?from=USD` | Primary free exchange-rate source (no key). Open ER API is used as fallback. |
 | `CLOUDINARY_CLOUD_NAME` | No | — | Enables Cloudinary uploads when set together with the key and secret |
 | `CLOUDINARY_API_KEY` | No | — | Cloudinary API key |
 | `CLOUDINARY_API_SECRET` | No | — | Cloudinary API secret |
 | `CLOUDINARY_FOLDER` | No | — | Optional Cloudinary folder for uploads |
-| `SMTP_HOST` | No | — | SMTP host for inquiry notification emails. With no SMTP config, emails are skipped silently. |
+| `SMTP_HOST` | For password reset | — | SMTP host for reset emails and optional inquiry notifications |
 | `SMTP_PORT` | No | `587` | SMTP port (`465` enables TLS) |
-| `SMTP_USER` | No | — | SMTP username |
-| `SMTP_PASS` | No | — | SMTP password |
+| `SMTP_USER` | For password reset | — | SMTP username |
+| `SMTP_PASS` | For password reset | — | SMTP password |
 | `SMTP_FROM` | No | `SMTP_USER` | From address for inquiry emails |
 | `INQUIRY_RATE_LIMIT_MAX` | No | `5` | Public inquiries allowed per IP per window |
 | `INQUIRY_RATE_LIMIT_WINDOW_MS` | No | `3600000` | Inquiry rate-limit window in milliseconds |
@@ -127,6 +129,7 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 ## API overview
 
 - `POST /api/auth/signup`, `POST /api/auth/signin`, `POST /api/auth/signout`, `GET /api/auth/me`
+- `POST /api/auth/forgot-password`, `POST /api/auth/reset-password` — request a one-time email link and set a new password. Links expire after 30 minutes. Resetting a password ends existing sessions.
 - `PUT /api/user/:userId/update` — requires auth, owner only
 - `GET /api/user/favorites` — requires auth, returns saved listing IDs and listings
 - `GET /api/listing/get`, `GET /api/listing/:id` — `:id` is visibility-aware (owners/admins can read non-active listings)

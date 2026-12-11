@@ -28,6 +28,51 @@ const getTransporter = () => {
   return transporter;
 };
 
+export const getPasswordResetUrl = (token) => {
+  if (!isConfigured() || !process.env.APP_URL) return null;
+  try {
+    const base = new URL(process.env.APP_URL);
+    if (
+      !["http:", "https:"].includes(base.protocol) ||
+      (process.env.NODE_ENV === "production" && base.protocol !== "https:") ||
+      base.username ||
+      base.password ||
+      base.pathname !== "/" ||
+      base.search ||
+      base.hash
+    ) {
+      return null;
+    }
+    const url = new URL("/reset-password", base);
+    url.hash = new URLSearchParams({ token }).toString();
+    return url.href;
+  } catch {
+    return null;
+  }
+};
+
+export const sendPasswordResetEmail = async ({ to, url, expiresInMinutes }) => {
+  try {
+    await getTransporter().sendMail({
+      from: process.env.SMTP_FROM || process.env.SMTP_USER,
+      to,
+      subject: `Reset your ${APP_NAME} password`,
+      text: [
+        `We received a password reset request for your ${APP_NAME} account.`,
+        "",
+        url,
+        "",
+        `This link expires in ${expiresInMinutes} minutes and can be used once.`,
+        "If you did not request this reset, you can ignore this email.",
+      ].join("\n"),
+    });
+    return true;
+  } catch {
+    console.error("Password reset email delivery failed");
+    return false;
+  }
+};
+
 /**
  * Best-effort inquiry notification. Returns false when SMTP is not configured
  * or delivery fails; callers should never block or fail the request on this.
