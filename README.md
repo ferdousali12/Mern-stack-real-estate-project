@@ -2,6 +2,21 @@
 
 A MERN real-estate app: Express + MongoDB API in `api/`, React + Vite client in `client/`.
 
+## Project documents
+
+| Document | What it covers |
+| --- | --- |
+| [Product requirements](docs/PRD.md) | The full v1 scope, user roles, and acceptance criteria. |
+| [Technical plan and decisions](docs/TPD.md) | Current architecture, technical decisions, and implementation sequence. |
+| [UI/UX design](docs/ui-ux-design.md) | Page layouts, shared patterns, and responsive behavior. |
+| [Agent instructions](AGENTS.md) | What coding agents can change and how they verify their work. |
+| [API reference](docs/api.md) | Request examples, authentication, and endpoint families. |
+| [Release checklist](docs/release-checklist.md) | Staging checks required for the full v1 release. |
+| [Operations runbook](docs/runbook.md) | Deployment, health checks, recovery, and rollback. |
+
+The marketplace is implemented. Provider, service request, quote, and tenancy backend routes are present, and the user-facing flows for those features are planned for v1.
+
+
 ## Setup
 
 1. Install dependencies:
@@ -50,7 +65,7 @@ A MERN real-estate app: Express + MongoDB API in `api/`, React + Vite client in 
 
 6. Optional: with both servers and MongoDB running, exercise the main API
    flows (auth, roles, listing CRUD, filters, admin actions, inquiries, and the
-   listing lifecycle) against a disposable dataset:
+   listing lifecycle) against a dedicated test database. Set MONGO_URI to that database for both the running API and the smoke-test process:
 
    ```bash
    npm run test:api
@@ -122,7 +137,7 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 - `POST /api/listing/create`, `PUT /api/listing/update/:id`, `DELETE /api/listing/delete/:id` — require auth, owner or admin for update/delete
 - `PATCH /api/listing/:id/status` — poster lifecycle actions (sold/rented/archived/reactivate) and admin moderation (approve/reject/archive)
 - `PATCH /api/listing/:id/feature` — admin only, toggles featured
-- `POST /api/listing/upload` — requires an agent/owner/admin session; multipart field `images`, up to 10 files, 5 MB each, JPG/PNG/WEBP only
+- `POST /api/listing/upload` — requires an agent, owner, company-owner, or admin session; multipart field `images`, up to 10 files, 5 MB each, JPG/PNG/WEBP only
 - `POST /api/inquiry` — public inquiry (honeypot, rate limit, self-inquiry and 7-day duplicate rules; duplicate phones attach to the agency's open lead)
 - `GET /api/inquiry`, `GET /api/inquiry/unread-count`, `GET /api/inquiry/:id`, `PATCH /api/inquiry/:id/status` — require auth; posters see their own inquiries, company members share their agency inbox, admins see all
 - `PATCH /api/inquiry/:id/assign` — company owner/manager or admin sets the single assignee; every change is appended to the inquiry's reassignment log
@@ -133,7 +148,7 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 - `PATCH|DELETE /api/company/me/members/:userId` — change a teammate's role or remove them
 - `POST /api/company/join`, `POST /api/company/accept-invites` — accept an invite (also runs automatically on signup/signin)
 - `POST /api/report` — public listing report (signed-in users are limited to one report per listing; guests are rate-limited)
-- `GET|PATCH /api/admin/reports`, `PATCH /api/admin/reports/:id` — admin report queue and moderation actions (`reviewing`, `hide`, `dismiss`, `ban`, `resolve`) with an action log
+- `GET /api/admin/reports`, `PATCH /api/admin/reports/:id` — admin report queue and moderation actions (`reviewing`, `hide`, `dismiss`, `ban`, `resolve`) with an action log
 - `GET /api/admin/companies`, `PATCH /api/admin/companies/:id/approval` — admin company approval queue
 - `GET /api/locations/countries`
 - `GET /api/locations/regions?country=PK`
@@ -149,7 +164,7 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 - Emails are trimmed and lowercased on signup, signin, and profile update. On startup, a repeatable migration normalizes existing emails and logs any duplicates it has to skip instead of crashing.
 - Signup supports buyer, property owner, agent, and company-owner accounts; admin accounts must be assigned separately. The provider/service signup card is hidden while that UI is unfinished (the backend role still exists). Owners can create rent listings, agents can create rentals and sales, company owners and admins can create either. New agent/owner/company submissions start `pending` and must be approved by an admin; admin-created listings go live immediately. Admins can edit or delete any listing but never change its owner.
 - Listing lifecycle: `pending → active → sold/rented → archived`, with reactivation. Posters manage status from Profile ("My Listings"); admins moderate from Admin → Listings (approve, reject with a reason the poster can see, feature, archive, delete). Public search, home, and detail pages only expose `active` listings; posters and admins can still open their own non-active listings.
-- `/profile`, `/create-listing`, and `/update-listing/:id` are protected on the client by `RequireAuth`; `/update-listing/:id` also allows admins. The API independently verifies the cookie on every protected route.
+- `/profile`, `/create-listing`, and `/update-listing/:id` are protected on the client by `RequireAuth`. The create form currently admits agents and owners. The edit form also admits admins. Company-owner access to the listing forms and inbox is a tracked v1 gap. The API independently verifies the cookie on protected routes.
 - Home keeps filters in the URL and loads pages of 12 listings with a "Load more" button (`startIndex` under the hood).
 - Listings store a structured `location` (ISO country code, region, city, area, street, postal code, coordinates, and a GeoJSON point). The listing form uses cascading country/region/city selects, free address search (Nominatim by default), and a Leaflet map pin; the listing page shows the pin. A startup migration gives pre-existing listings a default PK / Khyber Pakhtunkhwa / Peshawar location without overwriting values that already exist.
 - Home supports country filtering plus "near me" radius search; the header country switcher stores the visitor's preferred country in `localStorage`.

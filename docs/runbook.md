@@ -1,0 +1,37 @@
+# Aashiana Operations Runbook
+
+The API currently listens on port 3000 and the built client is produced in `client/dist/`. The hosting provider, production domain, alert destination, and backup owner still need to be recorded for the actual deployment.
+
+## Prepare the environment
+
+1. Set production secrets through the hosting environment. Configure `MONGO_URI`, `JWT_SECRET`, and `NODE_ENV=production` for the API. Configure approved SMTP, media, and rate settings as required. See the [README](../README.md#environment-variables) for the supported names.
+2. Set public `VITE_*` variables before building the client. They are included in the client bundle. Keep database, JWT, SMTP, and storage secrets on the server.
+3. Run `npm ci`, `npm --prefix client ci`, and `npm --prefix client run build` for the release commit. Start the API with `npm start` from the repo root. Serve the built client with SPA fallback for frontend routes.
+4. Route `/api/` to Express behind HTTPS. Route `/uploads/` to Express when using local listing storage. Give local uploads a persistent volume and include it in backups. If using Cloudinary, verify production upload retrieval and deletion.
+5. Before API startup on a fresh release, confirm a recent backup and review startup migrations. Record the deployment commit and prior working release. Verify the approved private storage path before enabling tenancy documents.
+6. Complete the [release checklist](release-checklist.md) in staging before moving the release to production.
+
+## Post-deployment checks
+
+- Open home, a known public listing, and an authenticated dashboard. Open a client deep link directly and confirm that the browser renders it.
+- Request `/api/health` and check the JSON field `db`. The endpoint can respond with HTTP 200 while MongoDB is disconnected.
+- Check sign-in and sign-out under HTTPS with a designated test account. Confirm that API requests return JSON and a known uploaded property photo loads.
+- Check application logs for startup errors, migration failures, and repeated rate or email delivery failures. Use operational test recipients when mail verification is required.
+
+## Diagnose incidents
+
+| Symptom | Check first |
+| --- | --- |
+| Empty search and connection banner | Check API reachability, `/api/health`, then MongoDB connectivity from the API process. |
+| Sign-in succeeds and the session immediately disappears | Check HTTPS, cookie delivery, same-origin routing, and consistent JWT secret configuration. |
+| API request returns HTML | Check that proxy rules route `/api/` ahead of the SPA fallback. |
+| Photos disappear after redeploy | Check the persistent upload mount or Cloudinary credentials and permissions. |
+| Inquiries arrive without email | Verify that the inquiry exists and check SMTP configuration, delivery logs, and test recipient. |
+| Converted prices are unavailable | Check `/api/rates`, cached rates, configured provider reachability, and the original-currency display. |
+
+## Back up and roll back
+
+1. Back up MongoDB and local or provider-managed assets under the agreed retention schedule. Test recovery in an isolated environment, including private document access checks where applicable.
+2. If a release fails, capture the failing request, time, and commit. Return the client and API to the last known working release if the existing database and asset state are compatible.
+3. If a migration made rollback unsafe, preserve the current data and confirm the recovery plan with the operator before restoring. Identify which writes since the backup could be lost.
+4. Repeat the post-deployment checks, then record the incident and the verified recovery point.

@@ -1,0 +1,41 @@
+# Aashiana Technical Project Document
+
+This plan supports the [v1 PRD](PRD.md). It records the current system, technical decisions, and the work needed to deliver the full release.
+
+## Current architecture
+
+The React and Vite client runs in `client/`. It calls the Express API under `/api` and uses React Router for public and protected routes. Express uses Mongoose to access MongoDB. In development Vite proxies `/api` and `/uploads` to the API on port 3000. The API serves locally stored listing media under `/uploads`. Cloudinary can be configured for listing uploads.
+
+| Concern | Entry points and data |
+| --- | --- |
+| Session and authorization | `client/src/context/UserProvider.jsx`, `client/src/App.jsx`, `api/middleware/auth.middleware.js`, and `User`. A JWT is stored in an HTTP-only cookie. Protected requests load the account's role and status. |
+| Discovery and listings | `client/src/pages/Home.jsx`, `Listing.jsx`, and `CreateListing.jsx`. The listing API stores structured location, coordinates, original currency, and a USD price for comparison. |
+| Agencies, leads, and reports | `Company`, `CompanyInvite`, `Inquiry`, and `Report` models. Membership and the company role affect workspace actions. Public company results require approval. |
+| Providers and services | `ProviderProfile`, `ServiceRequest`, `Quote`, and `Review` models with provider, request, and admin routes. Client journeys are pending. |
+| Tenancy | `Tenancy` binds a rental listing to a tenant and landlord and stores document references. Authorization helpers and API routes exist. Client journeys and private file delivery need verification. |
+| Integrations | Leaflet and configurable map/geocoder providers, cached exchange rates, optional SMTP inquiry notifications, and optional Cloudinary listing media. |
+
+## Technical decisions
+
+| Decision | Rationale and implementation boundary |
+| --- | --- |
+| Keep the React, Express, and MongoDB stack for v1 | Existing marketplace flows and the newer services already use it. Extend the normal client routes and API controllers so existing consumers retain their behavior. |
+| Use the API as the authority for permissions | Client navigation and route guards should reflect API permissions. Enforce account role, record ownership, agency membership, or tenancy participation at the API as appropriate to the resource. |
+| Preserve public listing semantics | Keep pending and other non-active listings out of public discovery. Keep original price and currency available when conversion is unavailable. |
+| Serve the production client and API behind a common HTTPS origin | This is the proposed topology for the client's relative API URLs and secure session cookie. The hosting provider and reverse proxy still need selection. Verify asset and SPA routing independently from API and upload routing. |
+| Keep private tenancy documents behind participant access checks | Verify authorization for both metadata and file retrieval. Select private storage and an authenticated or short-lived delivery mechanism before enabling document sharing. Keep public listing photos separate. |
+
+## Implementation sequence
+
+1. **Marketplace and account gaps.** Align company-owner route guards, profile actions, and navigation with the approved role matrix. Keep record-level authorization in Express. Wire up saved searches. Implement the approved recovery flow and verify token expiration and delivery if self-service email is selected.
+2. **Service-provider and request interfaces.** Add onboarding, provider profile and approval, customer request creation and status, provider quote and assignment views, and review after completion. Walk the existing endpoints and data states before adding UI. Verify that competing quote acceptance attempts leave a single selected quote and assignment.
+3. **Tenancy interfaces and documents.** Add landlord and tenant views based on their respective API queries. Validate property ownership and tenancy membership through normal API entry points. Cover document visibility, replacement or removal, and retention under the approved policy.
+4. **Staging and release.** Exercise real SMTP, uploads and file retention, rate refresh, secure cookies over HTTPS, and startup migrations against appropriate staging data. Run the [release checklist](release-checklist.md) before public launch.
+
+## Verification and compatibility
+
+- Use the [API reference](api.md) to check the method, request shape, and access rules when wiring an interface.
+- For changes to permissions or status flows, verify both allowed and denied cases, including second-agency and unrelated accounts where applicable.
+- Review startup changes under `api/migrations/` against a backup or sanitized copy. Handle existing data and repeated runs.
+- The previous audit passed the client build and all 119 marketplace API smoke checks. Lint reported three warnings. That suite does not establish end-to-end coverage for the newer service and tenancy experiences. Desktop and mobile browser interactions were unverified in that run, and live rates fell back to USD.
+- Document a new technical decision here when it changes auth, storage, hosting, API compatibility, or release dependencies.

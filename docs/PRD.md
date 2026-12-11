@@ -1,0 +1,49 @@
+# Aashiana Product Requirements Document
+
+- **Target release** — Aashiana v1
+- **Scope** — Property marketplace, agency operations, property services, and tenancy.
+- **Status** — Release scope confirmed. Open product decisions are listed below.
+
+## Product goal
+
+Aashiana helps people find properties for sale or rent, gives owners and agencies a way to publish and manage listings, and keeps service work and tenancy records accessible to the people involved. The complete v1 journey runs from property discovery through inquiries, listing moderation, service requests and quotes, and private tenancy management.
+
+## People and permissions
+
+| Person | Expected v1 access |
+| --- | --- |
+| Guest | Browse active properties and approved agency and provider profiles. Contact a poster or report a public listing. |
+| Signed-in buyer or renter | Manage an account and favorites, reopen saved searches, submit and track service requests, and view tenancies in which they are the tenant. |
+| Property owner | Publish rental listings subject to moderation, manage their own listings and inquiries, and manage tenancies they own. |
+| Agent | Publish sale and rental listings subject to moderation, manage their own listings and inquiries, and view the shared agency inbox when a member. |
+| Company owner | Set up the agency and manage its team. Submit and manage their own sale and rental listings, and access the agency workspace and inbox. |
+| Agency manager | Manage agency membership and invitations and assign or reassign agency inquiries. Agency membership and the account role determine access to other actions. |
+| Service provider | Maintain a provider profile, see eligible service requests, submit or withdraw quotes, and track assigned jobs. |
+| Admin | Moderate accounts, listings, reports, company profiles, and provider profiles. Use protected tenancy access for authorized operational support. |
+
+## Release requirements
+
+| Area | v1 acceptance criteria |
+| --- | --- |
+| Discovery | Buyers can filter and sort properties, share a filtered URL, open a listing on mobile or desktop, and see accurate location and original price. Converted prices are identified as approximate where available. Only active properties appear in public results. |
+| Accounts | Users can sign up, sign in, sign out, edit their profile, and recover access through a tested recovery path. Favorites survive a new session. A user can save, reopen, and remove a saved search. |
+| Listing workflow | Owners, agents, and company owners can open the listing form, upload photos, submit a valid listing, and see its current status. An admin can approve or reject a submission. Sellers can manage the lifecycle of their own listings. Company-owner create, edit, and inbox behavior matches the approved permissions. |
+| Inquiries and agencies | A visitor can submit a property inquiry. The appropriate poster or agency sees it. Authorized agency managers can assign it and see reassignment history. Another agency has no access. Invited teammates can join, and approved agencies have public pages. |
+| Moderation | Users can report a listing. Admins can review reports and moderate listings, accounts, agencies, and provider profiles. The report queue records actions taken. |
+| Services and quotes | Approved providers have public profiles. A customer can open and track a service request. Eligible providers can respond with quotes. The customer can accept an eligible quote, see the assigned provider, track completion, and review the completed service. Access checks cover the requester, provider, and unrelated accounts. |
+| Tenancy | A landlord can create and manage a tenancy for the relevant rental property and tenant. The tenant can view their tenancy and shared documents. Supported roles can attach and manage documents according to the tenancy permissions. Unrelated accounts have no access to tenancy metadata or document contents. |
+| Production readiness | Staging completes the [release checklist](release-checklist.md), including the supported browser flows, integrations, and backup and rollback checks. |
+
+## What exists today
+
+The property marketplace, agency workspace, shared inquiries, and listing moderation have working API coverage. The latest local audit passed 119 API smoke checks and the frontend build. The browser preview timed out during that audit. Services, quotes, and tenancy have backend routes and models and still need user-facing flows and end-to-end verification. Saved searches have an API and dashboard count. The current recovery page opens a support email.
+
+## Product decisions to confirm during implementation
+
+- **Account recovery** — Self-service email reset is the proposed v1 flow. Confirm the real support address and how assisted recovery should work.
+- **Service access** — Confirm which service categories launch and when a provider should receive a request or see customer contact details.
+- **Tenancy documents** — Confirm allowed document types, retention, and whether tenants can add documents as well as view them. Verify the approved policy in both the interface and API.
+- **Launch settings** — Confirm public contact details, launch regions, and who owns moderation and customer support.
+- Payments, online lease signing, and automatic rent collection are outside the documented v1 baseline. Add any of them through an explicit product decision.
+
+See the [technical plan](TPD.md) and [UI/UX design specification](ui-ux-design.md) for implementation details.
