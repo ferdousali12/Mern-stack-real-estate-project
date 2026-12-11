@@ -991,6 +991,7 @@ const run = async () => {
     body: listingPayload({
       name: `Smoke Test ${suffix} Agency One`,
       regularPrice: 1200,
+      type: "sale",
     }),
   });
   const agencyListingTwo = await request("/api/listing/create", {
@@ -1011,8 +1012,10 @@ const run = async () => {
   });
 
   expect(
-    "company owner can publish a listing",
-    agencyListingOne.status === 201,
+    "company owner can submit a sale listing for approval",
+    agencyListingOne.status === 201 &&
+      agencyListingOne.data?.type === "sale" &&
+      agencyListingOne.data?.listingStatus === "pending",
     `status ${agencyListingOne.status}`,
   );
 
@@ -1022,6 +1025,31 @@ const run = async () => {
     otherAgencyListing.data?._id,
   ].filter(Boolean);
   createdListingIds.push(...agencyListingIds);
+
+  res = await request(`/api/listing/update/${agencyListingOne.data?._id}`, {
+    method: "PUT",
+    cookie: companyOwnerCookie,
+    body: { regularPrice: 1250 },
+  });
+  expect(
+    "company owner can edit their own pending sale listing",
+    res.status === 200 &&
+      res.data?.regularPrice === 1250 &&
+      res.data?.type === "sale" &&
+      res.data?.listingStatus === "pending",
+    `status ${res.status}`,
+  );
+
+  res = await request(`/api/listing/update/${otherAgencyListing.data?._id}`, {
+    method: "PUT",
+    cookie: companyOwnerCookie,
+    body: { regularPrice: 1250 },
+  });
+  expect(
+    "company owner cannot edit another company's listing",
+    res.status === 403,
+    `status ${res.status}`,
+  );
 
   for (const id of agencyListingIds) {
     res = await request(`/api/listing/${id}/status`, {

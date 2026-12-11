@@ -120,12 +120,14 @@ export default function App() {
                   <Route path="/company/join" element={<CompanyJoin />} />
                   <Route path="/profile" element={<Profile />} />
                   <Route path="/saved" element={<Saved />} />
-                  <Route element={<RequireRole roles={["agent", "owner"]} />}>
+                  <Route
+                    element={<RequireRole roles={["agent", "owner", "company"]} />}
+                  >
                     <Route path="/create-listing" element={<CreateListing />} />
                   </Route>
                   <Route
                     element={
-                      <RequireRole roles={["agent", "owner", "admin"]} />
+                      <RequireRole roles={["agent", "owner", "company", "admin"]} />
                     }
                   >
                     <Route

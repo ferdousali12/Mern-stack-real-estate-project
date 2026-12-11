@@ -19,6 +19,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { LocationPicker } from "../components/LocationPicker.jsx";
 import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
+import { roleLabel } from "../utils/roles.js";
 import {
   AREA_UNIT_OPTIONS,
   fromSquareMeters,
@@ -208,8 +209,8 @@ export const CreateListing = () => {
   const fileInputRef = useRef(null);
   const role = user?.role;
   const isAdmin = role === "admin";
-  const canSetType = ["agent", "owner", "admin"].includes(role);
-  const canCreateSale = role === "agent" || role === "admin";
+  const canSetType = ["agent", "owner", "company", "admin"].includes(role);
+  const canCreateSale = ["agent", "company", "admin"].includes(role);
 
   useEffect(() => {
     if (!id) return;
@@ -287,14 +288,16 @@ export const CreateListing = () => {
   }, [id, user, isAdmin]);
 
   const handleChange = (e) => {
+    const { id, name, type, checked, value } = e.target;
+    const field = id || name;
+
     setError(null);
     setFieldErrors((current) => {
-      if (!current[e.target.id]) return current;
+      if (!current[field]) return current;
       const next = { ...current };
-      delete next[e.target.id];
+      delete next[field];
       return next;
     });
-    const { id: field, type, checked, value } = e.target;
 
     setFormData((current) => {
       const next = {
@@ -508,7 +511,7 @@ export const CreateListing = () => {
         </div>
         <span className="chip">
           <FaCheckCircle className="text-brand-600" aria-hidden="true" />
-          {role === "admin" ? "Admin" : role === "agent" ? "Agent" : "Owner"}
+          {roleLabel(role)}
         </span>
       </div>
 
