@@ -57,8 +57,8 @@ Listing search returns an object with `listings` and `total`. For a healthy loca
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /api/provider`, `GET /api/provider/:id`, `GET /api/provider/me`, `PUT /api/provider/profile` | Browse public providers and manage the signed-in provider profile. |
-| `GET /api/admin/providers`, `PATCH /api/admin/providers/:id/approval` | Admin provider approval queue and decisions. |
+| `GET /api/provider`, `GET /api/provider/:id`, `GET /api/provider/me`, `PUT /api/provider/profile` | Browse approved profiles for active provider accounts or manage the signed-in provider’s profile. The directory accepts `category` and `page`, and returns `providers` and `hasMore`. Saving changes sends a profile back to pending review. |
+| `GET /api/admin/providers`, `PATCH /api/admin/providers/:id/approval` | Admin provider queue and decisions. Send the reviewed `updatedAt` value as `reviewedUpdatedAt` to reject a decision on an outdated profile with `409`. |
 | `GET /api/provider/jobs`, `GET /api/provider/assignments`, `GET /api/provider/quotes`, `GET /api/provider/reviews` | Provider workflow data. |
 | `POST /api/provider/jobs/:id/quote`, `DELETE /api/provider/quotes/:id` | Submit or withdraw a provider quote. |
 | `POST /api/service-requests`, `GET /api/service-requests/mine`, `GET /api/service-requests/:id` | Create or read authorized requests. Creation takes a supported `category`, `title`, and `description` and accepts an optional `tenancyId` for participants. |

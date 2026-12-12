@@ -9,11 +9,13 @@ import {
   FaSearch,
   FaShieldAlt,
   FaStar,
+  FaTools,
   FaTrash,
   FaUserShield,
   FaUsers,
 } from "react-icons/fa";
 import { Link, useSearchParams } from "react-router-dom";
+import { ProviderApprovals } from "../components/ProviderApprovals.jsx";
 import { RoleBadge } from "../components/RoleBadge.jsx";
 import { friendlyErrorMessage } from "../utils/errors.js";
 import {
@@ -22,7 +24,7 @@ import {
   PROPERTY_KIND_LABELS,
 } from "../utils/format.js";
 
-const roles = ["admin", "agent", "owner", "buyer", "company"];
+const roles = ["admin", "agent", "owner", "buyer", "company", "provider"];
 const statuses = ["active", "disabled"];
 
 const LISTING_STATUS_FILTERS = [
@@ -1065,6 +1067,7 @@ export function Admin() {
           { key: "listings", label: "Listings", icon: FaClipboardList },
           { key: "reports", label: "Reports", icon: FaFlag },
           { key: "companies", label: "Companies", icon: FaBuilding },
+          { key: "providers", label: "Providers", icon: FaTools },
           { key: "users", label: "Users", icon: FaUsers },
         ].map(({ key, label, icon: Icon }) => (
           <button
@@ -1095,6 +1098,7 @@ export function Admin() {
       {tab === "listings" && <ListingsPanel setError={setError} />}
       {tab === "reports" && <ReportsPanel setError={setError} />}
       {tab === "companies" && <CompaniesPanel setError={setError} />}
+      {tab === "providers" && <ProviderApprovals />}
       {tab === "users" &&
         (loading ? (
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

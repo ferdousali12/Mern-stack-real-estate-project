@@ -11,7 +11,7 @@ The React and Vite client runs in `client/`. It calls the Express API under `/ap
 | Session and authorization | `client/src/context/UserProvider.jsx`, `client/src/App.jsx`, `api/middleware/auth.middleware.js`, and `User`. A JWT is stored in an HTTP-only cookie. Protected requests load the account's role and status. |
 | Discovery and listings | `client/src/pages/Home.jsx`, `Listing.jsx`, and `CreateListing.jsx`. The listing API stores structured location, coordinates, original currency, and a USD price for comparison. |
 | Agencies, leads, and reports | `Company`, `CompanyInvite`, `Inquiry`, and `Report` models. Membership and the company role affect workspace actions. Public company results require approval. |
-| Providers and services | `ProviderProfile`, `ServiceRequest`, `Quote`, and `Review` models with provider, request, and admin routes. Client journeys are pending. |
+| Providers and services | `ProviderProfile`, `ServiceRequest`, `Quote`, and `Review` models with provider, request, and admin routes. Provider signup leads to `/provider/profile`, admin review is under `/admin?tab=providers`, and approved profiles appear at `/providers`. Request and quote interfaces are pending. |
 | Tenancy | `Tenancy` binds a rental listing to a tenant and landlord and stores document references. Authorization helpers and API routes exist. Client journeys and private file delivery need verification. |
 | Integrations | Leaflet and configurable map/geocoder providers, cached exchange rates, optional SMTP inquiry notifications, and optional Cloudinary listing media. |
 
@@ -28,7 +28,7 @@ The React and Vite client runs in `client/`. It calls the Express API under `/ap
 ## Implementation sequence
 
 1. **Marketplace and account gaps.** Company-owner route access, saved searches, and email password reset are implemented. Saved searches reuse the Home filter URL and preserve the budget currency when reopened. Reset tokens are stored as hashes, expire after 30 minutes, and are consumed in the same database update that changes the password and revokes earlier sessions. Verify password reset delivery through the staging SMTP provider.
-2. **Service-provider and request interfaces.** Add onboarding, provider profile and approval, customer request creation and status, provider quote and assignment views, and review after completion. Walk the existing endpoints and data states before adding UI. Verify that competing quote acceptance attempts leave a single selected quote and assignment.
+2. **Service-provider and request interfaces.** Provider onboarding, profiles, admin approval, and the public directory are implemented. Add customer request creation and status, provider quote and assignment views, and review after completion. Verify that competing quote acceptance attempts leave a single selected quote and assignment.
 3. **Tenancy interfaces and documents.** Add landlord and tenant views based on their respective API queries. Validate property ownership and tenancy membership through normal API entry points. Cover document visibility, replacement or removal, and retention under the approved policy.
 4. **Staging and release.** Exercise real SMTP, uploads and file retention, rate refresh, secure cookies over HTTPS, and startup migrations against appropriate staging data. Run the [release checklist](release-checklist.md) before public launch.
 

@@ -14,6 +14,7 @@ import {
   FaSearch,
   FaShieldAlt,
   FaTimes,
+  FaTools,
   FaUsers,
 } from "react-icons/fa";
 import { Link } from "react-router-dom";
@@ -238,6 +239,7 @@ export function Dashboard() {
   const seller = summary?.seller;
   const buyer = summary?.buyer;
   const company = summary?.company;
+  const provider = summary?.provider;
   const admin = summary?.admin;
 
   const stepsByRole = {
@@ -659,6 +661,24 @@ export function Dashboard() {
         </>
       )}
 
+      {role === "provider" && provider && (
+        <section className="card mt-6 p-5">
+          <h2 className="section-title">Your service profile</h2>
+          <p className="mt-2 text-sm text-slate-600">
+            {provider.approvalStatus === "approved"
+              ? "Your profile is visible in the public directory."
+              : provider.approvalStatus === "rejected"
+                ? "Your profile needs changes before it can be approved."
+                : provider.hasProfile
+                  ? S.providerPending
+                  : "Set up your profile and submit it for approval."}
+          </p>
+          <Link to="/provider/profile" className="btn-primary mt-4">
+            {provider.hasProfile ? "Manage service profile" : "Set up service profile"}
+          </Link>
+        </section>
+      )}
+
       {role === "admin" && admin && (
         <>
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -682,6 +702,12 @@ export function Dashboard() {
               value={admin.pendingCompanies}
               to="/admin?tab=companies"
             />
+            <StatCard
+              icon={FaTools}
+              label={S.pendingProviders}
+              value={admin.pendingProviders}
+              to="/admin?tab=providers"
+            />
           </div>
 
           <section className="card mt-6 p-5">
@@ -697,6 +723,9 @@ export function Dashboard() {
               </QuickLink>
               <QuickLink to="/admin?tab=companies" icon={FaBuilding}>
                 {S.pendingCompanies}
+              </QuickLink>
+              <QuickLink to="/admin?tab=providers" icon={FaTools}>
+                {S.pendingProviders}
               </QuickLink>
               <QuickLink to="/admin?tab=users" icon={FaUsers}>
                 {S.totalUsers}

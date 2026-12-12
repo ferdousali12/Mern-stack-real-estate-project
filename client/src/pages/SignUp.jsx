@@ -10,6 +10,7 @@ import {
   FaLock,
   FaEnvelope,
   FaSearch,
+  FaTools,
   FaUser,
   FaUserTie,
 } from "react-icons/fa";
@@ -51,6 +52,12 @@ const ROLE_CARDS = [
     text: "Manage a team and shared leads.",
     icon: FaBuilding,
   },
+  {
+    value: "provider",
+    title: "I provide property services",
+    text: "Set up a business profile for the service directory.",
+    icon: FaTools,
+  },
 ];
 
 const ROLE_ALIASES = {
@@ -59,6 +66,7 @@ const ROLE_ALIASES = {
   buyer: "buyer",
   owner: "owner",
   agent: "agent",
+  provider: "provider",
 };
 
 const normalizeRole = (value) => ROLE_ALIASES[value] || "buyer";

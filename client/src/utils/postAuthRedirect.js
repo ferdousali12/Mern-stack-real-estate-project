@@ -5,7 +5,7 @@ const ROLE_HOME = {
   owner: "/dashboard",
   agent: "/dashboard",
   company: "/dashboard",
-  provider: "/dashboard",
+  provider: "/provider/profile",
 };
 
 export const getRoleHome = (role) => ROLE_HOME[role] || "/dashboard";

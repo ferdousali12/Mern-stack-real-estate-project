@@ -7,6 +7,7 @@ import {
   FaSlidersH,
   FaThLarge,
   FaTimes,
+  FaTools,
   FaUser,
   FaUsers,
 } from "react-icons/fa";
@@ -34,6 +35,8 @@ const getPrimaryAction = (role) => {
       return { to: "/admin", label: STRINGS.primaryActions.admin };
     case "company":
       return { to: "/company", label: STRINGS.primaryActions.company };
+    case "provider":
+      return { to: "/provider/profile", label: STRINGS.primaryActions.provider };
     case "buyer":
     default:
       return { to: "/saved", label: STRINGS.primaryActions.buyer };
@@ -219,6 +222,15 @@ export const Header = () => {
         )}
 
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <Link
+            to="/providers"
+            onClick={closeMenus}
+            aria-label="Service providers"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+          >
+            <FaTools aria-hidden="true" />
+            <span className="hidden lg:inline">Services</span>
+          </Link>
           {!isHome && (
             <button
               type="button"

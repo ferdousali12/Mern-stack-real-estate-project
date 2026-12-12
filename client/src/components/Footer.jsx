@@ -19,6 +19,7 @@ const linkGroups = [
       { to: "/", label: "Browse listings" },
       { to: "/?type=rent", label: "Homes for rent" },
       { to: "/?type=sale", label: "Homes for sale" },
+      { to: "/providers", label: "Service providers" },
       { to: "/about", label: "About us" },
     ],
   },

@@ -58,7 +58,7 @@ export const STRINGS = {
     agent: "List a property",
     admin: "Admin panel",
     company: "Team dashboard",
-    provider: "Job requests",
+    provider: "Service profile",
   },
   dashboard: {
     welcomeBack: "Welcome back",

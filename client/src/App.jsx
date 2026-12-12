@@ -63,6 +63,15 @@ const PublicCompany = lazy(() =>
     default: module.PublicCompany,
   })),
 );
+const ProviderProfile = lazy(() =>
+  import("./pages/ProviderProfile").then((module) => ({ default: module.ProviderProfile })),
+);
+const ProviderDirectory = lazy(() =>
+  import("./pages/Providers").then((module) => ({ default: module.ProviderDirectory })),
+);
+const PublicProvider = lazy(() =>
+  import("./pages/Providers").then((module) => ({ default: module.PublicProvider })),
+);
 const Saved = lazy(() =>
   import("./pages/Saved").then((module) => ({ default: module.Saved })),
 );
@@ -119,6 +128,8 @@ export default function App() {
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/listing/:id" element={<Listing />} />
                 <Route path="/company/:slug" element={<PublicCompany />} />
+                <Route path="/providers" element={<ProviderDirectory />} />
+                <Route path="/providers/:id" element={<PublicProvider />} />
 
                 <Route element={<RequireAuth />}>
                   <Route path="/dashboard" element={<Dashboard />} />
@@ -126,6 +137,9 @@ export default function App() {
                   <Route path="/company/join" element={<CompanyJoin />} />
                   <Route path="/profile" element={<Profile />} />
                   <Route path="/saved" element={<Saved />} />
+                  <Route element={<RequireRole roles={["provider"]} />}>
+                    <Route path="/provider/profile" element={<ProviderProfile />} />
+                  </Route>
                   <Route
                     element={<RequireRole roles={["agent", "owner", "company"]} />}
                   >

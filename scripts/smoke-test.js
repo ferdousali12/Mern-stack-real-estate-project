@@ -10,6 +10,7 @@ import Inquiry from "../api/model/inquiry.model.js";
 import Company from "../api/model/company.model.js";
 import CompanyInvite from "../api/model/companyInvite.model.js";
 import Report from "../api/model/report.model.js";
+import ProviderProfile from "../api/model/providerProfile.model.js";
 
 const BASE_URL = process.env.API_URL || "http://localhost:3000";
 const MONGO_URI =
@@ -31,6 +32,12 @@ const buyerUser = {
   email: `smoke_buyer_${suffix}@example.com`,
   password,
   role: "buyer",
+};
+const providerUser = {
+  username: `smoke_provider_${suffix}`,
+  email: `smoke_provider_${suffix}@example.com`,
+  password,
+  role: "provider",
 };
 
 const companyOwnerUser = {
@@ -1418,6 +1425,76 @@ const run = async () => {
     `status ${res.status}`,
   );
 
+  res = await request("/api/auth/signup", { method: "POST", body: providerUser });
+  const providerCookie = res.cookie;
+  const providerAccountId = res.data?._id;
+  expect("provider can sign up", res.status === 201 && res.data?.role === "provider");
+
+  const profileFields = {
+    businessName: `Smoke Property Services ${suffix}`,
+    categories: ["plumbing", "electrical"],
+    serviceAreas: "Peshawar, Islamabad",
+    bio: "Fixture for provider profile review.",
+    phone: "+923011234567",
+  };
+  const saveProvider = (body, cookie = providerCookie) =>
+    request("/api/provider/profile", { method: "PUT", cookie, body });
+  res = await saveProvider(profileFields, buyerCookie);
+  expect("non-provider cannot create a profile", res.status === 403);
+  res = await saveProvider({ ...profileFields, categories: ["unknown"] });
+  expect("provider must select a supported category", res.status === 400);
+  res = await saveProvider({ ...profileFields, approvalStatus: "approved" });
+  const pendingProvider = res.data;
+  const providerId = pendingProvider?._id;
+  expect("provider profile starts pending despite a client-supplied status",
+    res.status === 200 && pendingProvider?.approvalStatus === "pending");
+
+  const publicProvider = () => request(`/api/provider/${providerId}`);
+  const directory = () => request("/api/provider?category=plumbing");
+  const isListed = (response) => response.data?.providers?.some((provider) => provider._id === providerId);
+  expect("pending provider is private", (await publicProvider()).status === 404 && isListed(await directory()) === false);
+
+  const decideProvider = (approvalStatus, reviewedUpdatedAt, cookie = ownerCookie) =>
+    request(`/api/admin/providers/${providerId}/approval`, {
+      method: "PATCH",
+      cookie,
+      body: { approvalStatus, reviewedUpdatedAt, rejectionReason: "Add a service description." },
+    });
+  res = await decideProvider("approved", pendingProvider?.updatedAt, providerCookie);
+  expect("only admins can approve providers", res.status === 403);
+  res = await request("/api/admin/providers?status=pending", { cookie: ownerCookie });
+  expect("admin sees the submitted profile in the pending queue", res.status === 200 && isListed(res));
+  res = await decideProvider("rejected", pendingProvider?.updatedAt);
+  expect("admin can reject the submitted profile", res.status === 200 && res.data?.approvalStatus === "rejected");
+  res = await request("/api/provider/me", { cookie: providerCookie });
+  expect("rejected profile remains private and the provider sees feedback",
+    res.data?.rejectionReason === "Add a service description." && (await publicProvider()).status === 404);
+
+  const revisedFields = { ...profileFields, bio: "Residential plumbing and electrical repairs." };
+  res = await saveProvider(revisedFields);
+  const revised = res.data;
+  expect("provider can resubmit after rejection", res.status === 200 && revised?.approvalStatus === "pending" && !revised.rejectionReason);
+  res = await decideProvider("approved", pendingProvider?.updatedAt);
+  expect("admin cannot approve an outdated review", res.status === 409);
+  res = await decideProvider("approved", revised?.updatedAt);
+  expect("admin approves the revised submission", res.status === 200 && res.data?.approvalStatus === "approved");
+  res = await publicProvider();
+  expect("approved provider appears in the public directory and detail",
+    res.status === 200 && res.data?.phone === profileFields.phone &&
+      !("userRef" in res.data) && !("rejectionReason" in res.data) && isListed(await directory()));
+
+  res = await saveProvider(revisedFields);
+  expect("an unchanged save leaves approval intact", res.status === 200 && res.data?.approvalStatus === "approved");
+  res = await saveProvider({ ...revisedFields, serviceAreas: "Peshawar" });
+  expect("edits send an approved profile back to private review",
+    res.data?.approvalStatus === "pending" && (await publicProvider()).status === 404);
+  await decideProvider("approved", res.data?.updatedAt);
+  res = await request(`/api/admin/users/${providerAccountId}/status`, {
+    method: "PATCH", cookie: ownerCookie, body: { status: "disabled" },
+  });
+  expect("disabled provider accounts are hidden from both public routes",
+    res.status === 200 && (await publicProvider()).status === 404 && isListed(await directory()) === false);
+
   const savedSearchQuery = "/?beds=2&maxPrice=1500&priceCurrency=USD&sort=price_asc&type=rent";
   const saveSearch = (query) => request("/api/user/saved-searches", {
     method: "POST",
@@ -1567,6 +1644,8 @@ const cleanup = async () => {
     await Company.deleteMany({
       name: new RegExp(`Smoke Agency ${suffix}`),
     });
+    const provider = await User.findOne({ email: providerUser.email }).select("_id");
+    if (provider) await ProviderProfile.deleteOne({ userRef: provider._id });
     await User.deleteMany({
       email: new RegExp(`smoke_.*${suffix}@example\\.com`, "i"),
     });

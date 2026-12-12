@@ -5,6 +5,7 @@ import ProviderProfile, {
 import ServiceRequest from "../model/serviceRequest.model.js";
 import Quote from "../model/quote.model.js";
 import Review from "../model/review.model.js";
+import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
 import { getProviderProfile, toId } from "../utils/access.js";
 import { normalizePhone } from "../utils/phone.js";
@@ -25,6 +26,7 @@ const normalizeList = (value, max = 20) => {
 
 const APPROVAL_STATUSES = ["pending", "approved", "rejected"];
 const JOB_STATUSES = ["open", "quoted"];
+const publicProviderAccount = { role: "provider", status: { $ne: "disabled" } };
 
 export const refreshProviderRating = async (providerRef) => {
   const [stats] = await Review.aggregate([
@@ -64,19 +66,20 @@ export const upsertProviderProfile = async (req, res, next) => {
       return next(errorHandler(403, "Switch your account to a service profile first"));
     }
 
-    const businessName = normalizeText(req.body.businessName);
+    const body = req.body ?? {};
+    const businessName = normalizeText(body.businessName);
     if (!businessName) {
       return next(errorHandler(400, "Business name is required"));
     }
 
-    const categories = normalizeList(req.body.categories).filter((category) =>
+    const categories = normalizeList(body.categories).filter((category) =>
       SERVICE_CATEGORIES.includes(category),
     );
     if (categories.length === 0) {
       return next(errorHandler(400, "Choose at least one service category"));
     }
 
-    const phone = normalizePhone(req.body.phone);
+    const phone = normalizePhone(body.phone);
     if (phone === null) {
       return next(errorHandler(400, "Enter a valid international phone number"));
     }
@@ -84,19 +87,40 @@ export const upsertProviderProfile = async (req, res, next) => {
     const updates = {
       businessName,
       categories,
-      serviceAreas: normalizeList(req.body.serviceAreas, 30),
-      bio: normalizeText(req.body.bio),
+      serviceAreas: normalizeList(body.serviceAreas, 30),
+      bio: normalizeText(body.bio),
       phone: phone || "",
     };
 
-    const profile = await ProviderProfile.findOneAndUpdate(
-      { userRef: req.user.id },
-      { $set: updates, $setOnInsert: { userRef: req.user.id } },
-      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+    if (businessName.length > 160 || updates.bio.length > 4000) {
+      return next(errorHandler(400, "Use up to 160 characters for the name and 4,000 for the bio"));
+    }
+
+    const current = await getProviderProfile(req.user.id);
+    if (!current) {
+      const profile = await ProviderProfile.create({ ...updates, userRef: req.user.id });
+      return res.status(200).json(profile);
+    }
+
+    const unchanged = Object.entries(updates).every(([field, value]) =>
+      JSON.stringify(current[field] ?? "") === JSON.stringify(value),
     );
+    if (unchanged && current.approvalStatus !== "rejected") {
+      return res.status(200).json(current);
+    }
+
+    const profile = await ProviderProfile.findOneAndUpdate(
+      { _id: current._id, updatedAt: current.updatedAt },
+      { $set: { ...updates, approvalStatus: "pending" }, $unset: { rejectionReason: 1 } },
+      { returnDocument: "after", runValidators: true },
+    );
+    if (!profile) return next(errorHandler(409, "The profile changed. Reload it before saving again"));
 
     res.status(200).json(profile);
   } catch (err) {
+    if (err.code === 11000) {
+      return next(errorHandler(409, "Your profile already exists. Reload it before saving again"));
+    }
     next(err);
   }
 };
@@ -321,9 +345,9 @@ export const getPublicProvider = async (req, res, next) => {
     const profile = await ProviderProfile.findOne({
       _id: req.params.id,
       approvalStatus: "approved",
-    }).populate("userRef", "username");
+    }).populate({ path: "userRef", select: "_id", match: publicProviderAccount });
 
-    if (!profile) return next(errorHandler(404, "Provider not found"));
+    if (!profile?.userRef) return next(errorHandler(404, "Provider not found"));
 
     const completed = await ServiceRequest.countDocuments({
       assignedProviderRef: profile.userRef?._id,
@@ -353,14 +377,28 @@ export const listPublicProviders = async (req, res, next) => {
     const query = { approvalStatus: "approved" };
     if (SERVICE_CATEGORIES.includes(category)) query.categories = category;
 
-    const providers = await ProviderProfile.find(query)
-      .sort({ ratingAvg: -1, ratingCount: -1 })
-      .limit(50)
-      .select(
-        "businessName categories serviceAreas bio ratingAvg ratingCount",
-      );
+    const page = Number.parseInt(req.query.page, 10) || 1;
+    const pageSize = 50;
+    const offset = (Math.min(Math.max(page, 1), 10000) - 1) * pageSize;
+    const providers = await ProviderProfile.aggregate([
+      { $match: query },
+      {
+        $lookup: {
+          from: User.collection.name,
+          localField: "userRef",
+          foreignField: "_id",
+          pipeline: [{ $match: publicProviderAccount }, { $project: { _id: 1 } }],
+          as: "account",
+        },
+      },
+      { $match: { "account.0": { $exists: true } } },
+      { $sort: { ratingAvg: -1, ratingCount: -1, _id: 1 } },
+      { $skip: offset },
+      { $limit: pageSize + 1 },
+      { $project: { businessName: 1, categories: 1, serviceAreas: 1, bio: 1, ratingAvg: 1, ratingCount: 1 } },
+    ]);
 
-    res.status(200).json({ providers });
+    res.status(200).json({ providers: providers.slice(0, pageSize), hasMore: providers.length > pageSize });
   } catch (err) {
     next(err);
   }
@@ -386,20 +424,28 @@ export const getProviderApprovals = async (req, res, next) => {
 
 export const updateProviderApproval = async (req, res, next) => {
   try {
-    const approvalStatus = normalizeText(req.body.approvalStatus).toLowerCase();
+    const approvalStatus = normalizeText(req.body?.approvalStatus).toLowerCase();
     if (!APPROVAL_STATUSES.includes(approvalStatus)) {
       return next(errorHandler(400, "Invalid approval status"));
     }
 
-    const profile = await ProviderProfile.findById(req.params.id);
-    if (!profile) return next(errorHandler(404, "Provider not found"));
+    if (!isValidObjectId(req.params.id)) return next(errorHandler(404, "Provider not found"));
+    const current = await ProviderProfile.findById(req.params.id).select("updatedAt");
+    if (!current) return next(errorHandler(404, "Provider not found"));
+    const reviewedUpdatedAt = req.body?.reviewedUpdatedAt;
+    if (reviewedUpdatedAt !== undefined && reviewedUpdatedAt !== current.updatedAt?.toISOString()) {
+      return next(errorHandler(409, "This profile changed. Reload the queue and review it again"));
+    }
 
-    profile.approvalStatus = approvalStatus;
-    profile.rejectionReason =
+    const rejectionReason = normalizeText(req.body?.rejectionReason);
+    const profile = await ProviderProfile.findOneAndUpdate(
+      { _id: current._id, updatedAt: current.updatedAt },
       approvalStatus === "rejected"
-        ? normalizeText(req.body.rejectionReason)
-        : undefined;
-    await profile.save();
+        ? { $set: { approvalStatus, rejectionReason } }
+        : { $set: { approvalStatus }, $unset: { rejectionReason: 1 } },
+      { returnDocument: "after" },
+    );
+    if (!profile) return next(errorHandler(409, "This profile changed. Reload the queue and review it again"));
 
     res.status(200).json(profile);
   } catch (err) {
