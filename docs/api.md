@@ -16,7 +16,7 @@ For handled errors, responses use fields such as `success`, `statusCode`, and `m
 | `POST /api/auth/forgot-password` | Accepts `email`. Returns the same `202` acknowledgment for valid addresses regardless of account status. Requires configured reset mail. |
 | `POST /api/auth/reset-password` | Accepts the emailed `token` and a new `password`. Returns `200` after consuming the token and ending earlier sessions. Invalid, expired, or used links return `400`. |
 | `PUT /api/user/:userId/update`, `GET /api/user/favorites` | Update one's profile and read favorites. |
-| `GET /api/user/saved-searches`, `POST /api/user/saved-searches`, `DELETE /api/user/saved-searches/:id` | Manage the account's own saved searches. Creation takes `label` and `query`. |
+| `GET /api/user/saved-searches`, `POST /api/user/saved-searches`, `DELETE /api/user/saved-searches/:id` | Manage the account's own saved searches. Creation takes `label` and a Home search path in `query`, such as `/?type=rent&beds=2`. Each account can keep up to 20 searches. |
 | `GET /api/listing/get`, `GET /api/listing/:id`, `GET /api/listing/:id/public` | Search properties and read a listing subject to visibility. The public detail route includes public poster fields. |
 | `POST /api/listing/:id/reveal-phone`, `POST /api/listing/:id/favorite` | Reveal the public contact phone or toggle a signed-in user's favorite. |
 | `GET /api/listing/mine`, `POST /api/listing/create`, `PUT /api/listing/update/:id`, `DELETE /api/listing/delete/:id` | Private listing management with route and record checks. |

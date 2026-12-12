@@ -1,4 +1,4 @@
-import { isValidObjectId } from "mongoose";
+import { isValidObjectId, Types } from "mongoose";
 import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
 
@@ -19,15 +19,33 @@ export const getSavedSearches = async (req, res, next) => {
 
 export const addSavedSearch = async (req, res, next) => {
   try {
-    const label = normalizeText(req.body.label);
-    const query = normalizeText(req.body.query);
+    const label = normalizeText(req.body?.label);
+    const query = normalizeText(req.body?.query);
 
     if (!label || !query) {
       return next(errorHandler(400, "A name and search link are required"));
     }
 
-    if (!query.startsWith("/")) {
-      return next(errorHandler(400, "Search link must be a site path"));
+    if (!/^\/(?:\?[^#\r\n]*)?$/.test(query)) {
+      return next(errorHandler(400, "Search link must open the property search page"));
+    }
+
+    const savedSearch = {
+      _id: new Types.ObjectId(),
+      label: label.slice(0, 160),
+      query,
+      createdAt: new Date(),
+    };
+    const result = await User.updateOne(
+      {
+        _id: req.user.id,
+        "savedSearches.query": { $ne: query },
+        [`savedSearches.${MAX_SAVED_SEARCHES - 1}`]: { $exists: false },
+      },
+      { $push: { savedSearches: { $each: [savedSearch], $position: 0 } } },
+    );
+    if (result.matchedCount) {
+      return res.status(201).json(savedSearch);
     }
 
     const user = await User.findById(req.user.id).select("savedSearches");
@@ -46,10 +64,7 @@ export const addSavedSearch = async (req, res, next) => {
       );
     }
 
-    user.savedSearches.unshift({ label: label.slice(0, 160), query });
-    await user.save();
-
-    res.status(201).json(user.savedSearches[0]);
+    return next(errorHandler(409, "Saved searches changed. Try saving again."));
   } catch (err) {
     next(err);
   }
@@ -61,19 +76,15 @@ export const deleteSavedSearch = async (req, res, next) => {
       return next(errorHandler(404, "Saved search not found"));
     }
 
-    const user = await User.findById(req.user.id).select("savedSearches");
-    if (!user) return next(errorHandler(401, "Your session is invalid"));
-
-    const before = user.savedSearches.length;
-    user.savedSearches = user.savedSearches.filter(
-      (item) => String(item._id) !== String(req.params.id),
+    const result = await User.updateOne(
+      { _id: req.user.id, "savedSearches._id": req.params.id },
+      { $pull: { savedSearches: { _id: req.params.id } } },
     );
 
-    if (user.savedSearches.length === before) {
+    if (!result.matchedCount) {
       return next(errorHandler(404, "Saved search not found"));
     }
 
-    await user.save();
     res.status(200).json({ success: true });
   } catch (err) {
     next(err);

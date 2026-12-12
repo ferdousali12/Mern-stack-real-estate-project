@@ -183,6 +183,7 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 - Provider profiles, service requests, quotes, and tenancy are **backend only, UI pending**. Their API routes and models remain in place, but the client hides every entry point (signup role, dashboard cards, navigation) until those flows are finished.
 - Photo uploads accept up to 10 JPG/PNG/WEBP files of 5 MB each. Files are checked by their actual bytes, not just the extension. Cloudinary is used when `CLOUDINARY_*` is configured; otherwise files are stored in `api/uploads/` (gitignored) and served from `/uploads`. Removed images and deleted listings clean up their stored files. Pasted image URLs still work.
 - Signed-in users can save listings with the heart on cards and detail pages, then review them on `/saved`. Guests are sent to sign in and returned to the listing. Each card shows its save count.
+- Signed-in users can name and save the current property filters from Home. They can reopen or delete searches from the Saved searches view at `/saved?view=searches`. Reopening a search preserves its budget currency.
 - Client routes are code-split with `React.lazy`/`Suspense`, keeping the initial bundle under 500 kB. `npm run dev:all` starts the API and client together.
 - Money, dates, numbers, and areas are formatted through `client/src/utils/format.js`. Client-side rendering errors are caught by a global error boundary.
 - Client checks: `cd client && npm run lint` and `npm run build`.

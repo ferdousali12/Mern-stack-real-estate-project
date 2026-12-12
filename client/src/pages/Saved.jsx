@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { FaHeart, FaHome } from "react-icons/fa";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ListingCard } from "../components/ListingCard.jsx";
+import { SavedSearches } from "../components/SavedSearches.jsx";
 import { useFavorites } from "../context/favorites-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
+import { SAVED_SEARCHES_PATH } from "../utils/savedSearches.js";
 
-export function Saved() {
+function SavedListings() {
   const { ids } = useFavorites();
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -55,7 +57,7 @@ export function Saved() {
   }, [ids, listings]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+    <section>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-brand-700">
@@ -121,6 +123,32 @@ export function Saved() {
           ))}
         </div>
       )}
+    </section>
+  );
+}
+
+export function Saved() {
+  const [searchParams] = useSearchParams();
+  const showSearches = searchParams.get("view") === "searches";
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+      <nav className="mb-6 flex flex-wrap gap-2" aria-label="Saved items">
+        <Link
+          to="/saved"
+          aria-current={showSearches ? undefined : "page"}
+          className={showSearches ? "btn-secondary" : "btn-primary"}
+        >
+          Saved listings
+        </Link>
+        <Link
+          to={SAVED_SEARCHES_PATH}
+          aria-current={showSearches ? "page" : undefined}
+          className={showSearches ? "btn-primary" : "btn-secondary"}
+        >
+          Saved searches
+        </Link>
+      </nav>
+      {showSearches ? <SavedSearches /> : <SavedListings />}
     </div>
   );
 }

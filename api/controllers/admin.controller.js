@@ -10,10 +10,11 @@ const allowedRoles = [
   "provider",
 ];
 const allowedStatuses = ["active", "disabled"];
+const adminUserFields = "-password -savedSearches";
 
 export const getUsers = async (req, res, next) => {
   try {
-    const users = await User.find().select("-password").sort({ createdAt: -1 });
+    const users = await User.find().select(adminUserFields).sort({ createdAt: -1 });
     res.status(200).json(users);
   } catch (err) {
     next(err);
@@ -32,7 +33,7 @@ export const updateUserRole = async (req, res, next) => {
       req.params.userId,
       { $set: { role } },
       { new: true },
-    ).select("-password");
+    ).select(adminUserFields);
 
     if (!user) {
       return next(errorHandler(404, "User not found"));
@@ -56,7 +57,7 @@ export const updateUserStatus = async (req, res, next) => {
       req.params.userId,
       { $set: { status } },
       { new: true },
-    ).select("-password");
+    ).select(adminUserFields);
 
     if (!user) {
       return next(errorHandler(404, "User not found"));

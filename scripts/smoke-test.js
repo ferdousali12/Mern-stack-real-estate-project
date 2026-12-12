@@ -1418,6 +1418,64 @@ const run = async () => {
     `status ${res.status}`,
   );
 
+  const savedSearchQuery = "/?beds=2&maxPrice=1500&priceCurrency=USD&sort=price_asc&type=rent";
+  const saveSearch = (query) => request("/api/user/saved-searches", {
+    method: "POST",
+    cookie: buyerCookie,
+    body: { label: "Two-bedroom rentals", query },
+  });
+
+  res = await request("/api/user/saved-searches");
+  expect("saved searches require sign-in", res.status === 401, `status ${res.status}`);
+  res = await saveSearch("/about");
+  expect("saved searches must link to property results", res.status === 400, `status ${res.status}`);
+
+  const saveAttempts = await Promise.all([saveSearch(savedSearchQuery), saveSearch(savedSearchQuery)]);
+  const savedSearch = saveAttempts.find((attempt) => attempt.status === 201)?.data;
+  expect(
+    "concurrent saves create one named search with the original filter URL",
+    saveAttempts.map((attempt) => attempt.status).sort().join(",") === "201,409" &&
+      savedSearch?.label === "Two-bedroom rentals" &&
+      savedSearch?.query === savedSearchQuery,
+  );
+  res = await request("/api/user/saved-searches", { cookie: buyerCookie });
+  expect(
+    "saved search can be loaded from the account",
+    res.status === 200 && res.data?.savedSearches?.length === 1 &&
+      res.data.savedSearches[0]._id === savedSearch?._id,
+    `status ${res.status}`,
+  );
+  res = await request("/api/dashboard/summary", { cookie: buyerCookie });
+  expect(
+    "dashboard counts the saved search",
+    res.status === 200 && res.data?.buyer?.savedSearchCount === 1,
+    `status ${res.status}`,
+  );
+  res = await request("/api/user/saved-searches", { cookie: ownerCookie });
+  expect(
+    "saved searches are private to each account",
+    res.status === 200 && res.data?.savedSearches?.length === 0,
+    `status ${res.status}`,
+  );
+  res = await request("/api/admin/users", { cookie: ownerCookie });
+  const buyerAccount = Array.isArray(res.data) && res.data.find((user) => user.email === buyerUser.email);
+  expect(
+    "admin account list omits private saved filter details",
+    res.status === 200 && buyerAccount && !("savedSearches" in buyerAccount),
+    `status ${res.status}`,
+  );
+  const savedSearchRoute = `/api/user/saved-searches/${savedSearch?._id}`;
+  res = await request(savedSearchRoute, { method: "DELETE", cookie: ownerCookie });
+  expect("another account cannot delete the saved search", res.status === 404, `status ${res.status}`);
+  res = await request(savedSearchRoute, { method: "DELETE", cookie: buyerCookie });
+  expect("account can delete its saved search", res.status === 200, `status ${res.status}`);
+  res = await request("/api/user/saved-searches", { cookie: buyerCookie });
+  expect(
+    "deleted search no longer appears in the account",
+    res.status === 200 && res.data?.savedSearches?.length === 0,
+    `status ${res.status}`,
+  );
+
   const token = randomBytes(32).toString("base64url");
   const passwordResetHash = createHash("sha256").update(token).digest("hex");
   const buyerFilter = { email: buyerUser.email };

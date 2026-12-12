@@ -11,6 +11,7 @@ import {
 } from "react-icons/fa";
 import { Link, useSearchParams } from "react-router-dom";
 import { ListingCard } from "../components/ListingCard.jsx";
+import { SaveSearch } from "../components/SaveSearch.jsx";
 import { usePreferences } from "../context/preferences-context.js";
 import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
@@ -18,9 +19,11 @@ import {
   formatArea,
   formatConvertedMoney,
   PROPERTY_KIND_LABELS,
+  SUPPORTED_CURRENCIES,
 } from "../utils/format.js";
 import { getCountries } from "../utils/locationApi.js";
 import { getRecentListings } from "../utils/recentListings.js";
+import { getSavedSearchPath } from "../utils/savedSearches.js";
 
 const LIST_LIMIT = 12;
 const CURATED_LIMIT = 4;
@@ -208,6 +211,11 @@ export const Home = () => {
   const { user } = useUser();
   const [searchParams, setSearchParams] = useSearchParams();
   const searchTerm = searchParams.get("searchTerm") || "";
+  const savedPriceCurrency = searchParams.get("priceCurrency");
+  const priceCurrency = SUPPORTED_CURRENCIES.includes(savedPriceCurrency)
+    ? savedPriceCurrency
+    : displayCurrency;
+  const savedSearchPath = getSavedSearchPath(searchParams, priceCurrency);
 
   const filtersKey = [
     searchTerm,
@@ -219,6 +227,7 @@ export const Home = () => {
     searchParams.get("parking") || "",
     searchParams.get("minPrice") || "",
     searchParams.get("maxPrice") || "",
+    searchParams.get("minPrice") || searchParams.get("maxPrice") ? priceCurrency : "",
     searchParams.get("beds") || "",
     searchParams.get("baths") || "",
     searchParams.get("propertyKind") || "",
@@ -354,9 +363,9 @@ export const Home = () => {
         params.set("limit", String(LIST_LIMIT));
         params.set("startIndex", String(startIndex));
 
-        // Price filters are interpreted in the visitor's selected display currency.
+        // A saved budget keeps its currency when the display preference changes.
         if (params.get("minPrice") || params.get("maxPrice")) {
-          params.set("priceCurrency", displayCurrency);
+          params.set("priceCurrency", priceCurrency);
         }
 
         const res = await fetch(`/api/listing/get?${params.toString()}`, {
@@ -387,7 +396,7 @@ export const Home = () => {
     fetchListings();
 
     return () => controller.abort();
-  }, [filtersKey, startIndex, searchParams, displayCurrency]);
+  }, [filtersKey, startIndex, searchParams, priceCurrency]);
 
   const updateFilter = (key) => (event) => {
     const value =
@@ -407,6 +416,10 @@ export const Home = () => {
     for (const [key, value] of Object.entries(nextFilters)) {
       if (!value || value === DEFAULT_FILTERS[key]) continue;
       params.set(key, value);
+    }
+
+    if (savedPriceCurrency && (params.has("minPrice") || params.has("maxPrice"))) {
+      params.set("priceCurrency", priceCurrency);
     }
 
     setSearchParams(params);
@@ -603,7 +616,7 @@ export const Home = () => {
 
       <fieldset className="flex flex-col gap-2">
         <legend className="field-label mb-1">
-          Price range ({displayCurrency})
+          Price range ({priceCurrency})
         </legend>
         <div className="flex items-center gap-2">
           <input
@@ -962,6 +975,8 @@ export const Home = () => {
               </button>
             )}
           </div>
+
+          <SaveSearch key={savedSearchPath} searchPath={savedSearchPath} />
 
           {loading ? (
             <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">

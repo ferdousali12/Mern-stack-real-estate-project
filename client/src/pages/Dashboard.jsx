@@ -24,6 +24,7 @@ import { friendlyErrorMessage } from "../utils/errors.js";
 import { formatMoney } from "../utils/format.js";
 import { useOnboarding } from "../utils/onboarding.js";
 import { roleLabel } from "../utils/roles.js";
+import { SAVED_SEARCHES_PATH } from "../utils/savedSearches.js";
 
 const S = STRINGS.dashboard;
 
@@ -251,7 +252,7 @@ export function Dashboard() {
       {
         key: "search",
         label: S.savedSearches,
-        to: "/saved",
+        to: SAVED_SEARCHES_PATH,
         auto: (buyer?.savedSearchCount || 0) > 0,
       },
       {
@@ -436,7 +437,7 @@ export function Dashboard() {
               icon={FaSearch}
               label={S.savedSearches}
               value={buyer?.savedSearchCount || 0}
-              to="/saved"
+              to={SAVED_SEARCHES_PATH}
             />
             <StatCard
               icon={FaInbox}
