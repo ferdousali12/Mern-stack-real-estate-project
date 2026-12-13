@@ -116,12 +116,20 @@ export const getMyServiceRequests = async (req, res, next) => {
       .populate("listingRef", "name address location")
       .populate("assignedProviderRef", "username")
       .lean();
-    const lookup = await quotesByRequest(requests);
+    const [lookup, reviews] = await Promise.all([
+      quotesByRequest(requests),
+      Review.find({
+        authorRef: req.user.id,
+        serviceRequestRef: { $in: requests.filter((request) => request.status === "done").map((request) => request._id) },
+      }).select("serviceRequestRef rating comment createdAt").lean(),
+    ]);
+    const reviewByRequest = new Map(reviews.map((review) => [toId(review.serviceRequestRef), review]));
     const pending = requests.flatMap((request) => lookup.get(toId(request._id))
       .filter((quote) => quote.status !== "declined"));
     const described = new Map((await describeQuotes(pending)).map((quote) => [toId(quote._id), quote]));
     res.status(200).json({ requests: requests.map((request) => ({
       ...request,
+      review: reviewByRequest.get(toId(request._id)) || null,
       quotes: lookup.get(toId(request._id)).map((quote) => described.get(toId(quote._id))).filter(Boolean),
     })) });
   } catch (err) {
@@ -155,7 +163,10 @@ export const getServiceRequest = async (req, res, next) => {
       delete request.listingRef;
       delete request.assignedProviderRef;
     }
-    res.status(200).json({ ...request, quotes: await describeQuotes(requester || admin ? quotes : ownQuotes) });
+    const review = request.status === "done" && (requester || assigned || admin)
+      ? await Review.findOne({ serviceRequestRef: request._id }).select("rating comment createdAt").lean()
+      : undefined;
+    res.status(200).json({ ...request, review, quotes: await describeQuotes(requester || admin ? quotes : ownQuotes) });
   } catch (err) {
     next(err);
   }
@@ -167,7 +178,7 @@ export const updateServiceRequestStatus = async (req, res, next) => {
       return next(errorHandler(404, "Request not found"));
     }
 
-    const status = normalizeText(req.body.status).toLowerCase();
+    const status = normalizeText(req.body?.status).toLowerCase();
     if (!["cancelled", "done"].includes(status)) {
       return next(errorHandler(400, "Status must be cancelled or done"));
     }
@@ -195,11 +206,12 @@ export const updateServiceRequestStatus = async (req, res, next) => {
     }
 
     if (status === "done") {
-      if (!isAssigned && !isAdmin) {
+      if ((!isAssigned || req.authUser.role !== "provider") && !isAdmin) {
         return next(
           errorHandler(403, "Only the assigned provider can mark it done"),
         );
       }
+      if (request.status === "done") return res.status(200).json(request);
       if (request.status !== "accepted") {
         return next(errorHandler(400, "Accept a quote before marking it done"));
       }
@@ -307,10 +319,13 @@ export const createReview = async (req, res, next) => {
       return next(errorHandler(400, "This request has no assigned provider"));
     }
 
-    const rating = Number(req.body.rating);
+    const inputRating = req.body?.rating;
+    const rating = typeof inputRating === "string" || typeof inputRating === "number" ? Number(inputRating) : NaN;
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
       return next(errorHandler(400, "Rating must be between 1 and 5"));
     }
+    const comment = normalizeText(req.body?.comment);
+    if (comment.length > 2000) return next(errorHandler(400, "Use up to 2,000 characters for the review"));
 
     const existing = await Review.findOne({
       serviceRequestRef: request._id,
@@ -322,10 +337,13 @@ export const createReview = async (req, res, next) => {
       authorRef: req.user.id,
       providerRef: request.assignedProviderRef,
       rating,
-      comment: normalizeText(req.body.comment),
+      comment,
     });
 
-    await refreshProviderRating(request.assignedProviderRef);
+    // The review is already saved. A ranking-cache failure must not report a failed submission.
+    await refreshProviderRating(request.assignedProviderRef).catch(() => {
+      console.error("Could not refresh the provider rating cache");
+    });
 
     res.status(201).json(review);
   } catch (err) {

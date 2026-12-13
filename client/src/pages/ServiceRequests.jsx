@@ -67,6 +67,50 @@ function RequestForm({ onCreated }) {
   );
 }
 
+function ReviewForm({ requestId, onSaved }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const body = Object.fromEntries(new FormData(event.currentTarget));
+    setSaving(true);
+    setError("");
+    try {
+      await serviceRequestJson(`${endpoint}/${requestId}/review`, { method: "POST", body });
+      onSaved();
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <details className="mt-4 border-t border-slate-100 pt-3">
+      <summary className="cursor-pointer text-sm font-semibold text-brand-700">Leave a review</summary>
+      <form className="mt-3" onSubmit={submit}>
+        <fieldset className="space-y-3" disabled={saving}>
+          <div className="flex max-w-xs flex-col gap-1">
+            <label className="field-label" htmlFor={`rating-${requestId}`}>Rating</label>
+            <select className="field" id={`rating-${requestId}`} name="rating" required defaultValue="">
+              <option value="" disabled>Select a rating</option>
+              {[5, 4, 3, 2, 1].map((rating) => <option key={rating} value={rating}>{rating} {rating === 1 ? "star" : "stars"}</option>)}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className="field-label" htmlFor={`review-${requestId}`}>Feedback (optional)</label>
+            <textarea className="field" id={`review-${requestId}`} name="comment" maxLength={2000} rows={3} />
+            <p className="text-xs text-slate-600">Your feedback is shared with the provider. Your rating contributes to their public score.</p>
+          </div>
+          {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+          <button type="submit" className="btn-primary">{saving ? "Submitting…" : "Submit review"}</button>
+        </fieldset>
+      </form>
+    </details>
+  );
+}
+
 export function ServiceRequests() {
   const requests = useServiceData(endpoint + "/mine");
   const [showForm, setShowForm] = useState(false);
@@ -148,6 +192,21 @@ export function ServiceRequests() {
                 );
               })}
             </ul>
+            {request.status === "done" && (
+              request.review ? (
+                <section className="mt-4 border-t border-slate-100 pt-3">
+                  <h3 className="font-semibold text-slate-900">Your review</h3>
+                  <p className="mt-1 text-sm text-slate-700">{request.review.rating} out of 5 stars</p>
+                  {request.review.comment && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{request.review.comment}</p>}
+                </section>
+              ) : request.assignedProviderRef && (
+                <ReviewForm requestId={request._id} onSaved={() => {
+                  setError("");
+                  setNotice("Review submitted.");
+                  requests.reload();
+                }} />
+              )
+            )}
           </article>
         ))}
       </div>

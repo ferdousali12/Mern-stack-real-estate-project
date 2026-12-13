@@ -125,6 +125,11 @@ export function PublicProvider() {
       {provider && (
         <article className="card mt-5 p-5 sm:p-7">
           <h1 className="break-words font-display text-3xl font-extrabold text-slate-900">{provider.businessName}</h1>
+          {provider.ratingCount > 0 && (
+            <p className="mt-2 text-sm font-semibold text-brand-700">
+              {provider.ratingAvg.toFixed(1)} out of 5 · {provider.ratingCount} {provider.ratingCount === 1 ? "review" : "reviews"}
+            </p>
+          )}
           <ProviderSummary provider={provider} />
           {provider.bio && <p className="mt-5 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">{provider.bio}</p>}
           {provider.phone && <a className="btn-primary mt-5" href={`tel:${provider.phone}`}>Call {provider.phone}</a>}

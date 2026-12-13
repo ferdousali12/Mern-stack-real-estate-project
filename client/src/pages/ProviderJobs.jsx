@@ -60,6 +60,8 @@ export function ProviderJobs() {
   const quotes = useServiceData("/api/provider/quotes");
   const assignments = useServiceData("/api/provider/assignments");
   const [withdrawing, setWithdrawing] = useState(false);
+  const [confirmingId, setConfirmingId] = useState(null);
+  const [completing, setCompleting] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const reload = () => {
@@ -79,6 +81,24 @@ export function ProviderJobs() {
     } finally {
       setWithdrawing(false);
       reload();
+    }
+  };
+  const complete = async (requestId) => {
+    setCompleting(true);
+    setNotice("");
+    setError("");
+    try {
+      await serviceRequestJson(`/api/service-requests/${requestId}/status`, {
+        method: "PATCH", body: { status: "done" },
+      });
+      setNotice("Job marked complete. The customer can now leave a review.");
+    } catch (err) {
+      setError(friendlyErrorMessage(err));
+    } finally {
+      setCompleting(false);
+      setConfirmingId(null);
+      assignments.reload();
+      quotes.reload();
     }
   };
 
@@ -134,6 +154,24 @@ export function ProviderJobs() {
               {request.address && <p className="mt-1 break-words text-sm text-slate-700">{request.address}</p>}
               {request.requesterRef?.username && <p className="mt-1 text-sm text-slate-700">{request.requesterRef.username}</p>}
               {request.requesterRef?.phone && <a className="mt-2 inline-block text-sm font-semibold text-brand-700" href={`tel:${request.requesterRef.phone}`}>Call {request.requesterRef.phone}</a>}
+              {request.status === "accepted" && (
+                confirmingId === request._id ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <p className="w-full text-sm text-slate-700">Confirm that the work is finished.</p>
+                    <button type="button" className="btn-primary" disabled={completing} onClick={() => complete(request._id)}>Confirm completion</button>
+                    <button type="button" className="btn-secondary" disabled={completing} onClick={() => setConfirmingId(null)}>Cancel</button>
+                  </div>
+                ) : (
+                  <button type="button" className="btn-secondary mt-3" disabled={completing} onClick={() => setConfirmingId(request._id)}>Mark complete</button>
+                )
+              )}
+              {request.myReview && (
+                <section className="mt-3 border-t border-slate-100 pt-3">
+                  <h4 className="font-semibold text-slate-900">Customer review</h4>
+                  <p className="mt-1 text-sm text-slate-700">{request.myReview.rating} out of 5 stars</p>
+                  {request.myReview.comment && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{request.myReview.comment}</p>}
+                </section>
+              )}
             </li>
           ))}
         </ul>

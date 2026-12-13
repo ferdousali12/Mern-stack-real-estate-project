@@ -13,6 +13,7 @@ import Report from "../api/model/report.model.js";
 import ProviderProfile from "../api/model/providerProfile.model.js";
 import ServiceRequest from "../api/model/serviceRequest.model.js";
 import Quote from "../api/model/quote.model.js";
+import Review from "../api/model/review.model.js";
 
 const BASE_URL = process.env.API_URL || "http://localhost:3000";
 const MONGO_URI =
@@ -1548,6 +1549,9 @@ const run = async () => {
   const myRequests = await request("/api/service-requests/mine", { cookie: buyerCookie });
   const customerQuotes = myRequests.data?.requests?.find((item) => item._id === serviceId)?.quotes;
   expect("customer sees both submitted quotes", customerQuotes?.length === 2 && customerQuotes.every((quote) => quote.available));
+  expect("new quotes return the saved version for acceptance",
+    [firstBid, secondBid].every((bid) => customerQuotes?.some((quote) =>
+      quote._id === bid.data?._id && quote.updatedAt === bid.data?.updatedAt)));
   const providerDetail = await request(`/api/service-requests/${serviceId}`, { cookie: providerCookie });
   expect("a quoting provider sees only its own quote before assignment", providerDetail.status === 200 &&
     providerDetail.data?.quotes?.length === 1 && !("address" in providerDetail.data));
@@ -1578,6 +1582,51 @@ const run = async () => {
     method: "DELETE", cookie: firstWon ? providerCookie : secondProviderCookie,
   });
   expect("accepted quotes cannot be withdrawn", res.status === 409);
+
+  const assignedCookie = firstWon ? providerCookie : secondProviderCookie;
+  const losingCookie = firstWon ? secondProviderCookie : providerCookie;
+  const completeJob = (cookie) => request(`/api/service-requests/${serviceId}/status`, {
+    method: "PATCH", cookie, body: { status: "done" },
+  });
+  const reviewJob = (cookie, rating = 5, comment = "Clear communication and good work.") =>
+    request(`/api/service-requests/${serviceId}/review`, {
+      method: "POST", cookie, body: { rating, comment },
+    });
+  res = await reviewJob(buyerCookie);
+  expect("customer cannot review unfinished work", res.status === 400);
+  res = await completeJob(buyerCookie);
+  expect("customer cannot mark the provider's job complete", res.status === 403);
+  res = await completeJob(losingCookie);
+  expect("unassigned provider cannot mark a job complete", res.status === 403);
+  res = await completeJob(assignedCookie);
+  expect("assigned provider can complete the job", res.status === 200 && res.data?.status === "done");
+  res = await completeJob(assignedCookie);
+  expect("completion can be safely retried", res.status === 200 && res.data?.status === "done");
+  res = await reviewJob(assignedCookie);
+  expect("provider cannot review their own work", res.status === 403);
+  res = await reviewJob(buyerCookie, 6);
+  expect("review stars must be between one and five", res.status === 400);
+  res = await reviewJob(buyerCookie, 5, "a".repeat(2001));
+  expect("overlong review feedback is rejected", res.status === 400);
+  const submissions = await Promise.all([reviewJob(buyerCookie), reviewJob(buyerCookie)]);
+  expect("a completed job accepts only one customer review",
+    submissions.map((item) => item.status).sort().join(",") === "201,409");
+  res = await request("/api/service-requests/mine", { cookie: buyerCookie });
+  const reviewedRequest = res.data?.requests?.find((item) => item._id === serviceId);
+  expect("customer sees their review with the completed job",
+    reviewedRequest?.status === "done" && reviewedRequest?.review?.rating === 5 &&
+    reviewedRequest.review.comment === "Clear communication and good work.");
+  res = await request("/api/provider/assignments", { cookie: assignedCookie });
+  expect("assigned provider sees the completed job and review",
+    res.data?.assignments?.some((item) => item._id === serviceId &&
+      item.status === "done" && item.myReview?.rating === 5 && Boolean(item.myReview?.comment)));
+  res = await request(`/api/service-requests/${serviceId}`, { cookie: losingCookie });
+  expect("competing providers cannot see the completed job's review", res.status === 200 && res.data?.review === undefined);
+  const reviewedProvider = await ProviderProfile.findOne({ userRef: winner?.data?.quote?.providerRef }).select("_id");
+  res = await request(`/api/provider/${reviewedProvider?._id}`);
+  expect("public provider shows the rating without private feedback",
+    res.status === 200 && res.data?.ratingAvg === 5 && res.data?.ratingCount === 1 &&
+    !("reviews" in res.data) && !JSON.stringify(res.data).includes("Clear communication"));
 
   const serviceCustomer = await User.findOne({ email: buyerUser.email }).select("_id");
   const legacy = await ServiceRequest.create({ ...requestFields, requesterRef: serviceCustomer._id, status: "quoted" });
@@ -1748,6 +1797,7 @@ const cleanup = async () => {
     await ProviderProfile.deleteMany({ userRef: { $in: providers.map((provider) => provider._id) } });
     const services = await ServiceRequest.find({ title: `Smoke Service ${suffix}` }).select("_id");
     const serviceIds = services.map((service) => service._id);
+    await Review.deleteMany({ serviceRequestRef: { $in: serviceIds } });
     await Quote.deleteMany({ serviceRequestRef: { $in: serviceIds } });
     await ServiceRequest.deleteMany({ _id: { $in: serviceIds } });
     await User.deleteMany({

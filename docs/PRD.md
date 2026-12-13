@@ -36,7 +36,7 @@ Aashiana helps people find properties for sale or rent, gives owners and agencie
 
 ## What exists today
 
-The property marketplace, agency workspace, shared inquiries, and listing moderation have working API coverage. Provider onboarding and public listings are implemented. Customers can submit work and accept one quote, and eligible providers can submit, edit, or withdraw pending quotes. Service completion, reviews, and tenancy still need customer-facing screens. Users can save applied property filters, reopen them with the original budget currency, and delete them from Saved searches. Self-service password reset is implemented and requires SMTP and the public app origin in each deployed environment.
+The property marketplace, agency workspace, shared inquiries, and listing moderation have working API coverage. Provider onboarding and public listings are implemented. Customers can submit work and accept one quote, and eligible providers can submit, edit, or withdraw pending quotes. The assigned provider can mark work complete, and the requester can leave one review afterward. Public profiles show the aggregate rating. Tenancy still needs customer-facing screens. Users can save applied property filters, reopen them with the original budget currency, and delete them from Saved searches. Self-service password reset is implemented and requires SMTP and the public app origin in each deployed environment.
 
 ## Product decisions to confirm during implementation
 

@@ -30,7 +30,7 @@ const APPROVAL_STATUSES = ["pending", "approved", "rejected"];
 const escapeRegex = (value) => value.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
 const publicProviderAccount = { role: "provider", status: { $ne: "disabled" } };
 
-export const refreshProviderRating = async (providerRef) => {
+const readProviderRating = async (providerRef) => {
   const [stats] = await Review.aggregate([
     { $match: { providerRef: providerRef } },
     {
@@ -42,15 +42,16 @@ export const refreshProviderRating = async (providerRef) => {
     },
   ]);
 
-  await ProviderProfile.updateOne(
-    { userRef: providerRef },
-    {
-      $set: {
-        ratingAvg: stats ? Math.round(stats.avg * 10) / 10 : 0,
-        ratingCount: stats?.count || 0,
-      },
-    },
-  );
+  return { ratingAvg: stats ? Math.round(stats.avg * 10) / 10 : 0, ratingCount: stats?.count || 0 };
+};
+
+export const refreshProviderRating = async (providerRef) => {
+  const rating = await readProviderRating(providerRef);
+  // Reviews are append-only. A slower refresh must not overwrite a newer rating.
+  await ProviderProfile.updateOne({
+    userRef: providerRef,
+    $or: [{ ratingCount: { $lte: rating.ratingCount } }, { ratingCount: { $exists: false } }],
+  }, { $set: rating }, { timestamps: false });
 };
 
 export const getMyProviderProfile = async (req, res, next) => {
@@ -190,7 +191,7 @@ export const listProviderAssignments = async (req, res, next) => {
     const reviews = await Review.find({
       providerRef: req.user.id,
       serviceRequestRef: { $in: assignments.map((job) => job._id) },
-    }).select("serviceRequestRef rating");
+    }).select("serviceRequestRef rating comment");
 
     const reviewMap = new Map(
       reviews.map((review) => [toId(review.serviceRequestRef), review]),
@@ -274,13 +275,13 @@ export const createQuote = async (req, res, next) => {
 
     const quote = { _id: new Types.ObjectId(), ...pending, amount, currency, message,
       createdAt: timestamp, updatedAt: timestamp };
-    const result = await ServiceRequest.updateOne(
+    const created = await ServiceRequest.findOneAndUpdate(
       { ...open, "quotes.providerRef": { $ne: req.user.id } },
       { $push: { quotes: quote }, $set: { status: "quoted" } },
-      { runValidators: true },
-    );
-    if (!result.matchedCount) return next(errorHandler(409, "The request or quote changed. Refresh and try again"));
-    res.status(201).json({ ...quote, serviceRequestRef: job._id });
+      { returnDocument: "after", runValidators: true },
+    ).select("+quotes");
+    if (!created) return next(errorHandler(409, "The request or quote changed. Refresh and try again"));
+    res.status(201).json({ ...created.quotes.id(quote._id).toObject(), serviceRequestRef: job._id });
   } catch (err) {
     next(err);
   }
@@ -329,10 +330,10 @@ export const getPublicProvider = async (req, res, next) => {
 
     if (!profile?.userRef) return next(errorHandler(404, "Provider not found"));
 
-    const completed = await ServiceRequest.countDocuments({
-      assignedProviderRef: profile.userRef?._id,
-      status: "done",
-    });
+    const [completed, rating] = await Promise.all([
+      ServiceRequest.countDocuments({ assignedProviderRef: profile.userRef._id, status: "done" }),
+      readProviderRating(profile.userRef._id),
+    ]);
 
     res.status(200).json({
       _id: profile._id,
@@ -341,8 +342,7 @@ export const getPublicProvider = async (req, res, next) => {
       serviceAreas: profile.serviceAreas,
       bio: profile.bio,
       phone: profile.phone,
-      ratingAvg: profile.ratingAvg,
-      ratingCount: profile.ratingCount,
+      ...rating,
       completedJobs: completed,
       memberSince: profile.createdAt,
     });
