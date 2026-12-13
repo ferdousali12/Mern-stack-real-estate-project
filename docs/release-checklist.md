@@ -26,6 +26,6 @@ Run this checklist on a staging build with separate data and test accounts. Reco
 - [ ] Confirm backup and restore for MongoDB and assets, check migration behavior against representative existing data, and record the rollback target.
 - [ ] Run the [post-deployment checks](runbook.md#post-deployment-checks) and record the evidence for release sign-off.
 
-## Prior local evidence
+## Latest local evidence
 
-The audit passed the production frontend build and 119 marketplace API smoke checks. Lint had three warnings and zero errors. The browser preview timed out, and exchange rates used USD fallback. Recheck the full v1 release with a representative staging deployment.
+See the [13 December 2026 verification record](v1-release-verification.md) for local results and pending staging checks. Use the checklist above for the staging sign-off.

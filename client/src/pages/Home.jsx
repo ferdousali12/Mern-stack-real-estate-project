@@ -241,6 +241,7 @@ export const Home = () => {
   const [listings, setListings] = useState([]);
   const [total, setTotal] = useState(0);
   const [startIndex, setStartIndex] = useState(0);
+  const [retryCount, setRetryCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
@@ -396,7 +397,7 @@ export const Home = () => {
     fetchListings();
 
     return () => controller.abort();
-  }, [filtersKey, startIndex, searchParams, priceCurrency]);
+  }, [filtersKey, startIndex, searchParams, priceCurrency, retryCount]);
 
   const updateFilter = (key) => (event) => {
     const value =
@@ -1004,7 +1005,7 @@ export const Home = () => {
               </p>
               <button
                 type="button"
-                onClick={() => setStartIndex(0)}
+                onClick={() => setRetryCount((count) => count + 1)}
                 className="btn-secondary mt-4"
               >
                 Try again
