@@ -65,6 +65,6 @@ Listing search returns an object with `listings` and `total`. For a healthy loca
 | `PATCH /api/service-requests/:id/status`, `POST /api/service-requests/:id/quotes/:quoteId/accept`, `POST /api/service-requests/:id/review` | The assigned provider can send `status: "done"` to complete accepted work. The requester can then submit one review with a `rating` from 1 to 5 and an optional `comment`. A duplicate review returns `409`. Quote acceptance optionally takes the quote’s `updatedAt` as `reviewedUpdatedAt`. An unavailable or changed quote returns `409`. |
 | `GET /api/tenancy/mine`, `GET /api/tenancy/owned`, `GET /api/tenancy/:id` | Read tenancy records scoped to the requesting account and route. |
 | `POST /api/tenancy`, `PATCH /api/tenancy/:id` | Create or update a tenancy as an eligible property owner or admin. |
-| `POST /api/tenancy/:id/documents`, `DELETE /api/tenancy/:id/documents/:documentId` | Add or remove a document reference. The create route currently accepts JSON `name` and `url`. File storage and private delivery are v1 implementation work. |
+| `POST /api/tenancy/:id/documents`, `GET /api/tenancy/:id/documents/:documentId`, `DELETE /api/tenancy/:id/documents/:documentId` | Landlords share PDF, PNG, or JPG files up to 5 MB using multipart `document` and optional `name`. Tenancy participants can download files as private attachments. Landlords can remove shared files. |
 
 See the [technical plan](TPD.md) for planned API work and the [release checklist](release-checklist.md) for verification.

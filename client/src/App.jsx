@@ -69,6 +69,12 @@ const ProviderProfile = lazy(() =>
 const ServiceRequests = lazy(() =>
   import("./pages/ServiceRequests").then((module) => ({ default: module.ServiceRequests })),
 );
+const Tenancies = lazy(() =>
+  import("./pages/Tenancies").then((module) => ({ default: module.Tenancies })),
+);
+const TenancyDetail = lazy(() =>
+  import("./pages/Tenancies").then((module) => ({ default: module.TenancyDetail })),
+);
 const ProviderJobs = lazy(() =>
   import("./pages/ProviderJobs").then((module) => ({ default: module.ProviderJobs })),
 );
@@ -144,6 +150,8 @@ export default function App() {
                   <Route path="/profile" element={<Profile />} />
                   <Route path="/saved" element={<Saved />} />
                   <Route path="/service-requests" element={<ServiceRequests />} />
+                  <Route path="/tenancies" element={<Tenancies />} />
+                  <Route path="/tenancies/:id" element={<TenancyDetail />} />
                   <Route element={<RequireRole roles={["provider"]} />}>
                     <Route path="/provider/profile" element={<ProviderProfile />} />
                     <Route path="/provider/jobs" element={<ProviderJobs />} />

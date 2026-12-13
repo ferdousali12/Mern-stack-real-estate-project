@@ -76,6 +76,8 @@ const tenancySchema = new mongoose.Schema(
       default: "active",
       index: true,
     },
+    // Older records remain readable without a key. New activations claim it atomically.
+    activeKey: { type: String, unique: true, sparse: true, select: false },
     documents: {
       type: [documentSchema],
       default: [],

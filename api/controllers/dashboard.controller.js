@@ -54,6 +54,7 @@ const listingSummary = (listings) => ({
 const getBuyerSummary = async (user) => {
   const [tenancies, inquiriesSent] = await Promise.all([
     Tenancy.find({ tenantRef: user._id, status: "active" })
+      .select("-documents")
       .populate("listingRef", "name images address location")
       .populate("ownerRef", "username phone"),
     Inquiry.countDocuments({ inquirerRef: user._id }),

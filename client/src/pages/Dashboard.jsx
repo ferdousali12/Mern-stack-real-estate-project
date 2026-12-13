@@ -405,6 +405,7 @@ export function Dashboard() {
               {seller.companyName}
             </span>
           )}
+          <Link to="/tenancies" className="btn-secondary">Tenancies</Link>
         </div>
       </section>
 

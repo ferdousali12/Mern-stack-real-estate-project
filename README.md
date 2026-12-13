@@ -14,7 +14,7 @@ A MERN real-estate app: Express + MongoDB API in `api/`, React + Vite client in 
 | [Release checklist](docs/release-checklist.md) | Staging checks required for the full v1 release. |
 | [Operations runbook](docs/runbook.md) | Deployment, health checks, recovery, and rollback. |
 
-The marketplace and service workflow are implemented through provider onboarding, quote selection, job completion, and customer reviews. Tenancy remains on the v1 plan.
+The marketplace, service workflow, and tenancy management are implemented.
 
 
 ## Setup
@@ -183,7 +183,7 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 - Providers set up their business profile at `/provider/profile`. Admins review submissions in Admin → Providers. The public directory at `/providers` only shows approved profiles for active provider accounts. Profile edits go back through review. Providers can see the rejection reason and resubmit.
 - Customers can submit and track work at `/service-requests`. Approved providers use `/provider/jobs` to see matching work and manage their quotes. The selected provider sees the exact address once assigned.
 - Assigned providers mark jobs complete from Provider jobs. Customers can then leave one rating and optional feedback from My service requests. Public profiles show the aggregate rating, and the customer and assigned provider can read the feedback.
-- Tenancy screens are pending.
+- Property owners manage their rental tenancies at `/tenancies`. Tenants can see their rent schedule and download shared PDFs, PNGs, or JPGs. Files are limited to 5 MB and stored privately in MongoDB. Ended tenancies stay available to their participants.
 - Photo uploads accept up to 10 JPG/PNG/WEBP files of 5 MB each. Files are checked by their actual bytes, not just the extension. Cloudinary is used when `CLOUDINARY_*` is configured; otherwise files are stored in `api/uploads/` (gitignored) and served from `/uploads`. Removed images and deleted listings clean up their stored files. Pasted image URLs still work.
 - Signed-in users can save listings with the heart on cards and detail pages, then review them on `/saved`. Guests are sent to sign in and returned to the listing. Each card shows its save count.
 - Signed-in users can name and save the current property filters from Home. They can reopen or delete searches from the Saved searches view at `/saved?view=searches`. Reopening a search preserves its budget currency.

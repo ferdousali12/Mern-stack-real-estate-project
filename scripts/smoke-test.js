@@ -14,6 +14,8 @@ import ProviderProfile from "../api/model/providerProfile.model.js";
 import ServiceRequest from "../api/model/serviceRequest.model.js";
 import Quote from "../api/model/quote.model.js";
 import Review from "../api/model/review.model.js";
+import Tenancy from "../api/model/tenancy.model.js";
+import TenancyDocument from "../api/model/tenancyDocument.model.js";
 
 const BASE_URL = process.env.API_URL || "http://localhost:3000";
 const MONGO_URI =
@@ -35,6 +37,12 @@ const buyerUser = {
   email: `smoke_buyer_${suffix}@example.com`,
   password,
   role: "buyer",
+};
+const landlordUser = {
+  username: `smoke_landlord_${suffix}`,
+  email: `smoke_landlord_${suffix}@example.com`,
+  password,
+  role: "owner",
 };
 const providerUser = {
   username: `smoke_provider_${suffix}`,
@@ -1644,6 +1652,105 @@ const run = async () => {
   expect("disabled provider accounts are hidden from both public routes",
     res.status === 200 && (await publicProvider()).status === 404 && isListed(await directory()) === false);
 
+  res = await request("/api/auth/signup", { method: "POST", body: landlordUser });
+  const landlordCookie = res.cookie;
+  const rental = await request("/api/listing/create", {
+    method: "POST", cookie: landlordCookie,
+    body: listingPayload({ name: `Smoke Test ${suffix} Tenancy Rental`, type: "rent" }),
+  });
+  const rentalId = rental.data?._id;
+  if (rentalId) createdListingIds.push(rentalId);
+  expect("landlord has an owned rental", rental.status === 201);
+  const year = new Date().getUTCFullYear() + 1;
+  const terms = { listingId: rentalId, tenantEmail: buyerUser.email, rentAmount: 45000,
+    currency: "PKR", dueDay: 1, startDate: `${year}-02-28`, unitLabel: "Unit 4B" };
+  const startTenancy = (fields, cookie = landlordCookie) =>
+    request("/api/tenancy", { method: "POST", cookie, body: { ...terms, ...fields } });
+  res = await startTenancy({}, buyerCookie);
+  expect("tenant role cannot create a tenancy", res.status === 403);
+  res = await startTenancy({ listingId: agencyListingIds[1] });
+  expect("landlord cannot create a tenancy for another account’s property", res.status === 403);
+  res = await startTenancy({ endDate: `${year}-02-27` });
+  expect("tenancy rejects an end date before its start", res.status === 400);
+  const tenancyAttempts = await Promise.all([startTenancy({}), startTenancy({})]);
+  const tenancy = tenancyAttempts.find((item) => item.status === 201)?.data;
+  const tenancyPath = `/api/tenancy/${tenancy?._id}`;
+  expect("landlord can create one active tenancy despite concurrent submissions",
+    tenancyAttempts.map((item) => item.status).sort().join(",") === "201,409");
+  expect("first rent due date falls on or after the tenancy starts",
+    tenancy?.nextRentDue?.startsWith(`${year}-03-01`));
+  res = await request("/api/tenancy/owned", { cookie: landlordCookie });
+  expect("landlord sees their managed tenancy", res.data?.tenancies?.some((item) => item._id === tenancy?._id));
+  res = await request("/api/tenancy/mine", { cookie: buyerCookie });
+  expect("tenant sees their own tenancy", res.data?.tenancies?.some((item) => item._id === tenancy?._id));
+  res = await request(tenancyPath, { cookie: outsiderCookie });
+  expect("unrelated accounts cannot read tenancy records", res.status === 404);
+  res = await request(tenancyPath, { method: "PATCH", cookie: buyerCookie, body: { rentAmount: 1 } });
+  expect("tenant cannot change rent", res.status === 403);
+  res = await request(tenancyPath, { method: "PATCH", cookie: landlordCookie, body: { reviewedUpdatedAt: tenancy?.updatedAt, rentAmount: 46000 } });
+  expect("landlord can update the monthly rent", res.status === 200 && res.data?.rentAmount === 46000);
+  res = await request(tenancyPath, { method: "PATCH", cookie: landlordCookie, body: { reviewedUpdatedAt: "2000-01-01T00:00:00.000Z", rentAmount: 1 } });
+  expect("an outdated tenancy editor cannot overwrite new terms", res.status === 409);
+
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aLyoAAAAASUVORK5CYII=", "base64");
+  const uploadDoc = (cookie, bytes = png) => {
+    const form = new FormData();
+    form.set("name", "House rules");
+    form.set("document", new Blob([bytes], { type: "image/png" }), "rules.png");
+    return fetch(BASE_URL + tenancyPath + "/documents", { method: "POST", headers: { Cookie: cookie }, body: form });
+  };
+  let fileResponse = await uploadDoc(buyerCookie);
+  expect("tenant cannot upload tenancy documents", fileResponse.status === 403);
+  fileResponse = await uploadDoc(landlordCookie, Buffer.from("not a PNG"));
+  expect("file signatures are checked", fileResponse.status === 400);
+  fileResponse = await uploadDoc(landlordCookie, Buffer.alloc(5 * 1024 * 1024 + 1));
+  expect("oversized tenancy documents are rejected", fileResponse.status === 413);
+  fileResponse = await uploadDoc(landlordCookie);
+  const document = await fileResponse.json();
+  expect("landlord shares a private file", fileResponse.status === 201 && document?.available === true && !("data" in document));
+  const documentPath = `${tenancyPath}/documents/${document?._id}`;
+  res = await request(tenancyPath, { cookie: buyerCookie });
+  expect("tenant sees shared document metadata without file bytes",
+    res.data?.documents?.some((item) => item._id === document?._id && !("data" in item) && !("url" in item)));
+  const downloadDoc = (cookie) => fetch(BASE_URL + documentPath, { headers: cookie ? { Cookie: cookie } : {} });
+  let download = await downloadDoc(buyerCookie);
+  expect("tenant downloads the exact file through a private attachment",
+    download.status === 200 && download.headers.get("Cache-Control")?.includes("no-store") &&
+    download.headers.get("Content-Disposition")?.startsWith("attachment") &&
+    png.equals(Buffer.from(await download.arrayBuffer())));
+  expect("guests and unrelated accounts cannot download the file",
+    (await downloadDoc()).status === 401 && (await downloadDoc(outsiderCookie)).status === 404);
+
+  res = await request(tenancyPath, { method: "PATCH", cookie: landlordCookie,
+    body: { status: "ended", endDate: `${year}-05-15` } });
+  expect("landlord can end the tenancy", res.status === 200 && res.data?.status === "ended" && !res.data.nextRentDue);
+  res = await request("/api/tenancy/mine", { cookie: buyerCookie });
+  expect("ended tenancy and shared document stay available to its tenant",
+    res.data?.tenancies?.some((item) => item._id === tenancy?._id && item.status === "ended") &&
+    (await downloadDoc(buyerCookie)).status === 200);
+  const renewed = await startTenancy({});
+  res = await request(`/api/tenancy/${renewed.data?._id}/documents/${document?._id}`, { cookie: buyerCookie });
+  expect("a file cannot be downloaded through another tenancy the user can access",
+    renewed.status === 201 && res.status === 404);
+  res = await request(tenancyPath, { method: "PATCH", cookie: landlordCookie, body: { status: "active" } });
+  expect("an ended tenancy cannot reopen when a renewal is active", res.status === 409);
+
+  const legacyUrl = "https://example.test/previous-rental-document.pdf";
+  await Tenancy.updateOne({ _id: renewed.data?._id }, {
+    $push: { documents: { name: "Previously linked file", url: legacyUrl } },
+  });
+  res = await request(`/api/tenancy/${renewed.data?._id}`, { cookie: buyerCookie });
+  expect("legacy link names remain visible without exposing the URL",
+    res.data?.documents?.some((item) => item.name === "Previously linked file" && item.available === false) &&
+    !JSON.stringify(res.data).includes(legacyUrl));
+  res = await request("/api/dashboard/summary", { cookie: buyerCookie });
+  expect("the dashboard never exposes legacy document URLs", res.status === 200 && !JSON.stringify(res.data).includes(legacyUrl));
+  res = await request(documentPath, { method: "DELETE", cookie: buyerCookie });
+  expect("tenant cannot remove shared documents", res.status === 403);
+  res = await request(documentPath, { method: "DELETE", cookie: landlordCookie });
+  expect("landlord can remove a document and revoke its download",
+    res.status === 200 && (await downloadDoc(buyerCookie)).status === 404);
+
   const savedSearchQuery = "/?beds=2&maxPrice=1500&priceCurrency=USD&sort=price_asc&type=rent";
   const saveSearch = (query) => request("/api/user/saved-searches", {
     method: "POST",
@@ -1797,6 +1904,13 @@ const cleanup = async () => {
     await ProviderProfile.deleteMany({ userRef: { $in: providers.map((provider) => provider._id) } });
     const services = await ServiceRequest.find({ title: `Smoke Service ${suffix}` }).select("_id");
     const serviceIds = services.map((service) => service._id);
+    const landlord = await User.findOne({ email: landlordUser.email }).select("_id");
+    if (landlord) {
+      const managed = await Tenancy.find({ ownerRef: landlord._id }).select("_id");
+      const tenancyIds = managed.map((tenancy) => tenancy._id);
+      await TenancyDocument.deleteMany({ tenancyRef: { $in: tenancyIds } });
+      await Tenancy.deleteMany({ _id: { $in: tenancyIds } });
+    }
     await Review.deleteMany({ serviceRequestRef: { $in: serviceIds } });
     await Quote.deleteMany({ serviceRequestRef: { $in: serviceIds } });
     await ServiceRequest.deleteMany({ _id: { $in: serviceIds } });

@@ -1,140 +1,105 @@
 import { isValidObjectId } from "mongoose";
 import Tenancy from "../model/tenancy.model.js";
+import TenancyDocument from "../model/tenancyDocument.model.js";
 import Listing from "../model/listing.model.js";
 import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
-import { toId } from "../utils/access.js";
+import { findTenancyForUser, toId } from "../utils/access.js";
+import { detectImageType } from "../utils/mediaStorage.js";
 
-const normalizeText = (value) =>
-  typeof value === "string" ? value.trim() : "";
-
+const clean = (value) => typeof value === "string" ? value.trim() : "";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const listingFields = "name address location images";
+const participantFields = "username email phone";
 
-const nextDueDate = (dueDay, startDate) => {
-  const now = new Date();
-  const start = startDate ? new Date(startDate) : now;
-  const day = Math.min(Math.max(Number(dueDay) || 1, 1), 28);
-
-  let due = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), day));
-  if (due < start) {
-    due = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), day));
-  }
-  if (due.getTime() < Date.now()) {
-    due = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, day));
-  }
-  return due;
+const dayOnly = (value) => {
+  const date = new Date(value);
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 };
 
-const withRentDue = (tenancy) => {
-  const payload = tenancy.toObject ? tenancy.toObject() : tenancy;
-  if (tenancy.status === "active") {
-    payload.nextRentDue = nextDueDate(tenancy.dueDay, tenancy.startDate);
+const nextDueDate = (tenancy) => {
+  const from = new Date(Math.max(dayOnly(new Date()), dayOnly(tenancy.startDate)));
+  const day = Math.trunc(Math.min(Math.max(tenancy.dueDay || 1, 1), 28));
+  const due = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), day));
+  if (due < from) due.setUTCMonth(due.getUTCMonth() + 1);
+  return !tenancy.endDate || due <= dayOnly(tenancy.endDate) ? due : undefined;
+};
+
+const withRentDue = (tenancy, shared = []) => {
+  const { documents = [], activeKey: _, ...payload } = tenancy.toObject();
+  const legacy = documents.map(({ _id, name, uploadedAt }) => ({ _id, name, uploadedAt, available: false }));
+  return {
+    ...payload,
+    documents: [...shared, ...legacy],
+    ...(tenancy.status === "active" && { nextRentDue: nextDueDate(tenancy) }),
+  };
+};
+
+const dateValue = (value) => {
+  if (!value) return undefined;
+  if (!(value instanceof Date) && typeof value !== "string") throw errorHandler(400, "Enter valid dates");
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime()) || (/^\d{4}-\d{2}-\d{2}$/.test(value) && date.toISOString().slice(0, 10) !== value)) {
+    throw errorHandler(400, "Enter valid dates");
   }
-  return payload;
+  return date;
 };
 
-const loadTenancy = async (id, user) => {
-  if (!isValidObjectId(id)) return null;
-  const tenancy = await Tenancy.findById(id)
-    .populate("listingRef", "name address location images")
-    .populate("tenantRef", "username email phone")
-    .populate("ownerRef", "username email phone");
-  if (!tenancy) return null;
-
-  const allowed =
-    user.role === "admin" ||
-    toId(tenancy.tenantRef?._id) === toId(user._id) ||
-    toId(tenancy.ownerRef?._id) === toId(user._id);
-
-  return allowed ? tenancy : null;
+const rentalTerms = (input) => {
+  const rentAmount = Number(input.rentAmount);
+  const dueDay = Number(input.dueDay ?? 1);
+  const currency = clean(input.currency).toUpperCase() || "USD";
+  const unitLabel = clean(input.unitLabel);
+  const startDate = dateValue(input.startDate) || dayOnly(new Date());
+  const endDate = dateValue(input.endDate);
+  if (!Number.isFinite(rentAmount) || rentAmount <= 0) throw errorHandler(400, "Monthly rent must be greater than 0");
+  if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 28) throw errorHandler(400, "Choose a rent due day between 1 and 28");
+  if (!/^[A-Z]{3}$/.test(currency)) throw errorHandler(400, "Choose a valid currency");
+  if (unitLabel.length > 120) throw errorHandler(400, "Use up to 120 characters for the unit label");
+  if (endDate && endDate < startDate) throw errorHandler(400, "The end date cannot be before the start date");
+  return { rentAmount, dueDay, currency, unitLabel, startDate, endDate };
 };
+
+const activeKey = (listingRef, tenantRef) => toId(listingRef) + ":" + toId(tenantRef);
+const existingActive = (listingRef, tenantRef) => Tenancy.exists({ listingRef, tenantRef, status: "active" });
+const duplicateError = () => errorHandler(409, "This tenant already has an active tenancy for this property");
 
 export const createTenancy = async (req, res, next) => {
   try {
-    const email = normalizeText(req.body.tenantEmail).toLowerCase();
-    if (!EMAIL_PATTERN.test(email)) {
-      return next(errorHandler(400, "Enter the tenant's account email"));
-    }
-
-    const tenant = await User.findOne({ email });
-    if (!tenant) {
-      return next(
-        errorHandler(
-          404,
-          "No account uses that email yet. Ask the tenant to create a free account first.",
-        ),
-      );
-    }
-    if (toId(tenant._id) === toId(req.user.id)) {
-      return next(errorHandler(400, "You cannot rent to yourself"));
-    }
-
-    if (!isValidObjectId(req.body.listingId)) {
-      return next(errorHandler(400, "Choose one of your properties"));
-    }
-
-    const listing = await Listing.findById(req.body.listingId).select(
-      "name userRef type",
-    );
+    const body = req.body ?? {};
+    if (!isValidObjectId(body.listingId)) return next(errorHandler(400, "Choose one of your rental properties"));
+    const listing = await Listing.findById(body.listingId).select("userRef type");
     if (!listing) return next(errorHandler(404, "Listing not found"));
-
-    if (
-      req.authUser.role !== "admin" &&
-      toId(listing.userRef) !== toId(req.user.id)
-    ) {
+    if (req.authUser.role !== "admin" && toId(listing.userRef) !== req.user.id) {
       return next(errorHandler(403, "You can only rent out your own property"));
     }
+    if (listing.type !== "rent") return next(errorHandler(400, "Only rental listings can have a tenancy"));
 
-    if (listing.type !== "rent") {
-      return next(errorHandler(400, "Only rental listings can have a tenancy"));
-    }
-
-    const rentAmount = Number(req.body.rentAmount);
-    if (!Number.isFinite(rentAmount) || rentAmount <= 0) {
-      return next(errorHandler(400, "Monthly rent must be greater than 0"));
-    }
-
-    const duplicate = await Tenancy.findOne({
-      listingRef: listing._id,
-      tenantRef: tenant._id,
-      status: "active",
-    });
-    if (duplicate) {
-      return next(errorHandler(409, "This tenant already rents this property"));
-    }
+    const email = clean(body.tenantEmail).toLowerCase();
+    if (!EMAIL_PATTERN.test(email)) return next(errorHandler(400, "Enter the tenant’s account email"));
+    const terms = rentalTerms(body);
+    const tenant = await User.findOne({ email, status: { $ne: "disabled" } }).select("_id");
+    if (!tenant) return next(errorHandler(404, "Ask the tenant to create an active account with that email first"));
+    if (toId(tenant._id) === toId(listing.userRef)) return next(errorHandler(400, "You cannot rent to yourself"));
+    await Tenancy.init();
+    if (await existingActive(listing._id, tenant._id)) return next(duplicateError());
 
     const tenancy = await Tenancy.create({
-      tenantRef: tenant._id,
-      ownerRef: listing.userRef,
-      listingRef: listing._id,
-      unitLabel: normalizeText(req.body.unitLabel) || undefined,
-      rentAmount,
-      currency:
-        normalizeText(req.body.currency).toUpperCase().slice(0, 3) || "USD",
-      dueDay: Math.min(Math.max(Number(req.body.dueDay) || 1, 1), 28),
-      startDate: req.body.startDate ? new Date(req.body.startDate) : new Date(),
-      endDate: req.body.endDate ? new Date(req.body.endDate) : undefined,
+      ...terms, listingRef: listing._id, ownerRef: listing.userRef, tenantRef: tenant._id,
+      activeKey: activeKey(listing._id, tenant._id),
     });
-
     res.status(201).json(withRentDue(tenancy));
   } catch (err) {
-    next(err);
+    next(err.code === 11000 ? duplicateError() : err);
   }
 };
 
 export const getMyTenancies = async (req, res, next) => {
   try {
-    const tenancies = await Tenancy.find({
-      tenantRef: req.user.id,
-      status: "active",
-    })
-      .sort({ createdAt: -1 })
-      .populate("listingRef", "name address location images")
-      .populate("ownerRef", "username email phone");
-
-    res.status(200).json({
-      tenancies: tenancies.map((tenancy) => withRentDue(tenancy)),
-    });
+    const tenancies = await Tenancy.find({ tenantRef: req.user.id })
+      .sort({ status: 1, createdAt: -1 }).select("-documents")
+      .populate("listingRef", listingFields).populate("ownerRef", participantFields);
+    res.status(200).json({ tenancies: tenancies.map((tenancy) => withRentDue(tenancy)) });
   } catch (err) {
     next(err);
   }
@@ -143,13 +108,9 @@ export const getMyTenancies = async (req, res, next) => {
 export const getOwnedTenancies = async (req, res, next) => {
   try {
     const tenancies = await Tenancy.find({ ownerRef: req.user.id })
-      .sort({ status: 1, createdAt: -1 })
-      .populate("listingRef", "name address location images")
-      .populate("tenantRef", "username email phone");
-
-    res.status(200).json({
-      tenancies: tenancies.map((tenancy) => withRentDue(tenancy)),
-    });
+      .sort({ status: 1, createdAt: -1 }).select("-documents")
+      .populate("listingRef", listingFields).populate("tenantRef", participantFields);
+    res.status(200).json({ tenancies: tenancies.map((tenancy) => withRentDue(tenancy)) });
   } catch (err) {
     next(err);
   }
@@ -157,12 +118,33 @@ export const getOwnedTenancies = async (req, res, next) => {
 
 export const getTenancy = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user.id).select("role");
-    if (!user) return next(errorHandler(401, "Your session is invalid"));
-
-    const tenancy = await loadTenancy(req.params.id, user);
+    const tenancy = await findTenancyForUser(req.params.id, req.authUser);
     if (!tenancy) return next(errorHandler(404, "Tenancy not found"));
-    res.status(200).json(withRentDue(tenancy));
+    await tenancy.populate([
+      { path: "listingRef", select: listingFields },
+      { path: "tenantRef", select: participantFields },
+      { path: "ownerRef", select: participantFields },
+    ]);
+    const documents = await TenancyDocument.find({ tenancyRef: tenancy._id })
+      .sort({ createdAt: -1 }).select("name contentType createdAt").lean();
+    const shared = documents.map(({ _id, name, contentType, createdAt }) => ({
+      _id, name, contentType, uploadedAt: createdAt, available: true,
+    }));
+    res.status(200).json(withRentDue(tenancy, shared));
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const requireTenancyManager = async (req, res, next) => {
+  try {
+    if (!isValidObjectId(req.params.id)) return next(errorHandler(404, "Tenancy not found"));
+    const query = { _id: req.params.id };
+    if (req.authUser.role !== "admin") query.ownerRef = req.user.id;
+    const tenancy = await Tenancy.findOne(query);
+    if (!tenancy) return next(errorHandler(404, "Tenancy not found"));
+    req.managedTenancy = tenancy;
+    next();
   } catch (err) {
     next(err);
   }
@@ -170,81 +152,72 @@ export const getTenancy = async (req, res, next) => {
 
 export const updateTenancy = async (req, res, next) => {
   try {
-    if (!isValidObjectId(req.params.id)) {
-      return next(errorHandler(404, "Tenancy not found"));
+    const tenancy = req.managedTenancy;
+    const { status: requestedStatus = tenancy.status, reviewedUpdatedAt, ...changes } = req.body ?? {};
+    const status = clean(requestedStatus).toLowerCase();
+    if (!["active", "ended"].includes(status)) return next(errorHandler(400, "Choose active or ended"));
+    if (reviewedUpdatedAt !== undefined && reviewedUpdatedAt !== tenancy.updatedAt?.toISOString()) {
+      return next(errorHandler(409, "The tenancy changed. Reload it before saving again"));
     }
+    const { endDate, ...terms } = rentalTerms({ ...tenancy.toObject(), ...changes });
+    const set = { ...terms, status };
+    const unset = {};
+    if (endDate) set.endDate = endDate;
+    else unset.endDate = 1;
 
-    const tenancy = await Tenancy.findById(req.params.id);
-    if (!tenancy) return next(errorHandler(404, "Tenancy not found"));
-
-    if (
-      req.authUser.role !== "admin" &&
-      toId(tenancy.ownerRef) !== toId(req.user.id)
-    ) {
-      return next(errorHandler(403, "Only the property owner can edit this"));
+    if (status === "active" && tenancy.status === "ended") {
+      await Tenancy.init();
+      if (await existingActive(tenancy.listingRef, tenancy.tenantRef)) return next(duplicateError());
+      set.activeKey = activeKey(tenancy.listingRef, tenancy.tenantRef);
     }
+    if (status === "ended") unset.activeKey = 1;
 
-    if (req.body.rentAmount !== undefined) {
-      const rentAmount = Number(req.body.rentAmount);
-      if (!Number.isFinite(rentAmount) || rentAmount <= 0) {
-        return next(errorHandler(400, "Monthly rent must be greater than 0"));
-      }
-      tenancy.rentAmount = rentAmount;
-    }
-
-    if (req.body.currency !== undefined) {
-      tenancy.currency =
-        normalizeText(req.body.currency).toUpperCase().slice(0, 3) || "USD";
-    }
-
-    if (req.body.dueDay !== undefined) {
-      tenancy.dueDay = Math.min(Math.max(Number(req.body.dueDay) || 1, 1), 28);
-    }
-
-    if (req.body.unitLabel !== undefined) {
-      tenancy.unitLabel = normalizeText(req.body.unitLabel) || undefined;
-    }
-
-    if (req.body.endDate !== undefined) {
-      tenancy.endDate = req.body.endDate ? new Date(req.body.endDate) : undefined;
-    }
-
-    if (req.body.status !== undefined) {
-      const status = normalizeText(req.body.status).toLowerCase();
-      if (!["active", "ended"].includes(status)) {
-        return next(errorHandler(400, "Status must be active or ended"));
-      }
-      tenancy.status = status;
-    }
-
-    await tenancy.save();
-    res.status(200).json(withRentDue(tenancy));
+    const updated = await Tenancy.findOneAndUpdate(
+      { _id: tenancy._id, updatedAt: tenancy.updatedAt },
+      { $set: set, $unset: unset },
+      { returnDocument: "after", runValidators: true },
+    );
+    if (!updated) return next(errorHandler(409, "The tenancy changed. Reload it before saving again"));
+    res.status(200).json(withRentDue(updated));
   } catch (err) {
-    next(err);
+    next(err.code === 11000 ? duplicateError() : err);
   }
 };
 
 export const addTenancyDocument = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user.id).select("role");
-    if (!user) return next(errorHandler(401, "Your session is invalid"));
-
-    const tenancy = await loadTenancy(req.params.id, user);
-    if (!tenancy) return next(errorHandler(404, "Tenancy not found"));
-
-    const name = normalizeText(req.body.name);
-    const url = normalizeText(req.body.url);
-    if (!name || !url) {
-      return next(errorHandler(400, "Document name and link are required"));
+    const file = req.file;
+    if (!file?.buffer?.length) return next(errorHandler(400, "Choose a PDF, PNG, or JPG document"));
+    const bytes = file.buffer;
+    const isPdf = bytes.subarray(0, 5).toString() === "%PDF-";
+    const type = isPdf ? { mime: "application/pdf", ext: "pdf" } : detectImageType(bytes);
+    if (!type || !["pdf", "png", "jpg"].includes(type.ext)) {
+      return next(errorHandler(400, "Choose a valid PDF, PNG, or JPG document"));
     }
 
-    if (!/^https?:\/\//i.test(url) && !url.startsWith("/")) {
-      return next(errorHandler(400, "Document link must be a web address"));
-    }
+    const name = clean(req.body?.name) || clean(file.originalname);
+    if (!name || name.length > 160) return next(errorHandler(400, "Use a document name of up to 160 characters"));
+    const filename = (name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").replace(/\.(pdf|png|jpe?g)$/i, "") || "document") + "." + type.ext;
+    const document = await TenancyDocument.create({
+      tenancyRef: req.managedTenancy._id, name, filename, contentType: type.mime, data: bytes,
+    });
+    res.status(201).json({
+      _id: document._id, name: document.name, contentType: document.contentType, uploadedAt: document.createdAt, available: true,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
 
-    tenancy.documents.push({ name, url });
-    await tenancy.save();
-    res.status(201).json(tenancy);
+export const downloadTenancyDocument = async (req, res, next) => {
+  try {
+    if (!isValidObjectId(req.params.documentId)) return next(errorHandler(404, "Document not found"));
+    const tenancy = await findTenancyForUser(req.params.id, req.authUser);
+    if (!tenancy) return next(errorHandler(404, "Document not found"));
+    const file = await TenancyDocument.findOne({ _id: req.params.documentId, tenancyRef: tenancy._id }).select("+data");
+    if (!file) return next(errorHandler(404, "Document not found"));
+    res.set({ "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+    res.attachment(file.filename).type(file.contentType).send(Buffer.from(file.data));
   } catch (err) {
     next(err);
   }
@@ -252,25 +225,17 @@ export const addTenancyDocument = async (req, res, next) => {
 
 export const removeTenancyDocument = async (req, res, next) => {
   try {
-    if (!isValidObjectId(req.params.id)) {
-      return next(errorHandler(404, "Tenancy not found"));
+    const { documentId } = req.params;
+    if (!isValidObjectId(documentId)) return next(errorHandler(404, "Document not found"));
+    const tenancyRef = req.managedTenancy._id;
+    const file = await TenancyDocument.deleteOne({ _id: documentId, tenancyRef });
+    if (!file.deletedCount) {
+      const legacy = await Tenancy.updateOne({ _id: tenancyRef, "documents._id": documentId }, {
+        $pull: { documents: { _id: documentId } },
+      });
+      if (!legacy.matchedCount) return next(errorHandler(404, "Document not found"));
     }
-
-    const tenancy = await Tenancy.findById(req.params.id);
-    if (!tenancy) return next(errorHandler(404, "Tenancy not found"));
-
-    if (
-      req.authUser.role !== "admin" &&
-      toId(tenancy.ownerRef) !== toId(req.user.id)
-    ) {
-      return next(errorHandler(403, "Only the property owner can remove files"));
-    }
-
-    tenancy.documents = tenancy.documents.filter(
-      (document) => toId(document._id) !== toId(req.params.documentId),
-    );
-    await tenancy.save();
-    res.status(200).json(tenancy);
+    res.status(200).json({ success: true });
   } catch (err) {
     next(err);
   }

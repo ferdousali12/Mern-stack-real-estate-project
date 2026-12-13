@@ -12,7 +12,7 @@ The React and Vite client runs in `client/`. It calls the Express API under `/ap
 | Discovery and listings | `client/src/pages/Home.jsx`, `Listing.jsx`, and `CreateListing.jsx`. The listing API stores structured location, coordinates, original currency, and a USD price for comparison. |
 | Agencies, leads, and reports | `Company`, `CompanyInvite`, `Inquiry`, and `Report` models. Membership and the company role affect workspace actions. Public company results require approval. |
 | Providers and services | Provider signup leads to `/provider/profile`, admin review is under `/admin?tab=providers`, and approved profiles appear at `/providers`. Customers use `/service-requests` and providers use `/provider/jobs`. Quote writes and assignment share the `ServiceRequest` document so concurrent actions are atomic on standalone MongoDB as well. Older quotes are read from `Quote` and copied into their request on the first write. |
-| Tenancy | `Tenancy` binds a rental listing to a tenant and landlord and stores document references. Authorization helpers and API routes exist. Client journeys and private file delivery need verification. |
+| Tenancy | `Tenancy` binds a rental listing to a tenant and landlord. `TenancyDocument` stores private file bytes separately from tenancy metadata. The authenticated download checks the tenancy participant and document ownership before reading bytes. |
 | Integrations | Leaflet and configurable map/geocoder providers, cached exchange rates, optional SMTP inquiry notifications, and optional Cloudinary listing media. |
 
 ## Technical decisions
@@ -29,7 +29,7 @@ The React and Vite client runs in `client/`. It calls the Express API under `/ap
 
 1. **Marketplace and account gaps.** Company-owner route access, saved searches, and email password reset are implemented. Saved searches reuse the Home filter URL and preserve the budget currency when reopened. Reset tokens are stored as hashes, expire after 30 minutes, and are consumed in the same database update that changes the password and revokes earlier sessions. Verify password reset delivery through the staging SMTP provider.
 2. **Service-provider and request interfaces.** Provider onboarding, the public directory, customer requests, quoting, assignment, completion, and reviews are implemented. The API smoke suite covers competing quote acceptance, completion permissions, and duplicate review prevention. The unique index on `Review.serviceRequestRef` enforces one review per job.
-3. **Tenancy interfaces and documents.** Add landlord and tenant views based on their respective API queries. Validate property ownership and tenancy membership through normal API entry points. Cover document visibility, replacement or removal, and retention under the approved policy.
+3. **Tenancy interfaces and documents.** The `/tenancies` workspace separates managed and rented properties. The API enforces listing ownership for creation, tenancy membership for reads, and landlord permissions for file changes. Legacy document links remain identifiable by name and need a private re-upload. Ended tenancies retain shared files.
 4. **Staging and release.** Exercise real SMTP, uploads and file retention, rate refresh, secure cookies over HTTPS, and startup migrations against appropriate staging data. Run the [release checklist](release-checklist.md) before public launch.
 
 ## Verification and compatibility

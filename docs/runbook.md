@@ -33,7 +33,7 @@ The API currently listens on port 3000 and the built client is produced in `clie
 
 ## Back up and roll back
 
-1. Back up MongoDB and local or provider-managed assets under the agreed retention schedule. Test recovery in an isolated environment, including private document access checks where applicable.
+1. Back up MongoDB and local or provider-managed assets under the agreed retention schedule. MongoDB backups now include private tenancy documents. Test recovery in an isolated environment, including document access for the landlord and tenant and denial for an unrelated account.
 2. If a release fails, capture the failing request, time, and commit. Return the client and API to the last known working release if the existing database and asset state are compatible.
 3. If a migration made rollback unsafe, preserve the current data and confirm the recovery plan with the operator before restoring. Identify which writes since the backup could be lost.
 4. Repeat the post-deployment checks, then record the incident and the verified recovery point.
