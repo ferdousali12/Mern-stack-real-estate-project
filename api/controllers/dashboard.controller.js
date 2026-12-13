@@ -4,7 +4,7 @@ import Inquiry from "../model/inquiry.model.js";
 import Company from "../model/company.model.js";
 import ProviderProfile from "../model/providerProfile.model.js";
 import ServiceRequest from "../model/serviceRequest.model.js";
-import Quote from "../model/quote.model.js";
+import { findProviderQuotes } from "../utils/serviceQuotes.js";
 import Review from "../model/review.model.js";
 import Tenancy from "../model/tenancy.model.js";
 import Report from "../model/report.model.js";
@@ -207,7 +207,7 @@ const getProviderSummary = async (user) => {
         assignedProviderRef: user._id,
         status: "done",
       }),
-      Quote.countDocuments({ providerRef: user._id, status: "pending" }),
+      findProviderQuotes(user._id, true),
       Review.countDocuments({ providerRef: user._id }),
     ]);
 

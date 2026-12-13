@@ -14,7 +14,7 @@ A MERN real-estate app: Express + MongoDB API in `api/`, React + Vite client in 
 | [Release checklist](docs/release-checklist.md) | Staging checks required for the full v1 release. |
 | [Operations runbook](docs/runbook.md) | Deployment, health checks, recovery, and rollback. |
 
-The marketplace and service-provider onboarding are implemented. Service requests, quotes, and tenancy have backend routes and their user-facing flows are planned for v1.
+The marketplace, provider onboarding, service requests, and quote selection are implemented. Tenancy and the service completion and review screens remain on the v1 plan.
 
 
 ## Setup
@@ -181,7 +181,8 @@ The map and address search work with no keys: OpenStreetMap tiles and Nominatim 
 - Company workspace: one company per owner. Owners and managers can invite teammates by email (a 7-day link/code, also consumed automatically on signup or signin), change roles, or remove people. All agency members see the shared inbox and agency listings; only owners/managers can reassign a lead, and agents see "Assigned to <name>" read-only. Each inquiry has one assignee and a log of who changed it, when, and from/to whom. Companies are public at `/company/:slug` after admin approval and can be used as a search filter on Home (`?company=<slug>`).
 - Listing reports: any visitor can report a listing with a reason and an optional note. Signed-in users can report each listing once; guests are rate-limited. Admins review reports in Admin → Reports and can mark reviewing, hide the listing, dismiss the report, resolve it, or ban the poster; every action is logged with the admin name and note.
 - Providers set up their business profile at `/provider/profile`. Admins review submissions in Admin → Providers. The public directory at `/providers` only shows approved profiles for active provider accounts. Profile edits go back through review. Providers can see the rejection reason and resubmit.
-- Service requests, quotes, and tenancy are **backend only, UI pending**.
+- Customers can submit and track work at `/service-requests`. Approved providers use `/provider/jobs` to see matching work and manage their quotes. The selected provider sees the exact address once assigned.
+- Tenancy and the service completion and review screens are pending.
 - Photo uploads accept up to 10 JPG/PNG/WEBP files of 5 MB each. Files are checked by their actual bytes, not just the extension. Cloudinary is used when `CLOUDINARY_*` is configured; otherwise files are stored in `api/uploads/` (gitignored) and served from `/uploads`. Removed images and deleted listings clean up their stored files. Pasted image URLs still work.
 - Signed-in users can save listings with the heart on cards and detail pages, then review them on `/saved`. Guests are sent to sign in and returned to the listing. Each card shows its save count.
 - Signed-in users can name and save the current property filters from Home. They can reopen or delete searches from the Saved searches view at `/saved?view=searches`. Reopening a search preserves its budget currency.

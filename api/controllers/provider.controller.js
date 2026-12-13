@@ -1,4 +1,4 @@
-import { isValidObjectId } from "mongoose";
+import { isValidObjectId, Types } from "mongoose";
 import ProviderProfile, {
   SERVICE_CATEGORIES,
 } from "../model/providerProfile.model.js";
@@ -9,6 +9,8 @@ import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
 import { getProviderProfile, toId } from "../utils/access.js";
 import { normalizePhone } from "../utils/phone.js";
+import { isSupportedCurrency } from "../utils/listingConstants.js";
+import { findProviderQuotes, initializeRequestQuotes, OPEN_REQUEST_STATUSES, quotesByRequest } from "../utils/serviceQuotes.js";
 
 const normalizeText = (value) =>
   typeof value === "string" ? value.trim() : "";
@@ -25,7 +27,7 @@ const normalizeList = (value, max = 20) => {
 };
 
 const APPROVAL_STATUSES = ["pending", "approved", "rejected"];
-const JOB_STATUSES = ["open", "quoted"];
+const escapeRegex = (value) => value.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
 const publicProviderAccount = { role: "provider", status: { $ne: "disabled" } };
 
 export const refreshProviderRating = async (providerRef) => {
@@ -137,14 +139,14 @@ export const listProviderJobs = async (req, res, next) => {
     }
 
     const query = {
-      status: { $in: JOB_STATUSES },
+      status: { $in: OPEN_REQUEST_STATUSES },
       category: { $in: profile.categories },
       requesterRef: { $ne: req.user.id },
     };
 
     if (profile.serviceAreas.length > 0) {
       query.$or = [
-        { city: { $in: profile.serviceAreas } },
+        { city: { $in: profile.serviceAreas.map((area) => new RegExp("^" + escapeRegex(area) + "$", "i")) } },
         { city: { $in: [null, ""] } },
       ];
     }
@@ -153,23 +155,20 @@ export const listProviderJobs = async (req, res, next) => {
       .sort({ urgency: -1, createdAt: -1 })
       .limit(50)
       .select(
-        "category title description urgency city preferredDate status createdAt photos",
+        "category title description urgency city preferredDate status createdAt photos +quotes",
       );
 
-    const quotes = await Quote.find({
-      providerRef: req.user.id,
-      serviceRequestRef: { $in: jobs.map((job) => job._id) },
-    }).select("serviceRequestRef amount currency status");
 
-    const quoteMap = new Map(
-      quotes.map((quote) => [toId(quote.serviceRequestRef), quote]),
-    );
-
+    const lookup = await quotesByRequest(jobs);
     res.status(200).json({
-      jobs: jobs.map((job) => ({
-        ...job.toObject(),
-        myQuote: quoteMap.get(toId(job._id)) || null,
-      })),
+      jobs: jobs.map((job) => {
+        const { quotes: _, ...details } = job.toObject();
+        const myQuote = lookup.get(toId(job._id)).find((quote) => toId(quote.providerRef) === req.user.id);
+        return { ...details, myQuote: myQuote ? {
+          _id: myQuote._id, amount: myQuote.amount, currency: myQuote.currency,
+          message: myQuote.message, status: myQuote.status,
+        } : null };
+      }),
       pendingApproval: false,
     });
   } catch (err) {
@@ -210,11 +209,7 @@ export const listProviderAssignments = async (req, res, next) => {
 
 export const listProviderQuotes = async (req, res, next) => {
   try {
-    const quotes = await Quote.find({ providerRef: req.user.id })
-      .sort({ createdAt: -1 })
-      .limit(50)
-      .populate("serviceRequestRef", "title category status city createdAt");
-
+    const quotes = await findProviderQuotes(req.user.id);
     res.status(200).json({ quotes });
   } catch (err) {
     next(err);
@@ -236,100 +231,85 @@ export const listProviderReviews = async (req, res, next) => {
 
 export const createQuote = async (req, res, next) => {
   try {
-    if (!isValidObjectId(req.params.id)) {
-      return next(errorHandler(404, "Request not found"));
-    }
-
+    if (!isValidObjectId(req.params.id)) return next(errorHandler(404, "Request not found"));
     const profile = await getProviderProfile(req.user.id);
     if (!profile || profile.approvalStatus !== "approved") {
       return next(errorHandler(403, "Your service profile is not approved yet"));
     }
-
-    const job = await ServiceRequest.findById(req.params.id);
+    const job = await ServiceRequest.findById(req.params.id).select("+quotes");
     if (!job) return next(errorHandler(404, "Request not found"));
-
-    if (toId(job.requesterRef) === toId(req.user.id)) {
+    if (toId(job.requesterRef) === req.user.id) {
       return next(errorHandler(403, "You cannot quote on your own request"));
     }
-
-    if (!["open", "quoted"].includes(job.status)) {
-      return next(errorHandler(400, "This request is no longer accepting quotes"));
+    if (!OPEN_REQUEST_STATUSES.includes(job.status)) {
+      return next(errorHandler(409, "This request is no longer accepting quotes"));
+    }
+    if (!profile.categories.includes(job.category) ||
+        (job.city && profile.serviceAreas.length &&
+         !profile.serviceAreas.some((area) => area.toLowerCase() === job.city.toLowerCase()))) {
+      return next(errorHandler(403, "This request is outside your service categories or areas"));
     }
 
-    if (!profile.categories.includes(job.category)) {
-      return next(errorHandler(403, "This job is outside your service categories"));
+    const amount = Number(req.body?.amount);
+    const currency = normalizeText(req.body?.currency).toUpperCase() || "USD";
+    const message = normalizeText(req.body?.message);
+    if (!Number.isFinite(amount) || amount <= 0 || !isSupportedCurrency(currency) || message.length > 2000) {
+      return next(errorHandler(400, "Enter a positive amount, a supported currency, and a message of up to 2,000 characters"));
     }
 
-    const amount = Number(req.body.amount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return next(errorHandler(400, "Enter a quote amount greater than 0"));
+    await initializeRequestQuotes(job);
+    const open = { _id: job._id, status: { $in: OPEN_REQUEST_STATUSES } };
+    const pending = { providerRef: req.user.id, status: "pending" };
+    const timestamp = new Date();
+    const edited = await ServiceRequest.findOneAndUpdate(
+      { ...open, quotes: { $elemMatch: pending } },
+      { $set: { "quotes.$.amount": amount, "quotes.$.currency": currency, "quotes.$.message": message,
+        "quotes.$.updatedAt": timestamp, status: "quoted" } },
+      { returnDocument: "after", runValidators: true },
+    ).select("+quotes");
+    if (edited) {
+      const quote = edited.quotes.find((item) => toId(item.providerRef) === req.user.id);
+      return res.status(200).json({ ...quote.toObject(), serviceRequestRef: job._id });
     }
 
-    const existing = await Quote.findOne({
-      serviceRequestRef: job._id,
-      providerRef: req.user.id,
-    });
-
-    if (existing && existing.status !== "pending") {
-      return next(errorHandler(400, "You cannot change a decided quote"));
-    }
-
-    const quote = await Quote.findOneAndUpdate(
-      { serviceRequestRef: job._id, providerRef: req.user.id },
-      {
-        $set: {
-          amount,
-          currency: normalizeText(req.body.currency).toUpperCase() || "USD",
-          message: normalizeText(req.body.message),
-        },
-        $setOnInsert: { status: "pending" },
-      },
-      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+    const quote = { _id: new Types.ObjectId(), ...pending, amount, currency, message,
+      createdAt: timestamp, updatedAt: timestamp };
+    const result = await ServiceRequest.updateOne(
+      { ...open, "quotes.providerRef": { $ne: req.user.id } },
+      { $push: { quotes: quote }, $set: { status: "quoted" } },
+      { runValidators: true },
     );
-
-    if (job.status === "open") {
-      job.status = "quoted";
-      await job.save();
-    }
-
-    res.status(existing ? 200 : 201).json(quote);
+    if (!result.matchedCount) return next(errorHandler(409, "The request or quote changed. Refresh and try again"));
+    res.status(201).json({ ...quote, serviceRequestRef: job._id });
   } catch (err) {
-    if (err.code === 11000) {
-      return next(errorHandler(409, "You already quoted on this request"));
-    }
     next(err);
   }
 };
 
 export const withdrawQuote = async (req, res, next) => {
   try {
-    if (!isValidObjectId(req.params.id)) {
-      return next(errorHandler(404, "Quote not found"));
+    if (!isValidObjectId(req.params.id)) return next(errorHandler(404, "Quote not found"));
+    const ownQuote = { _id: req.params.id, providerRef: req.user.id };
+    let request = await ServiceRequest.findOne({ quotes: { $elemMatch: ownQuote } }).select("+quotes");
+    if (!request) {
+      const legacy = await Quote.findOne(ownQuote).select("serviceRequestRef");
+      if (legacy) {
+        request = await ServiceRequest.findOne({ _id: legacy.serviceRequestRef, quotes: { $exists: false } }).select("+quotes");
+      }
+      if (!request) return next(errorHandler(404, "Quote not found"));
     }
-
-    const quote = await Quote.findOne({
-      _id: req.params.id,
-      providerRef: req.user.id,
-    });
-
-    if (!quote) return next(errorHandler(404, "Quote not found"));
-    if (quote.status !== "pending") {
-      return next(errorHandler(400, "A decided quote cannot be withdrawn"));
-    }
-
-    await quote.deleteOne();
-
-    const remaining = await Quote.countDocuments({
-      serviceRequestRef: quote.serviceRequestRef,
-      status: "pending",
-    });
-    if (remaining === 0) {
-      await ServiceRequest.updateOne(
-        { _id: quote.serviceRequestRef, status: "quoted" },
-        { $set: { status: "open" } },
-      );
-    }
-
+    await initializeRequestQuotes(request);
+    const quoteId = new Types.ObjectId(req.params.id);
+    const result = await ServiceRequest.updateOne(
+      { _id: request._id, status: { $in: OPEN_REQUEST_STATUSES },
+        quotes: { $elemMatch: { ...ownQuote, status: "pending" } } },
+      [
+        { $set: { quotes: { $filter: { input: "$quotes", as: "quote", cond: { $ne: ["$$quote._id", quoteId] } } } } },
+        { $set: { status: { $cond: [{ $in: ["pending", "$quotes.status"] }, "quoted", "open"] } } },
+      ],
+      { updatePipeline: true },
+    );
+    if (!result.matchedCount) return next(errorHandler(409, "A decided or unavailable quote cannot be withdrawn"));
     res.status(200).json({ success: true });
   } catch (err) {
     next(err);

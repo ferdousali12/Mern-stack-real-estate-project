@@ -66,6 +66,12 @@ const PublicCompany = lazy(() =>
 const ProviderProfile = lazy(() =>
   import("./pages/ProviderProfile").then((module) => ({ default: module.ProviderProfile })),
 );
+const ServiceRequests = lazy(() =>
+  import("./pages/ServiceRequests").then((module) => ({ default: module.ServiceRequests })),
+);
+const ProviderJobs = lazy(() =>
+  import("./pages/ProviderJobs").then((module) => ({ default: module.ProviderJobs })),
+);
 const ProviderDirectory = lazy(() =>
   import("./pages/Providers").then((module) => ({ default: module.ProviderDirectory })),
 );
@@ -137,8 +143,10 @@ export default function App() {
                   <Route path="/company/join" element={<CompanyJoin />} />
                   <Route path="/profile" element={<Profile />} />
                   <Route path="/saved" element={<Saved />} />
+                  <Route path="/service-requests" element={<ServiceRequests />} />
                   <Route element={<RequireRole roles={["provider"]} />}>
                     <Route path="/provider/profile" element={<ProviderProfile />} />
+                    <Route path="/provider/jobs" element={<ProviderJobs />} />
                   </Route>
                   <Route
                     element={<RequireRole roles={["agent", "owner", "company"]} />}

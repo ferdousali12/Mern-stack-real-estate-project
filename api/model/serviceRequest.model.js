@@ -1,6 +1,14 @@
 import mongoose from "mongoose";
 import { SERVICE_CATEGORIES } from "./providerProfile.model.js";
 
+const requestQuoteSchema = new mongoose.Schema({
+  providerRef: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+  amount: { type: Number, required: true, min: 0 },
+  currency: { type: String, default: "USD" },
+  message: { type: String, maxlength: 2000 },
+  status: { type: String, enum: ["pending", "accepted", "declined"], default: "pending" },
+}, { timestamps: true });
+
 const serviceRequestSchema = new mongoose.Schema(
   {
     requesterRef: {
@@ -52,6 +60,8 @@ const serviceRequestSchema = new mongoose.Schema(
       ref: "User",
       index: true,
     },
+    // Missing on older requests, whose quotes are still in the legacy collection.
+    quotes: { type: [requestQuoteSchema], default: undefined, select: false },
     city: {
       type: String,
       trim: true,

@@ -1,12 +1,13 @@
-import { isValidObjectId } from "mongoose";
+import { isValidObjectId, Types } from "mongoose";
 import ServiceRequest from "../model/serviceRequest.model.js";
-import Quote from "../model/quote.model.js";
+import User from "../model/user.model.js";
 import Review from "../model/review.model.js";
 import Tenancy from "../model/tenancy.model.js";
-import { SERVICE_CATEGORIES } from "../model/providerProfile.model.js";
+import ProviderProfile, { SERVICE_CATEGORIES } from "../model/providerProfile.model.js";
 import { errorHandler } from "../error.js";
 import { getProviderProfile, toId } from "../utils/access.js";
 import { refreshProviderRating } from "./provider.controller.js";
+import { initializeRequestQuotes, OPEN_REQUEST_STATUSES, quotesByRequest } from "../utils/serviceQuotes.js";
 
 const normalizeText = (value) =>
   typeof value === "string" ? value.trim() : "";
@@ -20,19 +21,31 @@ const normalizePhotos = (value) => {
   return source.map((item) => normalizeText(item)).filter(Boolean).slice(0, 8);
 };
 
-const publicQuote = (quote) => ({
-  _id: quote._id,
-  amount: quote.amount,
-  currency: quote.currency,
-  message: quote.message,
-  status: quote.status,
-  createdAt: quote.createdAt,
-  provider: quote.providerRef,
-});
+
+const describeQuotes = async (quotes) => {
+  const ids = quotes.map((quote) => quote.providerRef);
+  const [accounts, profiles] = await Promise.all([
+    User.find({ _id: { $in: ids } }).select("username role status").lean(),
+    ProviderProfile.find({ userRef: { $in: ids } }).select("userRef businessName approvalStatus").lean(),
+  ]);
+  const accountById = new Map(accounts.map((account) => [toId(account._id), account]));
+  const profileById = new Map(profiles.map((profile) => [toId(profile.userRef), profile]));
+  return quotes.map((quote) => {
+    const account = accountById.get(toId(quote.providerRef));
+    const profile = profileById.get(toId(quote.providerRef));
+    return {
+      _id: quote._id, amount: quote.amount, currency: quote.currency, message: quote.message,
+      status: quote.status, createdAt: quote.createdAt, updatedAt: quote.updatedAt,
+      provider: account && { _id: account._id, username: account.username, businessName: profile?.businessName },
+      available: quote.status === "pending" && account?.role === "provider" &&
+        account.status !== "disabled" && profile?.approvalStatus === "approved",
+    };
+  });
+};
 
 export const createServiceRequest = async (req, res, next) => {
   try {
-    const category = normalizeText(req.body.category).toLowerCase();
+    const category = normalizeText(req.body?.category).toLowerCase();
     if (!SERVICE_CATEGORIES.includes(category)) {
       return next(errorHandler(400, "Choose a service category"));
     }
@@ -41,6 +54,14 @@ export const createServiceRequest = async (req, res, next) => {
     const description = normalizeText(req.body.description);
     if (!title || !description) {
       return next(errorHandler(400, "Title and description are required"));
+    }
+
+    if (title.length > 160 || description.length > 4000 || normalizeText(req.body.address).length > 400) {
+      return next(errorHandler(400, "Use up to 160 characters for the title, 4,000 for the description, and 400 for the address"));
+    }
+    const preferredDate = req.body.preferredDate ? new Date(req.body.preferredDate) : undefined;
+    if (preferredDate && Number.isNaN(preferredDate.getTime())) {
+      return next(errorHandler(400, "Enter a valid preferred date"));
     }
 
     let tenancy = null;
@@ -75,9 +96,8 @@ export const createServiceRequest = async (req, res, next) => {
       urgency,
       city: normalizeText(req.body.city) || undefined,
       address: normalizeText(req.body.address) || undefined,
-      preferredDate: req.body.preferredDate
-        ? new Date(req.body.preferredDate)
-        : undefined,
+      preferredDate,
+      quotes: [],
       photos: normalizePhotos(req.body.photos),
     });
 
@@ -87,36 +107,23 @@ export const createServiceRequest = async (req, res, next) => {
   }
 };
 
+
 export const getMyServiceRequests = async (req, res, next) => {
   try {
-    const requests = await ServiceRequest.find({
-      requesterRef: req.user.id,
-    })
-      .sort({ createdAt: -1 })
-      .limit(50)
+    const requests = await ServiceRequest.find({ requesterRef: req.user.id })
+      .sort({ createdAt: -1 }).limit(50).select("+quotes")
       .populate("tenancyRef", "unitLabel rentAmount currency dueDay")
-      .populate("listingRef", "name address location");
-
-    const quotes = await Quote.find({
-      serviceRequestRef: { $in: requests.map((request) => request._id) },
-      status: { $in: ["pending", "accepted"] },
-    })
-      .populate("providerRef", "username")
-      .select("serviceRequestRef providerRef amount currency message status");
-
-    const quoteMap = new Map();
-    for (const quote of quotes) {
-      const key = toId(quote.serviceRequestRef);
-      if (!quoteMap.has(key)) quoteMap.set(key, []);
-      quoteMap.get(key).push(publicQuote(quote));
-    }
-
-    res.status(200).json({
-      requests: requests.map((request) => ({
-        ...request.toObject(),
-        quotes: quoteMap.get(toId(request._id)) || [],
-      })),
-    });
+      .populate("listingRef", "name address location")
+      .populate("assignedProviderRef", "username")
+      .lean();
+    const lookup = await quotesByRequest(requests);
+    const pending = requests.flatMap((request) => lookup.get(toId(request._id))
+      .filter((quote) => quote.status !== "declined"));
+    const described = new Map((await describeQuotes(pending)).map((quote) => [toId(quote._id), quote]));
+    res.status(200).json({ requests: requests.map((request) => ({
+      ...request,
+      quotes: lookup.get(toId(request._id)).map((quote) => described.get(toId(quote._id))).filter(Boolean),
+    })) });
   } catch (err) {
     next(err);
   }
@@ -124,52 +131,31 @@ export const getMyServiceRequests = async (req, res, next) => {
 
 export const getServiceRequest = async (req, res, next) => {
   try {
-    if (!isValidObjectId(req.params.id)) {
-      return next(errorHandler(404, "Request not found"));
-    }
-
-    const request = await ServiceRequest.findById(req.params.id)
+    if (!isValidObjectId(req.params.id)) return next(errorHandler(404, "Request not found"));
+    const request = await ServiceRequest.findById(req.params.id).select("+quotes")
       .populate("tenancyRef", "unitLabel rentAmount currency dueDay")
       .populate("listingRef", "name address location")
       .populate("requesterRef", "username phone")
-      .populate("assignedProviderRef", "username phone");
-
+      .populate("assignedProviderRef", "username phone").lean();
     if (!request) return next(errorHandler(404, "Request not found"));
 
-    const isRequester = toId(request.requesterRef?._id) === toId(req.user.id);
-    const isAssigned =
-      toId(request.assignedProviderRef?._id) === toId(req.user.id);
-    const isAdmin = req.authUser?.role === "admin";
-
-    const myQuote = await Quote.findOne({
-      serviceRequestRef: request._id,
-      providerRef: req.user.id,
-    });
-
-    if (!isRequester && !isAssigned && !isAdmin && !myQuote) {
+    const requester = toId(request.requesterRef?._id) === req.user.id;
+    const assigned = toId(request.assignedProviderRef?._id) === req.user.id;
+    const admin = req.authUser.role === "admin";
+    const lookup = await quotesByRequest([request]);
+    const quotes = lookup.get(toId(request._id));
+    const ownQuotes = quotes.filter((quote) => toId(quote.providerRef) === req.user.id);
+    if (!requester && !assigned && !admin && !ownQuotes.length) {
       return next(errorHandler(403, "You cannot view this request"));
     }
-
-    const quotes = isRequester || isAdmin
-      ? await Quote.find({ serviceRequestRef: request._id })
-          .populate("providerRef", "username")
-          .select("providerRef amount currency message status createdAt")
-      : myQuote
-        ? [myQuote]
-        : [];
-
-    const payload = request.toObject();
-
-    // Before a provider is hired, only the requester sees the exact address.
-    if (!isRequester && !isAssigned && !isAdmin) {
-      delete payload.address;
-      delete payload.requesterRef;
+    if (!requester && !assigned && !admin) {
+      delete request.address;
+      delete request.requesterRef;
+      delete request.tenancyRef;
+      delete request.listingRef;
+      delete request.assignedProviderRef;
     }
-
-    res.status(200).json({
-      ...payload,
-      quotes: quotes.map(publicQuote),
-    });
+    res.status(200).json({ ...request, quotes: await describeQuotes(requester || admin ? quotes : ownQuotes) });
   } catch (err) {
     next(err);
   }
@@ -198,6 +184,7 @@ export const updateServiceRequestStatus = async (req, res, next) => {
       return next(errorHandler(403, "You cannot update this request"));
     }
 
+    const previousStatus = request.status;
     if (status === "cancelled") {
       if (!isRequester && !isAdmin) {
         return next(errorHandler(403, "Only the requester can cancel"));
@@ -205,7 +192,6 @@ export const updateServiceRequestStatus = async (req, res, next) => {
       if (["done", "cancelled"].includes(request.status)) {
         return next(errorHandler(400, "This request is already closed"));
       }
-      request.status = "cancelled";
     }
 
     if (status === "done") {
@@ -217,64 +203,84 @@ export const updateServiceRequestStatus = async (req, res, next) => {
       if (request.status !== "accepted") {
         return next(errorHandler(400, "Accept a quote before marking it done"));
       }
-      request.status = "done";
     }
 
-    await request.save();
-    res.status(200).json(request);
+    const updated = await ServiceRequest.findOneAndUpdate(
+      { _id: request._id, status: previousStatus },
+      { $set: { status } },
+      { returnDocument: "after" },
+    );
+    if (!updated) return next(errorHandler(409, "The request changed. Refresh and try again"));
+    res.status(200).json(updated);
   } catch (err) {
     next(err);
   }
 };
 
+
 export const acceptQuote = async (req, res, next) => {
   try {
-    if (
-      !isValidObjectId(req.params.id) ||
-      !isValidObjectId(req.params.quoteId)
-    ) {
+    if (!isValidObjectId(req.params.id) || !isValidObjectId(req.params.quoteId)) {
       return next(errorHandler(404, "Quote not found"));
     }
-
-    const request = await ServiceRequest.findById(req.params.id);
+    const request = await ServiceRequest.findById(req.params.id).select("+quotes");
     if (!request) return next(errorHandler(404, "Request not found"));
-
-    const isRequester = toId(request.requesterRef) === toId(req.user.id);
-    if (!isRequester && req.authUser?.role !== "admin") {
+    if (toId(request.requesterRef) !== req.user.id && req.authUser.role !== "admin") {
       return next(errorHandler(403, "Only the requester can accept a quote"));
     }
-
-    if (!["open", "quoted"].includes(request.status)) {
-      return next(errorHandler(400, "This request already has a provider"));
+    if (!OPEN_REQUEST_STATUSES.includes(request.status)) {
+      return next(errorHandler(409, "This request already has a provider or is closed"));
     }
 
-    const quote = await Quote.findOne({
-      _id: req.params.quoteId,
-      serviceRequestRef: request._id,
-    });
-
-    if (!quote) return next(errorHandler(404, "Quote not found"));
-    if (quote.status !== "pending") {
-      return next(errorHandler(400, "This quote is no longer available"));
+    const quoteId = new Types.ObjectId(req.params.quoteId);
+    const lookup = await quotesByRequest([request]);
+    const quote = lookup.get(toId(request._id)).find((item) => toId(item._id) === String(quoteId));
+    if (!quote || quote.status !== "pending") {
+      return next(errorHandler(409, "This quote is no longer available"));
     }
+    if (req.body?.reviewedUpdatedAt && req.body.reviewedUpdatedAt !== quote.updatedAt?.toISOString()) {
+      return next(errorHandler(409, "This quote changed. Review the latest amount before accepting"));
+    }
+    const [provider, profile] = await Promise.all([
+      User.exists({ _id: quote.providerRef, role: "provider", status: { $ne: "disabled" } }),
+      getProviderProfile(quote.providerRef),
+    ]);
+    if (!provider || profile?.approvalStatus !== "approved") {
+      return next(errorHandler(409, "This provider is not currently approved"));
+    }
+    await initializeRequestQuotes(request);
 
-    quote.status = "accepted";
-    await quote.save();
-
-    await Quote.updateMany(
+    // Selection and all quote decisions are committed in one MongoDB document.
+    const updated = await ServiceRequest.findOneAndUpdate(
       {
-        serviceRequestRef: request._id,
-        _id: { $ne: quote._id },
-        status: "pending",
+        _id: request._id,
+        status: { $in: OPEN_REQUEST_STATUSES },
+        quotes: { $elemMatch: {
+          _id: quoteId, status: "pending", amount: quote.amount,
+          currency: quote.currency, message: quote.message ?? { $exists: false },
+          updatedAt: quote.updatedAt ?? { $exists: false },
+        } },
       },
-      { $set: { status: "declined" } },
-    );
-
-    request.status = "accepted";
-    request.assignedProviderRef = quote.providerRef;
-    await request.save();
-
-    res.status(200).json({ request, quote });
+      [{ $set: {
+        status: "accepted",
+        assignedProviderRef: quote.providerRef,
+        quotes: { $map: {
+          input: "$quotes", as: "quote", in: {
+            $mergeObjects: ["$$quote", {
+              status: { $switch: { branches: [
+                { case: { $eq: ["$$quote._id", quoteId] }, then: "accepted" },
+                { case: { $eq: ["$$quote.status", "pending"] }, then: "declined" },
+              ], default: "$$quote.status" } },
+            }],
+          },
+        } },
+      } }],
+      { returnDocument: "after", updatePipeline: true },
+    ).select("+quotes").lean();
+    if (!updated) return next(errorHandler(409, "This request or quote changed. Refresh before trying again"));
+    const { quotes, ...acceptedRequest } = updated;
+    const acceptedQuote = quotes.find((item) => toId(item._id) === String(quoteId));
+    res.status(200).json({ request: acceptedRequest, quote: { ...acceptedQuote, serviceRequestRef: request._id } });
   } catch (err) {
     next(err);
   }

@@ -78,6 +78,7 @@ export function ProviderProfile() {
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:py-10">
       <h1 className="font-display text-3xl font-extrabold text-slate-900">Service provider profile</h1>
       <p className="mt-2 text-sm text-slate-600">Tell customers what you do and where you work. An admin reviews your profile before it appears in the public directory.</p>
+      <Link className="btn-secondary mt-4" to="/provider/jobs">Provider jobs</Link>
 
       {status === "pending" && (
         <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="status">Pending approval. Your profile is private while an admin reviews it.</p>

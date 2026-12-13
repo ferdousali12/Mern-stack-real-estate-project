@@ -676,6 +676,7 @@ export function Dashboard() {
           <Link to="/provider/profile" className="btn-primary mt-4">
             {provider.hasProfile ? "Manage service profile" : "Set up service profile"}
           </Link>
+          <Link to="/provider/jobs" className="btn-secondary mt-4 ml-2">Provider jobs</Link>
         </section>
       )}
 

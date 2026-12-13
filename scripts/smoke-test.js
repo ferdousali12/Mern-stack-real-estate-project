@@ -11,6 +11,8 @@ import Company from "../api/model/company.model.js";
 import CompanyInvite from "../api/model/companyInvite.model.js";
 import Report from "../api/model/report.model.js";
 import ProviderProfile from "../api/model/providerProfile.model.js";
+import ServiceRequest from "../api/model/serviceRequest.model.js";
+import Quote from "../api/model/quote.model.js";
 
 const BASE_URL = process.env.API_URL || "http://localhost:3000";
 const MONGO_URI =
@@ -36,6 +38,12 @@ const buyerUser = {
 const providerUser = {
   username: `smoke_provider_${suffix}`,
   email: `smoke_provider_${suffix}@example.com`,
+  password,
+  role: "provider",
+};
+const secondServiceProvider = {
+  username: `smoke_secondpro_${suffix}`,
+  email: `smoke_secondpro_${suffix}@example.com`,
   password,
   role: "provider",
 };
@@ -1489,6 +1497,98 @@ const run = async () => {
   expect("edits send an approved profile back to private review",
     res.data?.approvalStatus === "pending" && (await publicProvider()).status === 404);
   await decideProvider("approved", res.data?.updatedAt);
+
+  const requestFields = {
+    title: `Smoke Service ${suffix}`,
+    category: "plumbing",
+    description: "Replace a leaking tap.",
+    city: "peshawar",
+    address: "Private service address",
+  };
+  const postRequest = (body) => request("/api/service-requests", { method: "POST", cookie: buyerCookie, body });
+  res = await postRequest(requestFields);
+  const serviceId = res.data?._id;
+  expect("customer can submit a service request", res.status === 201 && res.data?.status === "open");
+  res = await request(`/api/service-requests/${serviceId}`, { cookie: outsiderCookie });
+  expect("unrelated account cannot read the service request", res.status === 403);
+
+  res = await request("/api/auth/signup", { method: "POST", body: secondServiceProvider });
+  const secondProviderCookie = res.cookie;
+  const quoteJob = (cookie, amount, id = serviceId) => request(`/api/provider/jobs/${id}/quote`, {
+    method: "POST", cookie, body: { amount, currency: "PKR", message: "Labor included" },
+  });
+  res = await quoteJob(secondProviderCookie, 1600);
+  expect("unapproved provider cannot quote", res.status === 403);
+  res = await saveProvider({ ...profileFields, businessName: "Second smoke provider" }, secondProviderCookie);
+  res = await request(`/api/admin/providers/${res.data?._id}/approval`, {
+    method: "PATCH", cookie: ownerCookie, body: { approvalStatus: "approved" },
+  });
+  expect("second provider is eligible after approval", res.status === 200 && res.data?.approvalStatus === "approved");
+
+  const otherCity = await postRequest({ ...requestFields, city: "Karachi" });
+  res = await quoteJob(providerCookie, 500, otherCity.data?._id);
+  expect("provider cannot bid outside its configured service area", res.status === 403);
+  res = await request("/api/provider/jobs", { cookie: providerCookie });
+  const jobCard = res.data?.jobs?.find((job) => job._id === serviceId);
+  expect("matching job is visible without the customer's exact address",
+    res.status === 200 && jobCard && !("address" in jobCard) && !("requesterRef" in jobCard));
+
+  res = await quoteJob(providerCookie, 1000);
+  const withdrawn = res.data?._id;
+  expect("approved provider can submit a quote", res.status === 201);
+  res = await request(`/api/provider/quotes/${withdrawn}`, { method: "DELETE", cookie: secondProviderCookie });
+  expect("another provider cannot withdraw the quote", res.status === 404);
+  res = await request(`/api/provider/quotes/${withdrawn}`, { method: "DELETE", cookie: providerCookie });
+  const afterWithdrawal = await request(`/api/service-requests/${serviceId}`, { cookie: buyerCookie });
+  expect("withdrawing the last quote reopens the request", res.status === 200 &&
+    afterWithdrawal.data?.status === "open" && afterWithdrawal.data?.quotes?.length === 0);
+
+  const firstBid = await quoteJob(providerCookie, 1100);
+  const secondBid = await quoteJob(secondProviderCookie, 1600);
+  const myRequests = await request("/api/service-requests/mine", { cookie: buyerCookie });
+  const customerQuotes = myRequests.data?.requests?.find((item) => item._id === serviceId)?.quotes;
+  expect("customer sees both submitted quotes", customerQuotes?.length === 2 && customerQuotes.every((quote) => quote.available));
+  const providerDetail = await request(`/api/service-requests/${serviceId}`, { cookie: providerCookie });
+  expect("a quoting provider sees only its own quote before assignment", providerDetail.status === 200 &&
+    providerDetail.data?.quotes?.length === 1 && !("address" in providerDetail.data));
+  const acceptBid = (bid, cookie = buyerCookie) => request(
+    `/api/service-requests/${serviceId}/quotes/${bid.data?._id}/accept`, {
+      method: "POST", cookie, body: { reviewedUpdatedAt: bid.data?.updatedAt },
+    },
+  );
+  res = await acceptBid(firstBid, providerCookie);
+  expect("provider cannot accept a customer's quote", res.status === 403);
+  const changedBid = await quoteJob(providerCookie, 1200);
+  expect("editing updates the same pending quote", changedBid.status === 200 && changedBid.data?._id === firstBid.data?._id);
+  res = await acceptBid(firstBid);
+  expect("customer must review a changed quote before accepting it", res.status === 409);
+  const decisions = await Promise.all([acceptBid(changedBid), acceptBid(secondBid)]);
+  const winner = decisions.find((result) => result.status === 200);
+  expect("simultaneous acceptance produces one winner", decisions.map((result) => result.status).sort().join(",") === "200,409");
+  res = await request(`/api/service-requests/${serviceId}`, { cookie: buyerCookie });
+  expect("one quote is accepted, the other declined, and the request has one assigned provider",
+    res.data?.quotes?.map((quote) => quote.status).sort().join(",") === "accepted,declined" &&
+    res.data?.assignedProviderRef?._id === winner?.data?.quote?.providerRef);
+  const firstWon = winner?.data?.quote?._id === changedBid.data?._id;
+  res = await request("/api/provider/assignments", { cookie: firstWon ? providerCookie : secondProviderCookie });
+  const assignment = res.data?.assignments?.find((item) => item._id === serviceId);
+  expect("winning provider can see the assigned address without competitors' quotes",
+    assignment?.address === requestFields.address && !("quotes" in assignment));
+  res = await request(`/api/provider/quotes/${winner?.data?.quote?._id}`, {
+    method: "DELETE", cookie: firstWon ? providerCookie : secondProviderCookie,
+  });
+  expect("accepted quotes cannot be withdrawn", res.status === 409);
+
+  const serviceCustomer = await User.findOne({ email: buyerUser.email }).select("_id");
+  const legacy = await ServiceRequest.create({ ...requestFields, requesterRef: serviceCustomer._id, status: "quoted" });
+  const oldQuote = await Quote.create({ serviceRequestRef: legacy._id, providerRef: providerAccountId, amount: 2000 });
+  res = await request(`/api/service-requests/${legacy._id}/quotes/${oldQuote._id}/accept`, {
+    method: "POST", cookie: buyerCookie,
+  });
+  expect("previously stored quotes still work on first write",
+    res.status === 200 && res.data?.quote?._id === String(oldQuote._id),
+    `status ${res.status} ${res.data?.message || ""}`);
+
   res = await request(`/api/admin/users/${providerAccountId}/status`, {
     method: "PATCH", cookie: ownerCookie, body: { status: "disabled" },
   });
@@ -1644,8 +1744,12 @@ const cleanup = async () => {
     await Company.deleteMany({
       name: new RegExp(`Smoke Agency ${suffix}`),
     });
-    const provider = await User.findOne({ email: providerUser.email }).select("_id");
-    if (provider) await ProviderProfile.deleteOne({ userRef: provider._id });
+    const providers = await User.find({ email: { $in: [providerUser.email, secondServiceProvider.email] } }).select("_id");
+    await ProviderProfile.deleteMany({ userRef: { $in: providers.map((provider) => provider._id) } });
+    const services = await ServiceRequest.find({ title: `Smoke Service ${suffix}` }).select("_id");
+    const serviceIds = services.map((service) => service._id);
+    await Quote.deleteMany({ serviceRequestRef: { $in: serviceIds } });
+    await ServiceRequest.deleteMany({ _id: { $in: serviceIds } });
     await User.deleteMany({
       email: new RegExp(`smoke_.*${suffix}@example\\.com`, "i"),
     });

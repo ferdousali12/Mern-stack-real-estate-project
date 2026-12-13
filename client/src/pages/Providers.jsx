@@ -68,8 +68,11 @@ export function ProviderDirectory() {
           <h1 className="font-display text-3xl font-extrabold text-slate-900">Service providers</h1>
           <p className="mt-2 text-sm text-slate-600">Find approved providers for work around your property.</p>
         </div>
-        {!authLoading && !user && <Link to="/sign-up?role=provider" className="btn-primary">Join as a provider</Link>}
-        {user?.role === "provider" && <Link to="/provider/profile" className="btn-secondary">Manage your profile</Link>}
+        <div className="flex flex-wrap gap-2">
+          <Link to="/service-requests" className="btn-primary">{user ? "My service requests" : "Request a service"}</Link>
+          {!authLoading && !user && <Link to="/sign-up?role=provider" className="btn-secondary">Join as a provider</Link>}
+          {user?.role === "provider" && <Link to="/provider/jobs" className="btn-secondary">Provider jobs</Link>}
+        </div>
       </div>
 
       <label className="mt-5 flex max-w-xs flex-col gap-1.5">
