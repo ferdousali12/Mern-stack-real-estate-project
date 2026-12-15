@@ -4,6 +4,8 @@ import {
   FaBath,
   FaBed,
   FaBuilding,
+  FaChevronLeft,
+  FaChevronRight,
   FaCalendarAlt,
   FaCheckCircle,
   FaCouch,
@@ -17,11 +19,12 @@ import {
   FaTimes,
   FaTrash,
 } from "react-icons/fa";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ContactCard } from "../components/ContactCard.jsx";
 import { FavoriteButton } from "../components/FavoriteButton.jsx";
 import { LocationMap } from "../components/LocationMap.jsx";
 import { Modal } from "../components/Modal.jsx";
+import { PropertyPhoto } from "../components/PropertyPhoto.jsx";
 import { usePreferences } from "../context/preferences-context.js";
 import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
@@ -30,10 +33,12 @@ import {
   formatArea,
   formatConvertedMoney,
   formatDate,
+  formatMoney,
   PROPERTY_KIND_LABELS,
   RENT_PERIOD_LABELS,
 } from "../utils/format.js";
 import { saveRecentListing } from "../utils/recentListings.js";
+import { isPropertySearchPath } from "../utils/savedSearches.js";
 
 const FURNISHING_LABELS = {
   unfurnished: "Unfurnished",
@@ -51,12 +56,12 @@ const REPORT_REASONS = [
 
 function Stat({ icon: Icon, label, value }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3">
-      <span className="grid h-8 w-8 place-items-center rounded-lg bg-slate-100 text-slate-500">
+    <div className="listing-stat">
+      <span className="listing-stat-icon">
         <Icon aria-hidden="true" />
       </span>
-      <p className="mt-2 text-xs text-slate-500">{label}</p>
-      <p className="mt-0.5 text-sm font-semibold text-slate-900">{value}</p>
+      <p className="listing-stat-label">{label}</p>
+      <p className="listing-stat-value text-sm font-semibold text-slate-900">{value}</p>
     </div>
   );
 }
@@ -64,6 +69,7 @@ function Stat({ icon: Icon, label, value }) {
 export const Listing = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const { user } = useUser();
   const { displayCurrency, rates } = usePreferences();
   const [listing, setListing] = useState(null);
@@ -248,165 +254,179 @@ export const Listing = () => {
     .filter(Boolean)
     .join(", ");
 
+  const photos = listing.images || [];
+  const currency = listing.currency || "USD";
+  const originalPrice = formatMoney(price, currency);
+  const displayPrice = formatConvertedMoney(price, currency, displayCurrency, rates);
+  const backTo = isPropertySearchPath(state?.fromSearch)
+    ? state.fromSearch
+    : "/?type=" + listing.type;
+  const changePhoto = (step) => {
+    setActiveImage((current) => (current + step + photos.length) % photos.length);
+  };
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:py-10 lg:pb-10">
-      <nav className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-        <Link to="/" className="transition hover:text-brand-700">
-          Home
+    <div className="marketplace listing-page mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:py-7">
+      <nav aria-label="Listing navigation">
+        <Link className="listing-back" to={backTo}>
+          <FaArrowLeft aria-hidden="true" />
+          Back to listings
         </Link>
-        <span>/</span>
-        <Link
-          to={`/?type=${listing.type}`}
-          className="transition hover:text-brand-700"
-        >
-          {listing.type === "rent" ? "For rent" : "For sale"}
-        </Link>
-        {listing.location?.city && (
-          <>
-            <span>/</span>
-            <span className="text-slate-700">{listing.location.city}</span>
-          </>
-        )}
       </nav>
 
-      <div className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+      <div className="listing-summary">
         <div className="min-w-0">
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
-            {listing.images?.length > 0 ? (
-              <div className="relative">
-                <img
-                  src={listing.images[activeImage]}
-                  alt={`${listing.name} - image ${activeImage + 1}`}
-                  className="aspect-[16/10] w-full object-cover"
-                />
-                {listing.images.length > 1 && (
-                  <span className="absolute bottom-3 right-3 rounded-full bg-slate-900/75 px-3 py-1 text-xs font-semibold text-white backdrop-blur">
-                    {activeImage + 1} / {listing.images.length}
-                  </span>
-                )}
-              </div>
-            ) : (
-              <div className="flex aspect-[16/10] w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-100 to-slate-200 text-slate-400">
-                <FaHome className="h-10 w-10" aria-hidden="true" />
-                <span className="text-sm font-medium">No photos added yet</span>
-              </div>
+          <h1>{listing.name}</h1>
+          <p className="listing-location">
+            <FaMapMarkerAlt aria-hidden="true" />
+            {locationLabel || listing.address}
+          </p>
+        </div>
+        <div className="listing-summary-price">
+          {price != null && (
+            <div>
+              <p className="market-price">{originalPrice} {period && <span>{period}</span>}</p>
+              {displayPrice !== originalPrice && (
+                <p className="market-converted">{displayPrice.slice(originalPrice.length).trim()}</p>
+              )}
+              {listing.offer && listing.discountPrice && (
+                <p className="market-converted">Original: <s>{formatMoney(listing.regularPrice, currency)}</s></p>
+              )}
+            </div>
+          )}
+          {!isOwner && (
+            <FavoriteButton listingId={listing._id} initialCount={listing.favoriteCount || 0} variant="detail" />
+          )}
+        </div>
+      </div>
+
+      <div className="listing-quick-facts" aria-label="Property facts">
+        <Stat icon={FaBed} label="Bedrooms" value={listing.beds ?? "—"} />
+        <Stat icon={FaBath} label="Bathrooms" value={listing.baths ?? "—"} />
+        {listing.areaSqm ? <Stat icon={FaRulerCombined} label="Area" value={formatArea(listing.areaSqm, areaUnit)} /> : null}
+        <Stat icon={FaBuilding} label="Property type" value={PROPERTY_KIND_LABELS[listing.propertyKind] || listing.propertyKind || "Property"} />
+      </div>
+
+      {listing.rejectionReason && (isOwner || isAdmin) && (
+        <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <p className="font-semibold">Admin feedback</p>
+          <p>{listing.rejectionReason}</p>
+        </div>
+      )}
+      {listing.listingStatus && listing.listingStatus !== "active" && (isOwner || isAdmin) && (
+        <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          Status: <strong>{listing.listingStatus}</strong>
+        </p>
+      )}
+
+      <div className="listing-layout">
+        <section aria-label="Property photos" className="listing-gallery min-w-0">
+          <div className="listing-gallery-main">
+            <PropertyPhoto
+              src={photos[activeImage]}
+              alt={listing.name + " · photo " + (activeImage + 1)}
+              loading="eager"
+            />
+            {photos.length > 1 && (
+              <>
+                <button type="button" className="listing-gallery-prev" onClick={() => changePhoto(-1)} aria-label="Previous photo">
+                  <FaChevronLeft aria-hidden="true" />
+                </button>
+                <button type="button" className="listing-gallery-next" onClick={() => changePhoto(1)} aria-label="Next photo">
+                  <FaChevronRight aria-hidden="true" />
+                </button>
+                <p className="listing-photo-count" aria-live="polite">{activeImage + 1} / {photos.length}</p>
+              </>
             )}
           </div>
-
-          {listing.images?.length > 1 && (
-            <div
-              className="mt-3 flex gap-2 overflow-x-auto pb-1"
-              aria-label="Listing images"
-            >
-              {listing.images.map((image, index) => (
+          {photos.length > 1 && (
+            <div className="listing-thumbnails" role="group" aria-label="Listing images">
+              {photos.map((image, index) => (
                 <button
-                  key={`${image}-${index}`}
+                  key={image + "-" + index}
                   type="button"
                   onClick={() => setActiveImage(index)}
-                  aria-label={`Show image ${index + 1}`}
+                  aria-label={"Show image " + (index + 1)}
                   aria-pressed={index === activeImage}
-                  className={`shrink-0 overflow-hidden rounded-xl border-2 transition ${
-                    index === activeImage
-                      ? "border-brand-600"
-                      : "border-transparent hover:border-slate-300"
-                  }`}
                 >
-                  <img
-                    src={image}
-                    alt=""
-                    loading="lazy"
-                    className="h-16 w-24 object-cover"
-                  />
+                  <PropertyPhoto src={image} alt="" decorative />
                 </button>
               ))}
             </div>
           )}
+        </section>
 
-          <div className="mt-6 flex flex-wrap gap-2 text-xs">
-            <span className="rounded-full bg-slate-900 px-3 py-1 font-semibold uppercase tracking-wide text-white">
-              {listing.type === "rent" ? "For rent" : "For sale"}
-            </span>
-            {listing.propertyKind && (
-              <span className="rounded-full bg-brand-50 px-3 py-1 font-semibold text-brand-700">
-                {PROPERTY_KIND_LABELS[listing.propertyKind] ||
-                  listing.propertyKind}
-              </span>
-            )}
-            {listing.offer && (
-              <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">
-                Special offer
-              </span>
-            )}
-            {listing.listingStatus && listing.listingStatus !== "active" && (
-              <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold capitalize text-amber-800">
-                {listing.listingStatus}
-              </span>
-            )}
-          </div>
-
-          {listing.rejectionReason && (isOwner || isAdmin) && (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-              <p className="font-semibold">Admin feedback</p>
-              <p className="mt-1">{listing.rejectionReason}</p>
+        <aside className="listing-side">
+          {!isOwner && <ContactCard listing={listing} poster={poster} className="listing-contact" />}
+          {(canEdit || canDelete) && (
+            <div className="card mt-3 grid gap-2 p-3" aria-label="Manage listing">
+              {canEdit && (
+                <Link to={`/update-listing/${listing._id}`} className="btn-secondary">
+                  <FaEdit aria-hidden="true" /> Edit listing
+                </Link>
+              )}
+              {canDelete && (
+                <button type="button" onClick={handleDelete} disabled={deleting} className="btn-danger">
+                  <FaTrash aria-hidden="true" /> {deleting ? "Deleting…" : "Delete listing"}
+                </button>
+              )}
             </div>
           )}
+          {isOwner ? (
+            <div className="card mt-4 border-brand-200 bg-brand-50/60 p-5">
+              <p className="font-display text-sm font-bold text-brand-800">
+                This is your listing
+              </p>
+              <p className="mt-1 text-xs text-brand-700">
+                Buyers will see your contact card here. Add a phone number in
+                your profile so they can reach you instantly.
+              </p>
+              <Link to="/profile" className="btn-secondary mt-3 w-full px-3 py-2 text-xs">
+                Update contact details
+              </Link>
+            </div>
+          ) : (
+            <>
+              {company && company.approvalStatus === "approved" && (
+                <Link
+                  to={`/company/${company.slug}`}
+                  className="card mt-4 flex items-center gap-3 p-4 transition hover:border-brand-200 hover:shadow-md"
+                >
+                  <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-50 text-brand-700">
+                    {company.logo ? (
+                      <img
+                        src={company.logo}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <FaBuilding aria-hidden="true" />
+                    )}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-slate-900">
+                      {company.name}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-slate-500">
+                      Listings managed by this agency
+                    </span>
+                  </span>
+                </Link>
+              )}
 
-          {listing.listingStatus &&
-            listing.listingStatus !== "active" &&
-            (isOwner || isAdmin) && (
-              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-                This listing is <strong>{listing.listingStatus}</strong> and is
-                only visible to you and admins.
-              </div>
-            )}
+              <button
+                type="button"
+                onClick={openReport}
+                className="btn-ghost mt-2 w-full px-3 py-2 text-xs text-slate-500"
+              >
+                <FaFlag aria-hidden="true" />
+                Report this listing
+              </button>
+            </>
+          )}
+        </aside>
 
-          <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
-            <h1 className="font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-              {listing.name}
-            </h1>
-            {!isOwner && (
-              <FavoriteButton
-                listingId={listing._id}
-                initialCount={listing.favoriteCount || 0}
-                variant="detail"
-                className="shrink-0"
-              />
-            )}
-          </div>
-          <p className="mt-2 flex items-center gap-2 text-slate-500">
-            <FaMapMarkerAlt className="shrink-0 text-brand-600" aria-hidden="true" />
-            {locationLabel || listing.address}
-          </p>
-
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Stat
-              icon={FaBed}
-              label="Bedrooms"
-              value={listing.beds}
-            />
-            <Stat
-              icon={FaBath}
-              label="Bathrooms"
-              value={listing.baths}
-            />
-            <Stat
-              icon={FaRulerCombined}
-              label="Area"
-              value={
-                listing.areaSqm ? formatArea(listing.areaSqm, areaUnit) : "—"
-              }
-            />
-            <Stat
-              icon={FaBuilding}
-              label="Type"
-              value={
-                PROPERTY_KIND_LABELS[listing.propertyKind] ||
-                listing.propertyKind ||
-                "Property"
-              }
-            />
-          </div>
-
+        <div className="listing-info min-w-0">
           <section className="card mt-6 p-5 sm:p-6">
             <h2 className="section-title">About this property</h2>
             <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-600">
@@ -514,165 +534,7 @@ export const Listing = () => {
             )}
           </section>
         </div>
-
-        <aside className="lg:sticky lg:top-24">
-          <div className="card overflow-hidden">
-            <div className="border-b border-slate-100 bg-gradient-to-br from-brand-50 to-white p-5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">
-                {listing.type === "rent" ? "Monthly rent" : "Asking price"}
-              </p>
-              <p className="mt-1 font-display text-2xl font-extrabold leading-tight text-slate-900">
-                {formatConvertedMoney(
-                  price,
-                  listing.currency || "USD",
-                  displayCurrency,
-                  rates,
-                )}
-              </p>
-              {period && (
-                <p className="mt-0.5 text-sm font-medium text-slate-500">
-                  {period}
-                </p>
-              )}
-              {listing.offer && listing.discountPrice && (
-                <p className="mt-2 text-xs text-slate-500">
-                  Original:{" "}
-                  <span className="line-through">
-                    {formatConvertedMoney(
-                      listing.regularPrice,
-                      listing.currency || "USD",
-                      displayCurrency,
-                      rates,
-                    )}
-                  </span>
-                </p>
-              )}
-            </div>
-
-            <dl className="divide-y divide-slate-100 px-5 text-sm">
-              <div className="flex items-center justify-between py-3">
-                <dt className="text-slate-500">Property type</dt>
-                <dd className="font-medium capitalize text-slate-800">
-                  {PROPERTY_KIND_LABELS[listing.propertyKind] ||
-                    listing.propertyKind}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-3">
-                <dt className="text-slate-500">Listing type</dt>
-                <dd className="font-medium capitalize text-slate-800">
-                  {listing.type === "rent" ? "For rent" : "For sale"}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-3">
-                <dt className="text-slate-500">Status</dt>
-                <dd className="font-medium capitalize text-slate-800">
-                  {listing.listingStatus || "active"}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between py-3">
-                <dt className="text-slate-500">Currency</dt>
-                <dd className="font-medium text-slate-800">
-                  {listing.currency || "USD"}
-                </dd>
-              </div>
-            </dl>
-
-            <div className="space-y-2 border-t border-slate-100 p-4">
-              {canEdit && (
-                <Link
-                  to={`/update-listing/${listing._id}`}
-                  className="btn-primary w-full"
-                >
-                  <FaEdit aria-hidden="true" />
-                  Edit listing
-                </Link>
-              )}
-              {canDelete && (
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  disabled={deleting}
-                  className="btn-danger w-full"
-                >
-                  <FaTrash aria-hidden="true" />
-                  {deleting ? "Deleting…" : "Delete listing"}
-                </button>
-              )}
-              <Link to="/" className="btn-secondary w-full">
-                <FaArrowLeft aria-hidden="true" />
-                Back to listings
-              </Link>
-            </div>
-          </div>
-
-          {isOwner ? (
-            <div className="card mt-4 border-brand-200 bg-brand-50/60 p-5">
-              <p className="font-display text-sm font-bold text-brand-800">
-                This is your listing
-              </p>
-              <p className="mt-1 text-xs text-brand-700">
-                Buyers will see your contact card here. Add a phone number in
-                your profile so they can reach you instantly.
-              </p>
-              <Link to="/profile" className="btn-secondary mt-3 w-full px-3 py-2 text-xs">
-                Update contact details
-              </Link>
-            </div>
-          ) : (
-            <>
-              {company && company.approvalStatus === "approved" && (
-                <Link
-                  to={`/company/${company.slug}`}
-                  className="card mt-4 flex items-center gap-3 p-4 transition hover:border-brand-200 hover:shadow-md"
-                >
-                  <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-50 text-brand-700">
-                    {company.logo ? (
-                      <img
-                        src={company.logo}
-                        alt=""
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <FaBuilding aria-hidden="true" />
-                    )}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-slate-900">
-                      {company.name}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-slate-500">
-                      Listings managed by this agency
-                    </span>
-                  </span>
-                </Link>
-              )}
-
-              <ContactCard listing={listing} poster={poster} className="mt-4" />
-
-              <button
-                type="button"
-                onClick={openReport}
-                className="btn-ghost mt-2 w-full px-3 py-2 text-xs text-slate-500"
-              >
-                <FaFlag aria-hidden="true" />
-                Report this listing
-              </button>
-            </>
-          )}
-
-          <p className="mt-3 px-2 text-xs leading-relaxed text-slate-400">
-            Prices are shown in your selected currency ({displayCurrency})
-            using cached exchange rates. The original listing currency is
-            always preserved.
-          </p>
-        </aside>
       </div>
-
-      {!isOwner && (
-        <div className="listing-contact-bar fixed inset-x-0 bottom-[var(--mobile-nav-height)] z-40 border-t md:bottom-0 border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-8px_30px_-12px_rgba(15,23,42,0.25)] backdrop-blur lg:hidden">
-          <ContactCard listing={listing} poster={poster} compact />
-        </div>
-      )}
 
       {reportOpen && (
         <Modal

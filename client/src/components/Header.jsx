@@ -98,6 +98,7 @@ export const Header = () => {
   const [signingOut, setSigningOut] = useState(false);
   const [unreadInquiries, setUnreadInquiries] = useState(0);
   const prefsRef = useRef(null);
+  const mobileMenuRef = useRef(null);
   const accountRef = useRef(null);
   const accountMenuRef = useRef(null);
 
@@ -105,10 +106,12 @@ export const Header = () => {
   const canUseInbox = Boolean(user) && INBOX_ROLES.includes(userRole);
   const primaryAction = user ? getPrimaryAction(userRole) : null;
   const isHome = location.pathname === "/";
+  const isMarketplace = isHome || location.pathname.startsWith("/listing/");
   const closeMenus = () => {
     setPrefsOpen(false);
     setAccountOpen(false);
     setSearchOpen(false);
+    mobileMenuRef.current?.removeAttribute("open");
   };
 
   useEffect(() => {
@@ -208,7 +211,7 @@ export const Header = () => {
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+    <header className={`sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 backdrop-blur-md ${isMarketplace ? "marketplace-header" : ""}`}>
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
         <Logo />
 
@@ -226,7 +229,7 @@ export const Header = () => {
             to="/providers"
             onClick={closeMenus}
             aria-label="Service providers"
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+            className="market-header-service inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
           >
             <FaTools aria-hidden="true" />
             <span className="hidden lg:inline">Services</span>
@@ -235,7 +238,7 @@ export const Header = () => {
             <button
               type="button"
               onClick={() => setSearchOpen((open) => !open)}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 md:hidden"
+              className="market-header-search grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 md:hidden"
               aria-label={
                 searchOpen
                   ? STRINGS.header.closeSearch
@@ -258,7 +261,7 @@ export const Header = () => {
                 setAccountOpen(false);
                 setPrefsOpen((open) => !open);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+              className="market-header-prefs inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
               aria-label={STRINGS.header.openPreferences}
               aria-haspopup="dialog"
               aria-expanded={prefsOpen}
@@ -273,7 +276,7 @@ export const Header = () => {
               <div
                 role="dialog"
                 aria-label={STRINGS.common.preferences}
-                className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl"
+                className="market-header-preferences absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl"
               >
                 <p className="px-1 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
                   {STRINGS.common.preferences}
@@ -450,11 +453,40 @@ export const Header = () => {
               </Link>
               <Link
                 to="/sign-up"
-                className="btn-primary px-3.5 py-2 text-sm"
+                className="market-header-join btn-primary px-3.5 py-2 text-sm"
               >
                 {STRINGS.common.join}
               </Link>
             </>
+          )}
+          {isMarketplace && (
+            <details
+              ref={mobileMenuRef}
+              className="market-header-menu"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.currentTarget.open = false;
+                  event.currentTarget.querySelector("summary")?.focus();
+                }
+              }}
+            >
+              <summary>Menu</summary>
+              <nav aria-label="Marketplace menu">
+                {!isHome && (
+                  <button type="button" onClick={() => { closeMenus(); setSearchOpen(true); }}>
+                    Search properties
+                  </button>
+                )}
+                <Link to="/providers" onClick={closeMenus}>Services</Link>
+                <button type="button" onClick={() => { closeMenus(); openPreferences(); }}>Preferences</button>
+                {!user && (
+                  <>
+                    <Link to="/sign-in" onClick={closeMenus}>Sign in</Link>
+                    <Link to="/sign-up" onClick={closeMenus}>Create account</Link>
+                  </>
+                )}
+              </nav>
+            </details>
           )}
         </div>
       </div>

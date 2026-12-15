@@ -9,9 +9,11 @@ import {
 } from "react-icons/fa";
 import { usePreferences } from "../context/preferences-context.js";
 import { FavoriteButton } from "./FavoriteButton.jsx";
+import { PropertyPhoto } from "./PropertyPhoto.jsx";
 import {
   formatArea,
   formatConvertedMoney,
+  formatMoney,
   PROPERTY_KIND_LABELS,
   RENT_PERIOD_LABELS,
 } from "../utils/format.js";
@@ -33,7 +35,7 @@ const STATUS_TONES = {
   archived: "bg-slate-500 text-white",
 };
 
-export function ListingCard({ listing, actions }) {
+export function ListingCard({ listing, actions, variant, returnTo }) {
   const { displayCurrency, rates } = usePreferences();
 
   const price =
@@ -52,6 +54,39 @@ export function ListingCard({ listing, actions }) {
     ]
       .filter(Boolean)
       .join(", ") || listing.address;
+
+  if (variant) {
+    const originalPrice = formatMoney(price, listing.currency);
+    const displayPrice = formatConvertedMoney(price, listing.currency, displayCurrency, rates);
+    const href = "/listing/" + listing._id;
+    const state = returnTo ? { fromSearch: returnTo } : undefined;
+
+    return (
+      <article className={`market-card market-card-${variant}`}>
+        <Link to={href} state={state} aria-label={listing.name} className="market-card-image">
+          <PropertyPhoto src={listing.images?.[0]} alt="" />
+        </Link>
+        <div className="market-card-save">
+          <FavoriteButton listingId={listing._id} initialCount={listing.favoriteCount || 0} />
+        </div>
+        <div className="market-card-copy">
+          <p className="market-price">
+            {originalPrice} {period && <span>{period}</span>}
+          </p>
+          {displayPrice !== originalPrice && (
+            <p className="market-converted">{displayPrice.slice(originalPrice.length).trim()}</p>
+          )}
+          <Link className="market-card-title" to={href} state={state}>{listing.name}</Link>
+          <p className="market-card-location">{locationLabel}</p>
+          <div className="market-card-facts">
+            <span>{listing.beds} beds</span>
+            <span>{listing.baths} baths</span>
+            {listing.areaSqm ? <span>{formatArea(listing.areaSqm, "sqft")}</span> : null}
+          </div>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-slate-900/5">

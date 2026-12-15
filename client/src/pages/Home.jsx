@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FaArrowRight,
   FaFilter,
@@ -10,6 +10,7 @@ import {
 } from "react-icons/fa";
 import { Link, useSearchParams } from "react-router-dom";
 import { ListingCard } from "../components/ListingCard.jsx";
+import { PropertyPhoto } from "../components/PropertyPhoto.jsx";
 import { SaveSearch } from "../components/SaveSearch.jsx";
 import { usePreferences } from "../context/preferences-context.js";
 import { useUser } from "../context/user-context.js";
@@ -142,18 +143,13 @@ const listingLocation = (listing) =>
     .filter(Boolean)
     .join(", ") || listing.address;
 
-function ListingRow({ title, subtitle, listings, moreTo, moreLabel }) {
+function ListingRow({ title, listings, moreTo, moreLabel }) {
   if (!listings.length) return null;
 
   return (
     <section className="mt-10">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 className="section-title">{title}</h2>
-          {subtitle && (
-            <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
-          )}
-        </div>
+        <h2 className="market-section-title">{title}</h2>
         {moreTo && (
           <Link
             to={moreTo}
@@ -164,9 +160,9 @@ function ListingRow({ title, subtitle, listings, moreTo, moreLabel }) {
           </Link>
         )}
       </div>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
         {listings.map((listing) => (
-          <ListingCard key={listing._id} listing={listing} />
+          <ListingCard key={listing._id} listing={listing} variant="collection" />
         ))}
       </div>
     </section>
@@ -194,18 +190,7 @@ function RecentStrip() {
               to={`/listing/${item._id}`}
               className="card flex w-72 shrink-0 items-center gap-3 p-2.5 transition hover:border-brand-200 hover:shadow-md"
             >
-              {item.images?.[0] ? (
-                <img
-                  src={item.images[0]}
-                  alt=""
-                  loading="lazy"
-                  className="h-16 w-20 shrink-0 rounded-lg object-cover"
-                />
-              ) : (
-                <span className="grid h-16 w-20 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-400">
-                  <FaHome aria-hidden="true" />
-                </span>
-              )}
+              <PropertyPhoto src={item.images?.[0]} alt="" className="aspect-[4/3]" />
               <span className="min-w-0">
                 <span className="line-clamp-2 text-sm font-semibold text-slate-900">
                   {item.name}
@@ -828,88 +813,58 @@ export const Home = () => {
   );
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:py-7">
-      <section className={`relative overflow-hidden rounded-3xl bg-slate-950 text-white ${hasSearch ? "" : "shadow-xl shadow-slate-900/10"}`}>
-        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-          <div className="absolute -left-24 -top-24 h-64 w-64 rounded-full bg-brand-500/30 blur-3xl" />
-          <div className="absolute -bottom-32 right-0 h-80 w-80 rounded-full bg-teal-400/20 blur-3xl" />
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(16,185,129,0.18),transparent_45%)]" />
-        </div>
-
-        <div className={`relative ${hasSearch ? "p-4 sm:px-6" : "px-5 py-7 sm:px-9 sm:py-10 lg:px-12"}`}>
+    <div className="marketplace mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:py-7">
+      <section className={hasSearch ? "market-search-banner" : "market-hero"}>
+        <div className="market-hero-copy">
           {hasSearch ? (
-            <h1 className="font-display text-lg font-bold sm:text-xl">Property search</h1>
+            <h1 className="sr-only">Property search</h1>
           ) : (
             <>
-              <h1 className="max-w-3xl font-display text-3xl font-extrabold leading-[1.12] tracking-tight sm:text-5xl">
-                Find your next home
-              </h1>
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-slate-200 sm:text-base">
-                Search rentals and homes for sale by city, area, or property name.
-              </p>
+              <h1 className="market-hero-title">Find a place that feels like home.</h1>
+              <p className="market-muted mt-3">Search homes for rent and sale by city, area, or property name.</p>
             </>
           )}
 
-          <form
-            onSubmit={handleHeroSearch}
-            role="search"
-            aria-label="Property search"
-            className="mt-4 flex flex-wrap gap-2 rounded-2xl bg-white p-2 shadow-lg shadow-black/10 md:flex-nowrap md:items-center"
-          >
-            <div
-              role="group"
-              aria-label="Property listing type"
-              className="flex w-full shrink-0 rounded-xl bg-slate-100 p-1 md:w-auto"
-            >
+          <form onSubmit={handleHeroSearch} role="search" aria-label="Property search" className="market-search-form">
+            <div role="group" aria-label="Property listing type" className="market-search-types">
               {SEARCH_TYPES.map((option) => (
                 <button
                   key={option.value}
                   type="button"
                   onClick={() => setHeroMode(option.value)}
                   aria-pressed={heroMode === option.value}
-                  className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition md:flex-none ${
-                    heroMode === option.value
-                      ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
                 >
                   {option.label}
                 </button>
               ))}
             </div>
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 focus-within:bg-slate-50 focus-within:ring-2 focus-within:ring-brand-500">
-              <FaSearch className="shrink-0 text-slate-400" aria-hidden="true" />
-              <input
-                type="search"
-                value={heroQuery}
-                onChange={(event) => setHeroQuery(event.target.value)}
-                placeholder="City, area, or property name"
-                aria-label="Search properties"
-                className="w-full bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
-              />
+            <div className="market-search-entry">
+              <label>
+                <FaSearch className="shrink-0" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={heroQuery}
+                  onChange={(event) => setHeroQuery(event.target.value)}
+                  placeholder="City or area"
+                  aria-label="Search properties"
+                />
+              </label>
+              <button type="submit" className="btn-primary">
+                {hasSearch ? "Search" : "Find homes"}
+                <FaArrowRight className="text-xs" aria-hidden="true" />
+              </button>
             </div>
-            <button type="submit" className="btn-primary shrink-0 px-3 sm:px-6">
-              Search
-              <FaArrowRight className="text-xs" aria-hidden="true" />
-            </button>
           </form>
 
           {!hasSearch && (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium text-slate-300">Popular cities</span>
+            <div className="market-cities" aria-label="Popular cities">
               {POPULAR_CITIES.map((city) => (
-                <button
-                  key={city}
-                  type="button"
-                  onClick={() => searchHomes(city)}
-                  className="rounded-full border border-white/20 px-3 py-1.5 text-sm text-slate-100 transition hover:border-brand-400 hover:bg-brand-500/15"
-                >
-                  {city}
-                </button>
+                <button key={city} type="button" onClick={() => searchHomes(city)}>{city}</button>
               ))}
             </div>
           )}
         </div>
+        {!hasSearch && <div className="market-hero-photo" role="img" aria-label="Illustration of a courtyard house" />}
       </section>
 
       {!hasSearch && (
@@ -918,21 +873,18 @@ export const Home = () => {
 
           <ListingRow
             title="Featured homes"
-            subtitle="A closer look at places worth seeing first."
             listings={curated.featured}
             moreTo="/?sort=createdAt_desc"
             moreLabel="Browse all"
           />
           <ListingRow
             title="Latest rentals"
-            subtitle="New places to rent, freshest first."
             listings={curated.rent}
             moreTo="/?type=rent"
             moreLabel="See all rentals"
           />
           <ListingRow
             title="Latest for sale"
-            subtitle="New homes for sale, freshest first."
             listings={curated.sale}
             moreTo="/?type=sale"
             moreLabel="See all sales"
@@ -940,14 +892,14 @@ export const Home = () => {
         </>
       )}
 
-      <div className={`grid grid-cols-1 gap-x-6 lg:grid-cols-[270px_minmax(0,1fr)] lg:items-start ${hasSearch ? "mt-6" : "mt-10"}`}>
+      <div className={`grid grid-cols-1 gap-x-6 lg:grid-cols-[270px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start ${hasSearch ? "mt-6" : "mt-10"}`}>
         <div className="min-w-0 lg:col-start-2 lg:row-start-1">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
               <h2
                 ref={resultsHeading}
                 tabIndex={-1}
-                className="scroll-mt-24 break-words font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl"
+                className="market-section-title scroll-mt-24 break-words"
               >
                 {searchTerm ? "Search results" : appliedFilters.type === "rent" ? "Homes for rent" : appliedFilters.type === "sale" ? "Homes for sale" : "Browse all homes"}
               </h2>
@@ -1034,13 +986,13 @@ export const Home = () => {
           <SaveSearch key={savedSearchPath} searchPath={savedSearchPath} />
 
           {loading ? (
-            <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="market-results mt-4">
               {Array.from({ length: 6 }).map((_, index) => (
                 <div
                   key={index}
-                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white"
+                  className="market-card market-card-result" aria-hidden="true"
                 >
-                  <div className="skeleton aspect-[4/3] rounded-none" />
+                  <div className="skeleton rounded-none" />
                   <div className="space-y-3 p-4">
                     <div className="skeleton h-4 w-3/4" />
                     <div className="skeleton h-3 w-1/2" />
@@ -1093,9 +1045,9 @@ export const Home = () => {
               </div>
             </div>
           ) : (
-            <div className="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="market-results mt-4">
               {listings.map((listing) => (
-                <ListingCard key={listing._id} listing={listing} />
+                <ListingCard key={listing._id} listing={listing} variant="result" returnTo={savedSearchPath} />
               ))}
             </div>
           )}

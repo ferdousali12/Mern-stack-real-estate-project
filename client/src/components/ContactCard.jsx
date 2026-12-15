@@ -205,7 +205,7 @@ function InquiryDialog({ listing, onClose }) {
   );
 }
 
-export function ContactCard({ listing, poster, className = "", compact = false }) {
+export function ContactCard({ listing, poster, className = "" }) {
   const [phone, setPhone] = useState("");
   const [revealing, setRevealing] = useState(false);
   const [error, setError] = useState("");
@@ -249,61 +249,9 @@ export function ContactCard({ listing, poster, className = "", compact = false }
     window.open(whatsappUrl(number, listing), "_blank", "noopener,noreferrer");
   };
 
-  if (compact) {
-    return (
-      <>
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={revealPhone}
-            disabled={revealing || Boolean(phone)}
-            className="btn-primary px-2 py-2.5 text-xs"
-          >
-            <FaPhone aria-hidden="true" />
-            {phone ? (
-              <a href={`tel:${phone}`} className="truncate hover:underline">
-                Call
-              </a>
-            ) : revealing ? (
-              "…"
-            ) : (
-              "Show phone"
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={handleWhatsApp}
-            className="btn-secondary px-2 py-2.5 text-xs text-brand-700"
-          >
-            <FaWhatsapp aria-hidden="true" />
-            WhatsApp
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowInquiry(true)}
-            className="btn-secondary px-2 py-2.5 text-xs"
-          >
-            <FaEnvelope aria-hidden="true" />
-            Inquiry
-          </button>
-        </div>
-
-        {error && (
-          <p className="mt-2 rounded-lg bg-red-50 px-3 py-1.5 text-xs text-red-600" role="alert">
-            {error}
-          </p>
-        )}
-
-        {showInquiry && (
-          <InquiryDialog listing={listing} onClose={() => setShowInquiry(false)} />
-        )}
-      </>
-    );
-  }
-
   return (
     <div className={`card overflow-hidden ${className}`}>
-      <div className="border-b border-slate-100 bg-gradient-to-br from-brand-50 to-white p-5">
+      <div className="listing-contact-person">
         <p className="text-xs font-semibold uppercase tracking-wide text-brand-700">
           Listed by
         </p>
@@ -343,42 +291,27 @@ export function ContactCard({ listing, poster, className = "", compact = false }
         </dl>
       </div>
 
-      <div className="space-y-2 p-4">
-        <button
-          type="button"
-          onClick={revealPhone}
-          disabled={revealing || Boolean(phone)}
-          className="btn-primary w-full"
-        >
-          <FaPhone aria-hidden="true" />
-          {phone ? (
-            <a href={`tel:${phone}`} className="hover:underline">
-              {phone}
-            </a>
-          ) : revealing ? (
-            "Revealing…"
-          ) : (
-            "Show phone"
-          )}
+      <div className="listing-contact-actions">
+        <button type="button" onClick={() => setShowInquiry(true)} className="btn-primary">
+          <FaEnvelope aria-hidden="true" /> Send inquiry
         </button>
 
-        <button
-          type="button"
-          onClick={handleWhatsApp}
-          className="btn-secondary w-full text-brand-700"
-        >
-          <FaWhatsapp aria-hidden="true" />
-          WhatsApp
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowInquiry(true)}
-          className="btn-secondary w-full"
-        >
-          <FaEnvelope aria-hidden="true" />
-          Send inquiry
-        </button>
+        {poster?.hasPhone && (
+          <>
+            {phone ? (
+              <a href={`tel:${phone}`} className="btn-secondary">
+                <FaPhone aria-hidden="true" /> {phone}
+              </a>
+            ) : (
+              <button type="button" onClick={revealPhone} disabled={revealing} className="btn-secondary">
+                <FaPhone aria-hidden="true" /> {revealing ? "Revealing…" : "Show phone"}
+              </button>
+            )}
+            <button type="button" onClick={handleWhatsApp} className="btn-ghost">
+              <FaWhatsapp aria-hidden="true" /> WhatsApp
+            </button>
+          </>
+        )}
 
         {error && (
           <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600" role="alert">
