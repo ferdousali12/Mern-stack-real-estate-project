@@ -320,6 +320,28 @@ const run = async () => {
   res = await request(searchRoute());
   expect("list all approved listings", res.data?.total === 3, `total ${res.data?.total}`);
 
+  const integerPage = await request(searchRoute({ limit: "1", startIndex: "1" }));
+  const fractionalPage = await request(searchRoute({ limit: "1.5", startIndex: "1.5" }));
+  expect(
+    "listing pagination normalizes fractional limits and offsets",
+    fractionalPage.status === 200 &&
+      fractionalPage.data?.listings?.length === 1 &&
+      fractionalPage.data.listings[0]._id === integerPage.data?.listings?.[0]?._id,
+  );
+
+  await Listing.updateMany(
+    { _id: { $in: createdListingIds } },
+    { $set: { createdAt: new Date("2026-01-01T00:00:00.000Z") } },
+    { timestamps: false },
+  );
+  const firstPage = await request(searchRoute({ limit: "2", sort: "createdAt_asc" }));
+  const nextPage = await request(searchRoute({ limit: "2", startIndex: "2", sort: "createdAt_asc" }));
+  const pageIds = [firstPage, nextPage].flatMap((page) => page.data?.listings?.map((listing) => listing._id) || []);
+  expect(
+    "listing pagination keeps timestamp ties in a stable order",
+    pageIds.join(",") === [...createdListingIds].sort().join(","),
+  );
+
   // 2a. Contact card: safe public poster fields, then phone reveal.
   const publicListingId = createdListingIds[0];
 

@@ -124,7 +124,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
-        <div className="flex min-h-screen flex-col pb-16 md:pb-0">
+        <div className="flex min-h-screen flex-col pb-[var(--mobile-nav-height)] has-[.listing-contact-bar]:pb-[calc(var(--mobile-nav-height)+5rem)] md:pb-0 md:has-[.listing-contact-bar]:pb-20 lg:has-[.listing-contact-bar]:pb-0">
           <ServerStatusBanner />
           <Header />
           <WelcomeToast />

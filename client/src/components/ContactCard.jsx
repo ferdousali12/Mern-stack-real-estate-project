@@ -8,6 +8,7 @@ import {
   FaUserTie,
   FaWhatsapp,
 } from "react-icons/fa";
+import { Modal } from "./Modal.jsx";
 import { RoleBadge } from "./RoleBadge.jsx";
 import { BRAND } from "../config/brand.js";
 import { useUser } from "../context/user-context.js";
@@ -80,14 +81,10 @@ function InquiryDialog({ listing, onClose }) {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="inquiry-title"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <Modal
+      labelledBy="inquiry-title"
+      onClose={onClose}
+      className="items-end backdrop:backdrop-blur-sm sm:items-center sm:p-4"
     >
       <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6">
         <div className="flex items-start justify-between gap-4">
@@ -117,7 +114,7 @@ function InquiryDialog({ listing, onClose }) {
             <span className="grid h-12 w-12 place-items-center rounded-full bg-brand-600 text-white">
               <FaCheckCircle className="h-6 w-6" aria-hidden="true" />
             </span>
-            <p className="mt-3 font-semibold text-brand-800">Inquiry sent</p>
+            <p className="mt-3 font-semibold text-brand-800" role="status">Inquiry sent</p>
             <p className="mt-1 text-sm text-brand-700">
               The poster will get back to you soon.
             </p>
@@ -204,7 +201,7 @@ function InquiryDialog({ listing, onClose }) {
           </form>
         )}
       </div>
-    </div>
+    </Modal>
   );
 }
 

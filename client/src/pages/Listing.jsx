@@ -21,6 +21,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ContactCard } from "../components/ContactCard.jsx";
 import { FavoriteButton } from "../components/FavoriteButton.jsx";
 import { LocationMap } from "../components/LocationMap.jsx";
+import { Modal } from "../components/Modal.jsx";
 import { usePreferences } from "../context/preferences-context.js";
 import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
@@ -668,24 +669,17 @@ export const Listing = () => {
       </div>
 
       {!isOwner && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-8px_30px_-12px_rgba(15,23,42,0.25)] backdrop-blur lg:hidden">
+        <div className="listing-contact-bar fixed inset-x-0 bottom-[var(--mobile-nav-height)] z-40 border-t md:bottom-0 border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-8px_30px_-12px_rgba(15,23,42,0.25)] backdrop-blur lg:hidden">
           <ContactCard listing={listing} poster={poster} compact />
         </div>
       )}
 
       {reportOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="report-listing-title"
+        <Modal
+          labelledBy="report-listing-title"
+          onClose={() => setReportOpen(false)}
+          className="items-center p-4"
         >
-          <button
-            type="button"
-            aria-label="Close report dialog"
-            onClick={() => setReportOpen(false)}
-            className="absolute inset-0 bg-slate-950/50"
-          />
 
           <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
@@ -712,7 +706,7 @@ export const Listing = () => {
 
             {reportStatus === "sent" ? (
               <div className="mt-4">
-                <p className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800">
+                <p className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800" role="status">
                   {reportMessage}
                 </p>
                 <button
@@ -783,7 +777,7 @@ export const Listing = () => {
               </form>
             )}
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

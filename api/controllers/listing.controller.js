@@ -492,8 +492,12 @@ export const getListings = async (req, res, next) => {
     const isAdmin = requester?.role === "admin";
 
     const requestedLimit = toNumberOrUndefined(req.query.limit) ?? 12;
-    const limit = Math.min(Math.max(requestedLimit, 1), 50);
-    const startIndex = Math.max(toNumberOrUndefined(req.query.startIndex) ?? 0, 0);
+    const limit = Math.min(Math.max(Math.trunc(requestedLimit), 1), 50);
+    const requestedStart = toNumberOrUndefined(req.query.startIndex) ?? 0;
+    const startIndex = Math.min(
+      Math.max(Math.trunc(requestedStart), 0),
+      Number.MAX_SAFE_INTEGER,
+    );
 
     const offer = ["true", "false"].includes(req.query.offer)
       ? req.query.offer === "true"
@@ -653,14 +657,15 @@ export const getListings = async (req, res, next) => {
     }
 
     const sortOptions = {
-      createdAt_desc: { createdAt: -1 },
-      createdAt_asc: { createdAt: 1 },
-      price_asc: { priceUsd: 1, regularPrice: 1 },
-      price_desc: { priceUsd: -1, regularPrice: -1 },
+      createdAt_desc: { createdAt: -1, _id: -1 },
+      createdAt_asc: { createdAt: 1, _id: 1 },
+      price_asc: { priceUsd: 1, regularPrice: 1, _id: 1 },
+      price_desc: { priceUsd: -1, regularPrice: -1, _id: -1 },
     };
 
-    const sort =
-      sortOptions[req.query.sort] || sortOptions.createdAt_desc;
+    const sort = Object.hasOwn(sortOptions, req.query.sort)
+      ? sortOptions[req.query.sort]
+      : sortOptions.createdAt_desc;
 
     const listings = await Listing.find(query)
       .sort(sort)

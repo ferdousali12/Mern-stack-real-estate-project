@@ -21,6 +21,7 @@
 
 @layer base {
   html {
+    --mobile-nav-height: calc(4.625rem + env(safe-area-inset-bottom, 0px));
     scroll-behavior: smooth;
   }
 
