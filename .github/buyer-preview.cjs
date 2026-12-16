@@ -1,0 +1,61 @@
+const assert = require("node:assert/strict");
+const { chromium, webkit, devices } = require("playwright");
+const origin = "http://127.0.0.1:4173";
+const id = "000000000000000000000001";
+const home = { _id:id, name:"Courtyard home", address:"Peshawar", regularPrice:1200, currency:"USD", type:"rent", beds:3, baths:2, images:[] };
+const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@example.test", role:"buyer", preferredCurrency:"EUR" };
+(async () => {
+  for (const [name,engine,options] of [["iPhone WebKit",webkit,devices["iPhone 15"]],["Laptop Chromium",chromium,{viewport:{width:1280,height:720}}]]) {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage(options);
+      let signedIn = false;
+      let savedSearches = [];
+      let favorite = true;
+      await page.route("**/api/**", async route => {
+        const path = new URL(route.request().url()).pathname;
+        const method = route.request().method();
+        if (path === "/api/auth/signin") { signedIn = true; return route.fulfill({ json:user }); }
+        if (path === "/api/auth/me") return route.fulfill(signedIn ? {json:user} : {status:401,json:{}});
+        if (path === "/api/user/favorites") return route.fulfill({json:{ids:favorite?[id]:[],listings:favorite?[home]:[]}});
+        if (path === "/api/listing/"+id+"/favorite") { favorite=false; return route.fulfill({json:{ids:[],favoriteCount:0}}); }
+        if (path === "/api/listing/get") return route.fulfill({json:{listings:[home],total:1}});
+        if (path === "/api/user/saved-searches" && method==="POST") {
+          savedSearches=[{_id:id,...route.request().postDataJSON()}];
+          return route.fulfill({status:201,json:savedSearches[0]});
+        }
+        if (path === "/api/user/saved-searches") return route.fulfill({json:{savedSearches}});
+        if (path === "/api/user/saved-searches/"+id && method==="DELETE") {savedSearches=[];return route.fulfill({status:204});}
+        return route.fulfill({json:{db:true,rates:{USD:1,EUR:0.9},countries:[],companies:[]}});
+      });
+      const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const params = { searchTerm:"Peshawar",type:"rent",beds:"3",minPrice:"800",maxPrice:"1600",priceCurrency:"USD",sort:"price_asc" };
+      await page.goto(origin+"/?"+new URLSearchParams(params));
+      await page.getByRole("link",{name:"Sign in to save search"}).click();
+      await page.reload();
+      await page.getByRole("heading",{name:"Sign in",exact:true}).waitFor();
+      await fits();
+      await page.locator("#email").fill(user.email);
+      await page.locator("#password").fill("fixture-password");
+      await page.locator("form").filter({has:page.locator("#password")}).getByRole("button",{name:"Sign in",exact:true}).click();
+      await page.waitForURL(url => url.pathname==="/" && Object.entries(params).every(([k,v])=>url.searchParams.get(k)===v));
+      await page.getByRole("button",{name:"Save search",exact:true}).click();
+      await page.getByLabel("Search name",{exact:true}).fill("Peshawar budget");
+      await page.getByRole("button",{name:"Save this search",exact:true}).click();
+      await page.getByText("Search saved.",{exact:true}).waitFor();
+      await page.getByRole("link",{name:"Saved searches",exact:true}).first().click();
+      await page.getByRole("heading",{name:"Peshawar budget",exact:true}).waitFor();
+      await page.getByRole("link",{name:"Open search: Peshawar budget"}).click();
+      await page.waitForURL(url=>url.pathname==="/"&&Object.entries(params).every(([k,v])=>url.searchParams.get(k)===v));
+      await page.goto(origin+"/saved");
+      await page.getByRole("link",{name:"Courtyard home",exact:true}).first().waitFor();
+      await fits();
+      await page.getByRole("button",{name:"Remove from saved",exact:true}).click();
+      await page.getByRole("heading",{name:"No saved properties yet",exact:true}).waitFor();
+      await page.goto(origin+"/saved?view=searches");
+      await page.getByRole("button",{name:"Delete search: Peshawar budget"}).click();
+      await page.getByRole("heading",{name:"No saved searches yet",exact:true}).waitFor();
+      console.log("PASS "+name);
+    } finally { await browser.close(); }
+  }
+})().catch(error=>{ console.error(error); process.exitCode=1; });

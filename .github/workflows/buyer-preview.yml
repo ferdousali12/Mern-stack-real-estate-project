@@ -1,0 +1,23 @@
+name: Buyer journey browser verification
+on: push
+jobs:
+  buyer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix client
+      - run: npm --prefix client run lint
+      - run: npm --prefix client run build
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/buyer" playwright
+          cp .github/buyer-preview.cjs "$RUNNER_TEMP/buyer/"
+          cd "$RUNNER_TEMP/buyer"
+          npx playwright install --with-deps chromium webkit
+      - run: |
+          npm --prefix client run preview -- --host 127.0.0.1 --port 4173 &
+          for attempt in {1..30}; do curl -fs http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node "$RUNNER_TEMP/buyer/buyer-preview.cjs"
