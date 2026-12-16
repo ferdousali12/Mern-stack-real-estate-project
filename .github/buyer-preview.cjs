@@ -22,6 +22,7 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
         if (path === "/api/auth/me") return route.fulfill(signedIn ? {json:user} : {status:401,json:{}});
         if (path === "/api/user/favorites") return route.fulfill({json:{ids:favorite?[id]:[],listings:favorite?[home]:[]}});
         if (path === "/api/listing/"+id+"/favorite") { favorite=false; return route.fulfill({json:{ids:[],favoriteCount:0}}); }
+        if (path === "/api/locations/countries") return route.fulfill({json:[]});
         if (path === "/api/listing/get") return route.fulfill({json:{listings:[home],total:1}});
         if (path === "/api/user/saved-searches" && method==="POST") {
           savedSearches=[{_id:id,...route.request().postDataJSON()}];
