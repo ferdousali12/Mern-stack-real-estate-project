@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FaRegBookmark } from "react-icons/fa";
 import { Link } from "react-router-dom";
 import { useUser } from "../context/user-context.js";
+import { signInPath } from "../utils/postAuthRedirect.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
 import { SAVED_SEARCHES_API, SAVED_SEARCHES_PATH } from "../utils/savedSearches.js";
 
@@ -67,7 +68,7 @@ export function SaveSearch({ searchPath }) {
             </Link>
           </>
         ) : (
-          <Link to="/sign-in" state={{ from: searchPath }} className="btn-secondary px-3 py-2 text-xs">
+          <Link to={signInPath(searchPath)} className="btn-secondary px-3 py-2 text-xs">
             <FaRegBookmark aria-hidden="true" />
             Sign in to save search
           </Link>

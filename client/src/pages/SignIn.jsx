@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FaEye, FaEyeSlash, FaLock, FaEnvelope } from "react-icons/fa";
+import { FaEye, FaEyeSlash } from "react-icons/fa";
 import {
   Link,
   useLocation,
@@ -22,6 +22,7 @@ export const SignIn = () => {
   const safeRedirect =
     safeInternalPath(searchParams.get("redirect")) ||
     safeInternalPath(location.state?.from);
+  const returnToSearch = safeRedirect?.startsWith("/?");
   const { setUser } = useUser();
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [remember, setRemember] = useState(false);
@@ -77,7 +78,7 @@ export const SignIn = () => {
           "Content-Type": "application/json",
         },
         credentials: "include",
-        body: JSON.stringify({ ...formData, remember }),
+        body: JSON.stringify({ email, password: formData.password, remember }),
       });
 
       const data = await res.json();
@@ -103,8 +104,13 @@ export const SignIn = () => {
 
   return (
     <AuthShell
-      title="Welcome back"
-      subtitle="Sign in to pick up where you left off."
+      courtyard
+      title="Sign in"
+      subtitle={
+        returnToSearch
+          ? "After sign-in, you’ll return to your property search with the same filters and budget currency."
+          : "Access your saved properties and searches."
+      }
       footer={
         <p className="text-slate-500">
           Don&apos;t have an account?{" "}
@@ -116,7 +122,7 @@ export const SignIn = () => {
             }
             className="font-semibold text-brand-700 hover:underline"
           >
-            Create one free
+            Create an account
           </Link>
         </p>
       }
@@ -129,24 +135,18 @@ export const SignIn = () => {
         )}
         <label className="flex flex-col gap-1.5" htmlFor="email">
           <span className="field-label">Email</span>
-          <div className="relative">
-            <FaEnvelope
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-              aria-hidden="true"
-            />
-            <input
-              type="email"
-              placeholder="you@example.com"
-              className={`${inputClass(fieldErrors.email)} pl-10`}
-              id="email"
-              required
-              autoComplete="email"
-              value={formData.email}
-              onChange={handleChange}
-              aria-invalid={Boolean(fieldErrors.email)}
-              aria-describedby={fieldErrors.email ? "email-error" : undefined}
-            />
-          </div>
+          <input
+            type="email"
+            placeholder="you@example.com"
+            className={inputClass(fieldErrors.email)}
+            id="email"
+            required
+            autoComplete="email"
+            value={formData.email}
+            onChange={handleChange}
+            aria-invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? "email-error" : undefined}
+          />
           {fieldErrors.email && (
             <p id="email-error" className="text-sm text-red-600" role="alert">
               {fieldErrors.email}
@@ -157,14 +157,10 @@ export const SignIn = () => {
         <label className="flex flex-col gap-1.5" htmlFor="password">
           <span className="field-label">Password</span>
           <div className="relative">
-            <FaLock
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-              aria-hidden="true"
-            />
             <input
               type={showPassword ? "text" : "password"}
               placeholder="Enter your password"
-              className={`${inputClass(fieldErrors.password)} pl-10 pr-11`}
+              className={`${inputClass(fieldErrors.password)} pr-14`}
               id="password"
               required
               autoComplete="current-password"
@@ -178,11 +174,11 @@ export const SignIn = () => {
             <button
               type="button"
               onClick={() => setShowPassword((visible) => !visible)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:text-slate-700"
+              className="buyer-password-toggle"
               aria-label={showPassword ? "Hide password" : "Show password"}
               aria-pressed={showPassword}
             >
-              {showPassword ? <FaEyeSlash /> : <FaEye />}
+              {showPassword ? <FaEyeSlash aria-hidden="true" /> : <FaEye aria-hidden="true" />}
             </button>
           </div>
           {fieldErrors.password && (

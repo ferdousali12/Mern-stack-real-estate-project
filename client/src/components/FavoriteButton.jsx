@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { FaHeart, FaRegHeart } from "react-icons/fa";
 import { useLocation, useNavigate } from "react-router-dom";
+import { usePreferences } from "../context/preferences-context.js";
+import { searchSignInPath, signInPath } from "../utils/postAuthRedirect.js";
 import { useFavorites } from "../context/favorites-context.js";
 import { useUser } from "../context/user-context.js";
 
@@ -14,6 +16,7 @@ export function FavoriteButton({
   const { isFavorite, toggle } = useFavorites();
   const navigate = useNavigate();
   const location = useLocation();
+  const { displayCurrency } = usePreferences();
   const [count, setCount] = useState(initialCount);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -26,7 +29,11 @@ export function FavoriteButton({
 
     if (!user) {
       const redirect = `${location.pathname}${location.search}`;
-      navigate(`/sign-in?redirect=${encodeURIComponent(redirect)}`);
+      navigate(
+        location.pathname === "/" && location.search
+          ? searchSignInPath(location, displayCurrency)
+          : signInPath(redirect),
+      );
       return;
     }
 

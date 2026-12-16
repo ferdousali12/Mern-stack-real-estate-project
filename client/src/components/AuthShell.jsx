@@ -23,7 +23,21 @@ const highlights = [
   },
 ];
 
-export function AuthShell({ title, subtitle, children, footer }) {
+export function AuthShell({ title, subtitle, children, footer, courtyard = false }) {
+  if (courtyard) {
+    return (
+      <div className="marketplace buyer-auth mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-10">
+        <div className="buyer-auth-photo" aria-hidden="true" />
+        <section className="buyer-auth-panel" aria-labelledby="auth-title">
+          <h1 id="auth-title" className="buyer-title">{title}</h1>
+          <p className="market-muted mt-2 text-sm">{subtitle}</p>
+          <div className="mt-6">{children}</div>
+          {footer && <div className="mt-5 text-sm">{footer}</div>}
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto grid max-w-6xl gap-10 px-4 py-10 sm:px-6 lg:grid-cols-2 lg:items-center lg:py-16">
       <aside className="relative hidden overflow-hidden rounded-3xl bg-slate-950 p-10 text-white lg:block xl:p-12">

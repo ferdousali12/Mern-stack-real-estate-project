@@ -17,6 +17,8 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
+import { usePreferences } from "../context/preferences-context.js";
+import { searchSignInPath } from "../utils/postAuthRedirect.js";
 import { useUser } from "../context/user-context.js";
 import { STRINGS } from "../config/strings.js";
 import { Logo } from "./Logo.jsx";
@@ -75,6 +77,8 @@ function SearchForm({
 export const Header = () => {
   const { user, setUser } = useUser();
   const location = useLocation();
+  const { displayCurrency } = usePreferences();
+  const signInTo = searchSignInPath(location, displayCurrency);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const urlSearchTerm = searchParams.get("searchTerm") || "";
@@ -446,7 +450,7 @@ export const Header = () => {
           ) : (
             <>
               <Link
-                to="/sign-in"
+                to={signInTo}
                 className="hidden rounded-lg px-2.5 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 sm:inline-flex"
               >
                 {STRINGS.common.signIn}
@@ -481,7 +485,7 @@ export const Header = () => {
                 <button type="button" onClick={() => { closeMenus(); openPreferences(); }}>Preferences</button>
                 {!user && (
                   <>
-                    <Link to="/sign-in" onClick={closeMenus}>Sign in</Link>
+                    <Link to={signInTo} onClick={closeMenus}>Sign in</Link>
                     <Link to="/sign-up" onClick={closeMenus}>Create account</Link>
                   </>
                 )}

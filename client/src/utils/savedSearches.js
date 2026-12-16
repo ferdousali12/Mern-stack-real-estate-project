@@ -1,3 +1,5 @@
+import { SUPPORTED_CURRENCIES } from "./format.js";
+
 export const SAVED_SEARCHES_PATH = "/saved?view=searches";
 export const SAVED_SEARCHES_API = "/api/user/saved-searches";
 
@@ -9,7 +11,11 @@ export const getSavedSearchPath = (searchParams, priceCurrency) => {
   params.delete("limit");
   params.delete("startIndex");
   if (params.get("minPrice") || params.get("maxPrice")) {
-    params.set("priceCurrency", priceCurrency);
+    const currency = params.get("priceCurrency");
+    params.set(
+      "priceCurrency",
+      SUPPORTED_CURRENCIES.includes(currency) ? currency : priceCurrency,
+    );
   } else {
     params.delete("priceCurrency");
   }

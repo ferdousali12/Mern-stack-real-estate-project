@@ -1,3 +1,5 @@
+import { getSavedSearchPath } from "./savedSearches.js";
+
 /** Where each role should land after signing in. */
 const ROLE_HOME = {
   admin: "/admin",
@@ -16,3 +18,11 @@ export const safeInternalPath = (value) => {
   if (!value.startsWith("/") || value.startsWith("//")) return null;
   return value;
 };
+
+export const signInPath = (returnTo) =>
+  returnTo ? `/sign-in?redirect=${encodeURIComponent(returnTo)}` : "/sign-in";
+
+export const searchSignInPath = ({ pathname, search }, displayCurrency) =>
+  pathname === "/" && search
+    ? signInPath(getSavedSearchPath(new URLSearchParams(search), displayCurrency))
+    : "/sign-in";

@@ -12,6 +12,8 @@ import {
   FaUsers,
 } from "react-icons/fa";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { usePreferences } from "../context/preferences-context.js";
+import { searchSignInPath } from "../utils/postAuthRedirect.js";
 import { useUser } from "../context/user-context.js";
 import { STRINGS } from "../config/strings.js";
 
@@ -107,6 +109,8 @@ export function BottomNav() {
   const { user } = useUser();
   const location = useLocation();
   const [searchParams] = useSearchParams();
+  const { displayCurrency } = usePreferences();
+  const signInTo = searchSignInPath(location, displayCurrency);
   const items = getItems(user?.role);
 
   return (
@@ -120,7 +124,7 @@ export function BottomNav() {
           return (
             <li key={label}>
               <Link
-                to={to}
+                to={to === "/sign-in" ? signInTo : to}
                 aria-current={isActive ? "page" : undefined}
                 className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold transition ${
                   isActive

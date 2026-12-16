@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { FaHeart, FaHome } from "react-icons/fa";
+import { FaHome } from "react-icons/fa";
 import { Link, useSearchParams } from "react-router-dom";
 import { ListingCard } from "../components/ListingCard.jsx";
 import { SavedSearches } from "../components/SavedSearches.jsx";
@@ -12,6 +12,7 @@ function SavedListings() {
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -48,7 +49,7 @@ function SavedListings() {
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [attempt]);
 
   // Hide cards immediately when the user unsaves them on this page.
   const visibleListings = useMemo(() => {
@@ -58,36 +59,31 @@ function SavedListings() {
 
   return (
     <section>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-brand-700">
-            <FaHeart aria-hidden="true" />
-            Saved homes
-          </span>
-          <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-slate-900">
-            Your saved listings
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Keep an eye on the properties you love and pick up where you left off.
-          </p>
-        </div>
-        <span className="chip">
-          <FaHeart aria-hidden="true" />
-          {visibleListings.length} saved
-        </span>
-      </div>
-
-      {error && (
-        <p
-          className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-          role="alert"
-        >
-          {error}
+      <h1 className="buyer-title">Saved properties</h1>
+      {!loading && !error && visibleListings.length > 0 && (
+        <p className="market-muted mt-2 text-sm" role="status">
+          {visibleListings.length} {visibleListings.length === 1 ? "property" : "properties"} saved
         </p>
       )}
 
-      {loading ? (
-        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      {error ? (
+        <div className="card mt-5 space-y-3 p-4">
+          <p className="text-sm text-red-700" role="alert">{error}</p>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              setLoading(true);
+              setError(null);
+              setAttempt((current) => current + 1);
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      ) : loading ? (
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+          <p className="sr-only" role="status">Loading saved properties…</p>
           {Array.from({ length: 3 }).map((_, index) => (
             <div
               key={index}
@@ -102,24 +98,24 @@ function SavedListings() {
           ))}
         </div>
       ) : visibleListings.length === 0 ? (
-        <div className="card mt-6 flex flex-col items-center justify-center px-6 py-16 text-center">
+        <div className="card buyer-empty mt-5">
           <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-600">
             <FaHome className="h-6 w-6" aria-hidden="true" />
           </span>
           <h2 className="mt-4 font-display text-lg font-bold text-slate-900">
-            Nothing saved yet
+            No saved properties yet
           </h2>
           <p className="mt-1 max-w-sm text-sm text-slate-500">
-            Tap the heart on any listing to keep it here for later.
+            Save a property with the heart on its listing.
           </p>
           <Link to="/" className="btn-primary mt-5">
             Browse listings
           </Link>
         </div>
       ) : (
-        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {visibleListings.map((listing) => (
-            <ListingCard key={listing._id} listing={listing} />
+            <ListingCard key={listing._id} listing={listing} variant="collection" />
           ))}
         </div>
       )}
@@ -131,19 +127,17 @@ export function Saved() {
   const [searchParams] = useSearchParams();
   const showSearches = searchParams.get("view") === "searches";
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
-      <nav className="mb-6 flex flex-wrap gap-2" aria-label="Saved items">
+    <div className="marketplace buyer-saved mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-9">
+      <nav className="buyer-saved-nav" aria-label="Saved items">
         <Link
           to="/saved"
           aria-current={showSearches ? undefined : "page"}
-          className={showSearches ? "btn-secondary" : "btn-primary"}
         >
-          Saved listings
+          Saved properties
         </Link>
         <Link
           to={SAVED_SEARCHES_PATH}
           aria-current={showSearches ? "page" : undefined}
-          className={showSearches ? "btn-primary" : "btn-secondary"}
         >
           Saved searches
         </Link>

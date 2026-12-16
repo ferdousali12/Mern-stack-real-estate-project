@@ -621,3 +621,126 @@ body:has(.marketplace),
     font-size: .85rem;
   }
 }
+
+.buyer-auth {
+  display: grid;
+  gap: 1rem;
+  align-items: center;
+}
+
+.buyer-auth-photo {
+  display: none;
+}
+
+.buyer-auth-panel {
+  width: 100%;
+  max-width: 30rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--courtyard-border);
+  border-radius: 9px;
+  background: var(--courtyard-stone);
+}
+
+.buyer-title {
+  font: 700 clamp(2rem, 5vw, 3.1rem)/1.04 var(--courtyard-serif);
+  letter-spacing: -.045em;
+}
+
+.buyer-auth-panel .field {
+  min-height: 46px;
+  font-size: 1rem;
+}
+
+.buyer-auth-panel .field-error {
+  border-color: #b5413b;
+}
+
+.buyer-auth-panel .btn-primary,
+.buyer-search-actions > * {
+  min-height: 44px;
+}
+
+.buyer-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: .2rem;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  transform: translateY(-50%);
+  place-items: center;
+  border-radius: 6px;
+  color: var(--courtyard-muted);
+}
+
+.buyer-saved-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin-bottom: 1.25rem;
+}
+
+.buyer-saved-nav a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding-inline: .85rem;
+  border: 1px solid var(--courtyard-border);
+  border-radius: 6px;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.buyer-saved-nav a[aria-current="page"] {
+  color: var(--courtyard-paper);
+  background: var(--courtyard-green);
+  border-color: var(--courtyard-green);
+}
+
+.buyer-empty {
+  padding: clamp(1.3rem, 5vw, 3rem) 1rem;
+  text-align: center;
+}
+
+.buyer-empty > span {
+  margin-inline: auto;
+}
+
+.buyer-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .85rem;
+  padding: 1rem;
+}
+
+.buyer-search-name {
+  font: 700 1.3rem/1.1 var(--courtyard-serif);
+  overflow-wrap: anywhere;
+}
+
+.buyer-search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+@media (min-width: 900px) {
+  .buyer-auth {
+    grid-template-columns: 1.15fr 1fr;
+    gap: clamp(1rem, 4vw, 3rem);
+  }
+
+  .buyer-auth-photo {
+    display: block;
+    min-height: 28rem;
+    border-radius: 9px;
+    background: #d9c8af url("/courtyard-homes.jpg") left center / 300% auto no-repeat;
+  }
+
+  .buyer-search-actions {
+    flex-shrink: 0;
+  }
+}
