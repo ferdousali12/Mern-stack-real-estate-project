@@ -110,6 +110,29 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       await page.waitForURL(origin+"/update-listing/"+id);
       await page.getByRole("heading",{name:"Update listing",exact:true}).waitFor();
       await fits();
+      await page.getByRole("button",{name:"Cancel",exact:true}).press("Enter");
+      const pending = url => url.pathname==="/profile" && url.searchParams.get("listingStatus")==="pending" && url.hash==="#my-listings";
+      await page.waitForURL(pending);
+      const pendingListing = listings.getByRole("link",{name:"Courtyard home",exact:true}).last();
+      await pendingListing.press("Enter");
+      await page.getByRole("link",{name:"Back to My Listings"}).waitFor();
+      await page.goBack();
+      await page.waitForURL(pending);
+      await pendingListing.press("Enter");
+      await page.getByRole("link",{name:"Back to My Listings"}).press("Enter");
+      await page.waitForURL(pending);
+      assert.equal(await listings.getByLabel("Listing status").inputValue(),"pending");
+      assert.equal(await listings.getByText("Active courtyard rental",{exact:true}).count(),0);
+      for (const role of ["agent","company"]) {
+        account = {...user,role};
+        await page.goto(origin+"/dashboard");
+        await workspace.getByRole("link",{name:/Live listings/}).press("Enter");
+        await listings.getByText("Active courtyard rental",{exact:true}).waitFor();
+        await listings.getByRole("button",{name:"Mark rented",exact:true}).waitFor();
+        await fits();
+      }
+      account = {...user,role:"owner"};
+      console.log("PASS seller workspaces "+name);
       await page.goto(origin+"/inbox");
       const searchInbox=page.getByRole("searchbox",{name:"Search inquiries"});
       await searchInbox.fill("absent");
