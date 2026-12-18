@@ -43,8 +43,8 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
         if (path === "/api/locations/countries") return route.fulfill({json:[]});
         if (path === "/api/dashboard/summary") {
           return route.fulfill({json:{
-            seller:{listings:{active:1,pending:1,phoneReveals:0},unreadInquiries:0,recentListings:[{...home,listingStatus:"pending"}]},
-            ...(account.role==="company" ? {company:{hasCompany:false}} : {}),
+            seller:{listings:{total:2,active:1,pending:1,phoneReveals:0},unreadInquiries:0,recentListings:[{...home,listingStatus:"pending"}]},
+            ...(account.role==="company" ? {company:{hasCompany:false,listings:{total:0},teamSize:0,inquiries:0}} : {}),
           }});
         }
         if (path === "/api/listing/mine") {

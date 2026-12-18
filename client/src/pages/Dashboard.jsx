@@ -323,7 +323,7 @@ export function Dashboard() {
         key: "list",
         label: "Add a listing",
         to: "/create-listing",
-        auto: (company?.listings.total || 0) > 0,
+        auto: (seller?.listings.total || 0) > 0,
       },
       {
         key: "inbox",
