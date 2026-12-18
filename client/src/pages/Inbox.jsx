@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   FaArrowLeft,
   FaEnvelope,
@@ -9,7 +9,6 @@ import {
   FaWhatsapp,
 } from "react-icons/fa";
 import { Link } from "react-router-dom";
-import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
 import { formatDate } from "../utils/format.js";
 
@@ -30,7 +29,6 @@ const whatsappLink = (phone) =>
   `https://wa.me/${String(phone || "").replace(/[^\d]/g, "")}`;
 
 export function Inbox() {
-  const { user } = useUser();
   const [inquiries, setInquiries] = useState([]);
   const [selected, setSelected] = useState(null);
   const [statusFilter, setStatusFilter] = useState("");
@@ -38,6 +36,10 @@ export function Inbox() {
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [listError, setListError] = useState("");
+  const [listAttempt, setListAttempt] = useState(0);
+  const openedInquiry = useRef(null);
+  const detailHeading = useRef(null);
   const [company, setCompany] = useState(null);
   const [assigning, setAssigning] = useState(false);
 
@@ -62,36 +64,50 @@ export function Inbox() {
     };
   }, []);
 
-  const loadInquiries = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const params = new URLSearchParams();
-      if (statusFilter) params.set("status", statusFilter);
-      if (search.trim()) params.set("search", search.trim());
-
-      const res = await fetch(`/api/inquiry?${params.toString()}`, {
-        credentials: "include",
-      });
-      const data = await res.json();
-
-      if (!res.ok) throw new Error(data.message || "Could not load inquiries");
-
-      setInquiries(data.inquiries || []);
-    } catch (err) {
-      setError(friendlyErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [statusFilter, search]);
-
   useEffect(() => {
-    const timer = setTimeout(loadInquiries, 250);
-    return () => clearTimeout(timer);
-  }, [loadInquiries]);
+    const controller = new AbortController();
 
-  const openInquiry = async (inquiry) => {
+    const load = async () => {
+      setLoading(true);
+      setListError("");
+      try {
+        const params = new URLSearchParams();
+        if (statusFilter) params.set("status", statusFilter);
+        if (search.trim()) params.set("search", search.trim());
+
+        const res = await fetch(`/api/inquiry?${params}`, {
+          credentials: "include",
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Could not load inquiries");
+        if (!controller.signal.aborted) setInquiries(data.inquiries || []);
+      } catch (err) {
+        if (!controller.signal.aborted) setListError(friendlyErrorMessage(err));
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+
+    const timer = setTimeout(load, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [statusFilter, search, listAttempt]);
+
+  const selectedId = selected?._id;
+  useEffect(() => {
+    if (selectedId) detailHeading.current?.focus();
+  }, [selectedId]);
+
+  const backToInbox = () => {
+    setSelected(null);
+    requestAnimationFrame(() => openedInquiry.current?.focus());
+  };
+
+  const openInquiry = async (inquiry, trigger) => {
+    openedInquiry.current = trigger;
     try {
       setDetailLoading(true);
       setError(null);
@@ -174,14 +190,10 @@ export function Inbox() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+    <div className="marketplace mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-9">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-brand-700">
-            <FaInbox aria-hidden="true" />
-            {user?.role === "admin" ? "Admin inbox" : "Your inbox"}
-          </span>
-          <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="buyer-title">
             Inquiries
           </h1>
           <p className="mt-1 text-sm text-slate-500">
@@ -200,8 +212,8 @@ export function Inbox() {
         </p>
       )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:items-start">
-        <section className="card overflow-hidden">
+      <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:items-start">
+        <section aria-label="Inbox list" className={`card overflow-hidden ${selectedId ? "hidden lg:block" : ""}`}>
           <div className="border-b border-slate-100 p-4">
             <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 focus-within:bg-white">
               <FaSearch className="text-slate-400" aria-hidden="true" />
@@ -220,6 +232,7 @@ export function Inbox() {
                 <button
                   key={filter.value || "all"}
                   type="button"
+                  aria-pressed={statusFilter === filter.value}
                   onClick={() => setStatusFilter(filter.value)}
                   className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                     statusFilter === filter.value
@@ -241,16 +254,23 @@ export function Inbox() {
                   <div className="skeleton h-3 w-1/2" />
                 </li>
               ))
+            ) : listError ? (
+              <li className="space-y-3 p-4">
+                <p role="alert" className="text-sm text-red-700">{listError}</p>
+                <button type="button" className="btn-secondary" onClick={() => setListAttempt((attempt) => attempt + 1)}>Try again</button>
+              </li>
             ) : inquiries.length === 0 ? (
               <li className="px-5 py-12 text-center text-sm text-slate-500">
-                No inquiries yet.
+                {search.trim() || statusFilter ? "No inquiries match these filters." : "No inquiries yet."}
               </li>
             ) : (
               inquiries.map((inquiry) => (
                 <li key={inquiry._id}>
                   <button
                     type="button"
-                    onClick={() => openInquiry(inquiry)}
+                    aria-pressed={selectedId === inquiry._id}
+                    disabled={detailLoading}
+                    onClick={(event) => openInquiry(inquiry, event.currentTarget)}
                     className={`flex w-full flex-col gap-1 px-4 py-3 text-left transition hover:bg-slate-50 ${
                       selected?._id === inquiry._id ? "bg-brand-50/60" : ""
                     }`}
@@ -289,7 +309,7 @@ export function Inbox() {
           </ul>
         </section>
 
-        <section className="card min-h-[420px] p-5 sm:p-6">
+        <section aria-label="Inquiry details" className={`card p-4 sm:p-6 lg:min-h-[420px] ${selectedId || detailLoading ? "" : "hidden lg:block"}`}>
           {detailLoading ? (
             <div className="space-y-3">
               <div className="skeleton h-6 w-1/3" />
@@ -311,13 +331,16 @@ export function Inbox() {
             </div>
           ) : (
             <div>
+              <button type="button" onClick={backToInbox} className="btn-ghost mb-2 px-0">
+                <FaArrowLeft aria-hidden="true" /> Back to inbox
+              </button>
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
-                  <h2 className="font-display text-xl font-bold text-slate-900">
+                  <h2 ref={detailHeading} tabIndex={-1} className="market-section-title break-words">
                     {selected.name}
                   </h2>
                   <p className="mt-1 text-sm text-slate-500">
-                    {formatDate(selected.createdAt)}
+                    {formatDate(selected.createdAt)} · {selected.assignedTo?.username ? "Assigned to " + selected.assignedTo.username : "Unassigned"}
                   </p>
                 </div>
                 <select
@@ -358,7 +381,7 @@ export function Inbox() {
                     className="btn-secondary px-3 py-2 text-sm"
                   >
                     <FaEnvelope aria-hidden="true" />
-                    Email
+                    Reply by email
                   </a>
                 )}
               </div>
@@ -478,14 +501,7 @@ export function Inbox() {
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                className="btn-ghost mt-4 px-0 text-sm text-slate-500"
-              >
-                <FaArrowLeft aria-hidden="true" />
-                Back to inbox
-              </button>
+
             </div>
           )}
         </section>
