@@ -12,6 +12,8 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       page.setDefaultTimeout(12000);
       page.on("pageerror", error => console.log("PAGE ERROR",error.stack));
       page.on("console", message => { if(message.type()==="error") console.log("BROWSER ERROR",message.text()); });
+      let account = user;
+      let listingLoadFailed = false;
       let signedIn = false;
       let savedSearches = [];
       let favorite = true;
@@ -19,10 +21,21 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
         const path = new URL(route.request().url()).pathname;
         const method = route.request().method();
         if (path === "/api/auth/signin") { signedIn = true; return route.fulfill({ json:user }); }
-        if (path === "/api/auth/me") return route.fulfill(signedIn ? {json:user} : {status:401,json:{}});
+        if (path === "/api/auth/me") return route.fulfill(signedIn ? {json:account} : {status:401,json:{}});
         if (path === "/api/user/favorites") return route.fulfill({json:{ids:favorite?[id]:[],listings:favorite?[home]:[]}});
         if (path === "/api/listing/"+id+"/favorite") { favorite=false; return route.fulfill({json:{ids:[],favoriteCount:0}}); }
         if (path === "/api/locations/countries") return route.fulfill({json:[]});
+        if (path === "/api/listing/mine") {
+          if (!listingLoadFailed) {
+            listingLoadFailed = true;
+            return route.fulfill({status:503,json:{message:"Listings temporarily unavailable"}});
+          }
+          return route.fulfill({json:{listings:[
+            {...home,listingStatus:"pending"},
+            {...home,_id:"000000000000000000000003",name:"Active courtyard rental",listingStatus:"active"},
+          ]}});
+        }
+        if (path === "/api/listing/"+id) return route.fulfill({json:{...home,listingStatus:"pending",userRef:user._id}});
         if (path === "/api/listing/get") return route.fulfill({json:{listings:[home],total:1}});
         if (path === "/api/user/saved-searches" && method==="POST") {
           savedSearches=[{_id:id,...route.request().postDataJSON()}];
@@ -59,7 +72,21 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       await page.goto(origin+"/saved?view=searches");
       await page.getByRole("button",{name:"Delete search: Peshawar budget"}).press("Enter");
       await page.getByRole("heading",{name:"No saved searches yet",exact:true}).waitFor();
-      console.log("PASS "+name);
+      account = {...user,role:"owner"};
+      await page.goto(origin+"/profile?listingStatus=pending#my-listings");
+      const listings = page.getByRole("region",{name:"My listings"});
+      await listings.getByText("Listings temporarily unavailable",{exact:true}).waitFor();
+      await listings.getByRole("button",{name:"Try again"}).press("Enter");
+      await listings.getByText("Status: pending",{exact:true}).waitFor();
+      assert.equal(await listings.getByText("Active courtyard rental",{exact:true}).count(),0);
+      await listings.getByLabel("Listing status").selectOption("active");
+      await listings.getByText("Active courtyard rental",{exact:true}).waitFor();
+      await listings.getByLabel("Listing status").selectOption("pending");
+      await listings.getByRole("link",{name:"Edit listing",exact:true}).press("Enter");
+      await page.waitForURL(origin+"/update-listing/"+id);
+      await page.getByRole("heading",{name:"Update listing",exact:true}).waitFor();
+      await fits();
+      console.log("PASS buyer and owner "+name);
     } finally { await browser.close(); }
   }
 })().catch(error=>{ console.error(error); process.exitCode=1; });
