@@ -13,6 +13,10 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       page.on("pageerror", error => console.log("PAGE ERROR",error.stack));
       page.on("console", message => { if(message.type()==="error") console.log("BROWSER ERROR",message.text()); });
       let account = user;
+      const teammate = {_id:"000000000000000000000006",username:"Sana",memberRole:"member"};
+      const inquiry = {_id:"000000000000000000000005",name:"Buyer inquiry",message:"Is this home still available?",phone:"+923001234567",email:"inquiry@example.test",status:"new",createdAt:"2026-12-18T08:00:00Z",listingRef:home};
+      let inboxManager = true;
+      let assignedTo = null;
       let listingLoadFailed = false;
       let signedIn = false;
       let savedSearches = [];
@@ -20,6 +24,17 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       await page.route("**/api/**", async route => {
         const path = new URL(route.request().url()).pathname;
         const method = route.request().method();
+        if (path === "/api/company/me") return route.fulfill({json:{isManager:inboxManager,members:[teammate]}});
+        if (path === "/api/inquiry") {
+          const search = new URL(route.request().url()).searchParams.get("search");
+          return route.fulfill({json:{inquiries:search && !inquiry.name.toLowerCase().includes(search.toLowerCase()) ? [] : [{...inquiry,assignedTo}]}});
+        }
+        if (path === "/api/inquiry/"+inquiry._id+"/assign" && method==="PATCH") {
+          assert.equal(route.request().postDataJSON().assignedTo,teammate._id);
+          assignedTo=teammate;
+          return route.fulfill({json:{...inquiry,assignedTo}});
+        }
+        if (path === "/api/inquiry/"+inquiry._id) return route.fulfill({json:{...inquiry,assignedTo}});
         if (path === "/api/auth/signin") { signedIn = true; return route.fulfill({ json:user }); }
         if (path === "/api/auth/me") return route.fulfill(signedIn ? {json:account} : {status:401,json:{}});
         if (path === "/api/user/favorites") return route.fulfill({json:{ids:favorite?[id]:[],listings:favorite?[home]:[]}});
@@ -86,7 +101,26 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       await page.waitForURL(origin+"/update-listing/"+id);
       await page.getByRole("heading",{name:"Update listing",exact:true}).waitFor();
       await fits();
-      console.log("PASS buyer and owner "+name);
+      await page.goto(origin+"/inbox");
+      const searchInbox=page.getByRole("searchbox",{name:"Search inquiries"});
+      await searchInbox.fill("absent");
+      await page.getByText("No inquiries match these filters.",{exact:true}).waitFor();
+      await searchInbox.fill("Buyer inquiry");
+      await page.getByRole("button",{name:/Buyer inquiry/}).press("Enter");
+      const detail=page.getByRole("region",{name:"Inquiry details"});
+      await detail.getByText("Is this home still available?",{exact:true}).waitFor();
+      assert.equal(await detail.getByRole("link",{name:"Reply by email"}).getAttribute("href"),"mailto:inquiry@example.test");
+      await detail.getByLabel("Assign inquiry").selectOption(teammate._id);
+      await detail.getByText(/Assigned to Sana/).waitFor();
+      await fits();
+      await detail.getByRole("button",{name:"Back to inbox"}).press("Enter");
+      await page.getByRole("button",{name:/Buyer inquiry/}).waitFor();
+      inboxManager=false;
+      await page.reload();
+      await page.getByRole("button",{name:/Buyer inquiry/}).press("Enter");
+      await detail.getByText(/Assigned to Sana/).waitFor();
+      assert.equal(await detail.getByLabel("Assign inquiry").count(),0);
+      console.log("PASS buyer, owner, and inbox "+name);
     } finally { await browser.close(); }
   }
 })().catch(error=>{ console.error(error); process.exitCode=1; });
