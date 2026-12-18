@@ -268,7 +268,10 @@ export const getDashboardSummary = async (req, res, next) => {
     if (role === "admin") {
       summary.admin = await getAdminSummary();
     } else if (role === "company") {
-      summary.company = await getCompanySummary(user);
+      [summary.company, summary.seller] = await Promise.all([
+        getCompanySummary(user),
+        getSellerSummary(user),
+      ]);
     } else if (role === "provider") {
       summary.provider = await getProviderSummary(user);
     } else if (role === "owner" || role === "agent") {

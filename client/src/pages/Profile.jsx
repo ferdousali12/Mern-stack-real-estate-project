@@ -11,7 +11,9 @@ import {
   FaShieldAlt,
   FaTrash,
 } from "react-icons/fa";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ListingStatusBadge } from "../components/ListingStatusBadge.jsx";
+import { listingStatusLabels, myListingsPath } from "../utils/sellerListings.js";
 import { ListingCard } from "../components/ListingCard.jsx";
 import { RoleBadge } from "../components/RoleBadge.jsx";
 import { usePreferences } from "../context/preferences-context.js";
@@ -367,8 +369,9 @@ function ProfileForm({ user, onUpdate }) {
 }
 
 function MyListings() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const { hash } = useLocation();
+  const { search, hash } = useLocation();
+  const navigate = useNavigate();
+  const searchParams = new URLSearchParams(search);
   const [loadError, setLoadError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const status = searchParams.get("listingStatus") || "";
@@ -411,14 +414,14 @@ function MyListings() {
     if (hash === "#my-listings") document.getElementById("my-listings")?.scrollIntoView();
   }, [hash]);
 
-  const listingStatuses = [...new Set(listings.map((listing) => listing.listingStatus || "active"))].sort();
+  const fromMyListings = myListingsPath(status);
   const visibleListings = status ? listings.filter((listing) => (listing.listingStatus || "active") === status) : listings;
 
   const changeStatusFilter = (event) => {
     const next = new URLSearchParams(searchParams);
     if (event.target.value) next.set("listingStatus", event.target.value);
     else next.delete("listingStatus");
-    setSearchParams(next, { preventScrollReset: true });
+    navigate({ search: next.toString(), hash: "#my-listings" }, { preventScrollReset: true });
   };
 
   const handleDelete = async (listingId) => {
@@ -477,7 +480,7 @@ function MyListings() {
 
   const renderStatusActions = (listing) => {
     const status = listing.listingStatus || "active";
-    const busy = updatingId === listing._id;
+    const busy = updatingId === listing._id || deletingId === listing._id;
 
     return (
       <div className="flex flex-wrap gap-1.5">
@@ -555,9 +558,9 @@ function MyListings() {
           <span className="field-label">Listing status</span>
           <select value={status} onChange={changeStatusFilter} className="field mt-1">
             <option value="">All statuses</option>
-            {status && !listingStatuses.includes(status) && <option value={status}>{status}</option>}
-            {listingStatuses.map((value) => (
-              <option key={value} value={value}>{value.charAt(0).toUpperCase() + value.slice(1)}</option>
+            {status && !Object.hasOwn(listingStatusLabels, status) && <option value={status}>{status}</option>}
+            {Object.entries(listingStatusLabels).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
             ))}
           </select>
         </label>
@@ -611,12 +614,21 @@ function MyListings() {
             <ListingCard
               key={listing._id}
               listing={listing}
+              variant="seller"
+              fromMyListings={fromMyListings}
               actions={
                 <div className="space-y-2">
-                  <p className="text-xs font-semibold capitalize">Status: {listing.listingStatus || "active"}</p>
+                  <ListingStatusBadge status={listing.listingStatus} />
+                  {listing.listingStatus === "pending" && (
+                    <p className="text-xs text-[var(--courtyard-muted)]">Hidden from public search until approved.</p>
+                  )}
+                  {listing.listingStatus === "archived" && listing.rejectionReason && (
+                    <p className="break-words text-sm text-red-800">Review feedback: {listing.rejectionReason}</p>
+                  )}
                   <div className="flex flex-wrap gap-2">
                     <Link
                       to={`/update-listing/${listing._id}`}
+                      state={{ fromMyListings }}
                       className="btn-secondary flex-1 px-3 py-2 text-xs"
                     >
                       Edit listing
@@ -624,7 +636,7 @@ function MyListings() {
                     <button
                       type="button"
                       onClick={() => handleDelete(listing._id)}
-                      disabled={deletingId === listing._id}
+                      disabled={deletingId === listing._id || updatingId === listing._id}
                       className="btn-danger flex-1 px-3 py-2 text-xs"
                     >
                       <FaTrash aria-hidden="true" />

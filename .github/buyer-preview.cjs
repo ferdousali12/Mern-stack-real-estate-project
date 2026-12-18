@@ -40,6 +40,12 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
         if (path === "/api/user/favorites") return route.fulfill({json:{ids:favorite?[id]:[],listings:favorite?[home]:[]}});
         if (path === "/api/listing/"+id+"/favorite") { favorite=false; return route.fulfill({json:{ids:[],favoriteCount:0}}); }
         if (path === "/api/locations/countries") return route.fulfill({json:[]});
+        if (path === "/api/dashboard/summary") {
+          return route.fulfill({json:{
+            seller:{listings:{active:1,pending:1,phoneReveals:0},unreadInquiries:0,recentListings:[{...home,listingStatus:"pending"}]},
+            ...(account.role==="company" ? {company:{hasCompany:false}} : {}),
+          }});
+        }
         if (path === "/api/listing/mine") {
           if (!listingLoadFailed) {
             listingLoadFailed = true;
@@ -88,11 +94,14 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       await page.getByRole("button",{name:"Delete search: Peshawar budget"}).press("Enter");
       await page.getByRole("heading",{name:"No saved searches yet",exact:true}).waitFor();
       account = {...user,role:"owner"};
-      await page.goto(origin+"/profile?listingStatus=pending#my-listings");
+      await page.goto(origin+"/dashboard");
+      const workspace = page.getByRole("region",{name:"Seller dashboard"});
+      await workspace.getByRole("link",{name:/Pending review/}).press("Enter");
+      await page.waitForURL(url => url.searchParams.get("listingStatus")==="pending" && url.hash==="#my-listings");
       const listings = page.getByRole("region",{name:"My listings"});
       await listings.getByText("Listings temporarily unavailable",{exact:true}).waitFor();
       await listings.getByRole("button",{name:"Try again"}).press("Enter");
-      await listings.getByText("Status: pending",{exact:true}).waitFor();
+      await listings.getByText("Pending review",{exact:true}).waitFor();
       assert.equal(await listings.getByText("Active courtyard rental",{exact:true}).count(),0);
       await listings.getByLabel("Listing status").selectOption("active");
       await listings.getByText("Active courtyard rental",{exact:true}).waitFor();

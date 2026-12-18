@@ -35,7 +35,7 @@ const STATUS_TONES = {
   archived: "bg-slate-500 text-white",
 };
 
-export function ListingCard({ listing, actions, variant, returnTo }) {
+export function ListingCard({ listing, actions, variant, returnTo, fromMyListings }) {
   const { displayCurrency, rates } = usePreferences();
 
   const price =
@@ -59,16 +59,18 @@ export function ListingCard({ listing, actions, variant, returnTo }) {
     const originalPrice = formatMoney(price, listing.currency);
     const displayPrice = formatConvertedMoney(price, listing.currency, displayCurrency, rates);
     const href = "/listing/" + listing._id;
-    const state = returnTo ? { fromSearch: returnTo } : undefined;
+    const state = fromMyListings ? { fromMyListings } : returnTo ? { fromSearch: returnTo } : undefined;
 
     return (
       <article className={`market-card market-card-${variant}`}>
         <Link to={href} state={state} aria-label={listing.name} className="market-card-image">
           <PropertyPhoto src={listing.images?.[0]} alt="" />
         </Link>
-        <div className="market-card-save">
-          <FavoriteButton listingId={listing._id} initialCount={listing.favoriteCount || 0} />
-        </div>
+        {variant !== "seller" && (
+          <div className="market-card-save">
+            <FavoriteButton listingId={listing._id} initialCount={listing.favoriteCount || 0} />
+          </div>
+        )}
         <div className="market-card-copy">
           <p className="market-price">
             {originalPrice} {period && <span>{period}</span>}
@@ -83,6 +85,7 @@ export function ListingCard({ listing, actions, variant, returnTo }) {
             <span>{listing.baths} baths</span>
             {listing.areaSqm ? <span>{formatArea(listing.areaSqm, "sqft")}</span> : null}
           </div>
+          {actions && <div className="mt-3 border-t border-[var(--courtyard-border)] pt-3">{actions}</div>}
         </div>
       </article>
     );

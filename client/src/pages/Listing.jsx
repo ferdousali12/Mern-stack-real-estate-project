@@ -20,6 +20,7 @@ import {
   FaTrash,
 } from "react-icons/fa";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { myListingsReturnPath } from "../utils/sellerListings.js";
 import { ContactCard } from "../components/ContactCard.jsx";
 import { FavoriteButton } from "../components/FavoriteButton.jsx";
 import { LocationMap } from "../components/LocationMap.jsx";
@@ -70,6 +71,7 @@ export const Listing = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { state } = useLocation();
+  const fromMyListings = myListingsReturnPath(state?.fromMyListings);
   const { user } = useUser();
   const { displayCurrency, rates } = usePreferences();
   const [listing, setListing] = useState(null);
@@ -216,9 +218,9 @@ export const Listing = () => {
         <p className="mt-2 text-sm text-slate-500" role="alert">
           {error}
         </p>
-        <Link to="/" className="btn-primary mt-6">
+        <Link to={fromMyListings || "/"} className="btn-primary mt-6">
           <FaArrowLeft aria-hidden="true" />
-          Back to listings
+          {fromMyListings ? "Back to My Listings" : "Back to listings"}
         </Link>
       </div>
     );
@@ -258,9 +260,9 @@ export const Listing = () => {
   const currency = listing.currency || "USD";
   const originalPrice = formatMoney(price, currency);
   const displayPrice = formatConvertedMoney(price, currency, displayCurrency, rates);
-  const backTo = isPropertySearchPath(state?.fromSearch)
+  const backTo = fromMyListings || (isPropertySearchPath(state?.fromSearch)
     ? state.fromSearch
-    : "/?type=" + listing.type;
+    : "/?type=" + listing.type);
   const changePhoto = (step) => {
     setActiveImage((current) => (current + step + photos.length) % photos.length);
   };
@@ -270,7 +272,7 @@ export const Listing = () => {
       <nav aria-label="Listing navigation">
         <Link className="listing-back" to={backTo}>
           <FaArrowLeft aria-hidden="true" />
-          Back to listings
+          {fromMyListings ? "Back to My Listings" : "Back to listings"}
         </Link>
       </nav>
 

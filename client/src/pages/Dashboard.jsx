@@ -18,6 +18,8 @@ import {
   FaUsers,
 } from "react-icons/fa";
 import { Link } from "react-router-dom";
+import { ListingStatusBadge } from "../components/ListingStatusBadge.jsx";
+import { myListingsPath } from "../utils/sellerListings.js";
 import { RoleBadge } from "../components/RoleBadge.jsx";
 import { STRINGS } from "../config/strings.js";
 import { useUser } from "../context/user-context.js";
@@ -153,7 +155,7 @@ function Onboarding({ items, doneCount, total, onDismiss }) {
   );
 }
 
-function RecentListings({ listings }) {
+function RecentListings({ listings, manage = false }) {
   if (!listings?.length) {
     return (
       <p className="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
@@ -178,16 +180,22 @@ function RecentListings({ listings }) {
           <div className="min-w-0 flex-1">
             <Link
               to={`/listing/${listing._id}`}
+              state={manage ? { fromMyListings: myListingsPath(listing.listingStatus) } : undefined}
               className="truncate font-medium text-slate-900 hover:text-brand-700"
             >
               {listing.name}
             </Link>
             <p className="mt-0.5 text-xs text-slate-500">
               {formatMoney(listing.regularPrice, listing.currency || "USD")}
-              <span className="mx-1.5 text-slate-300">·</span>
-              <span className="capitalize">{listing.listingStatus}</span>
+              <span className="ms-2"><ListingStatusBadge status={listing.listingStatus} /></span>
             </p>
           </div>
+          {manage && (
+            <Link className="btn-secondary shrink-0 px-3 py-2 text-xs" to={`/update-listing/${listing._id}`}
+              state={{ fromMyListings: myListingsPath(listing.listingStatus) }} aria-label={`Edit ${listing.name}`}>
+              Edit
+            </Link>
+          )}
           <div className="hidden items-center gap-3 text-xs text-slate-500 sm:flex">
             <span className="inline-flex items-center gap-1">
               <FaEye aria-hidden="true" />
@@ -466,27 +474,30 @@ export function Dashboard() {
         </>
       )}
 
-      {(role === "owner" || role === "agent") && seller && (
-        <>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {seller && (
+        <section aria-labelledby="seller-workspace-title" className="marketplace mt-6 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-stone)] p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="seller-workspace-title" className="market-section-title">Seller dashboard</h2>
+            <Link to="/create-listing" className="btn-primary"><FaPlusCircle aria-hidden="true" /> New listing</Link>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard
               icon={FaHome}
-              label={S.activeListings}
+              label="Live listings"
               value={seller.listings.active}
-              to="/profile?listingStatus=active#my-listings"
+              to={myListingsPath("active")}
             />
             <StatCard
               icon={FaClipboardList}
-              label={S.pendingListings}
+              label="Pending review"
               value={seller.listings.pending}
-              to="/profile?listingStatus=pending#my-listings"
+              to={myListingsPath("pending")}
               tone="amber"
             />
             <StatCard
               icon={FaEye}
               label={S.phoneReveals}
               value={seller.listings.phoneReveals}
-              to="/profile"
               tone="blue"
             />
             <StatCard
@@ -504,15 +515,8 @@ export function Dashboard() {
                 {S.recentListings}
               </h2>
               <div className="flex flex-wrap gap-2">
-                <Link to="/profile#my-listings" className="btn-secondary px-3 py-2 text-sm">
+                <Link to={myListingsPath()} className="btn-secondary px-3 py-2 text-sm">
                   Manage listings
-                </Link>
-                <Link
-                  to="/create-listing"
-                  className="btn-primary px-3 py-2 text-sm"
-                >
-                  <FaPlusCircle aria-hidden="true" />
-                  {S.createListing}
                 </Link>
                 <Link to="/inbox" className="btn-secondary px-3 py-2 text-sm">
                   <FaInbox aria-hidden="true" />
@@ -520,9 +524,9 @@ export function Dashboard() {
                 </Link>
               </div>
             </div>
-            <RecentListings listings={seller.recentListings} />
+            <RecentListings listings={seller.recentListings} manage />
           </section>
-        </>
+        </section>
       )}
 
       {showCompany && (

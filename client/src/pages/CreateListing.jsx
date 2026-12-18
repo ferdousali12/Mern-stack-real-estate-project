@@ -15,7 +15,8 @@ import {
   FaStar,
   FaTrash,
 } from "react-icons/fa";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { myListingsReturnPath } from "../utils/sellerListings.js";
 import { LocationPicker } from "../components/LocationPicker.jsx";
 import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
@@ -195,6 +196,8 @@ function FieldLabel({ children, required = false }) {
 export const CreateListing = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const fromMyListings = myListingsReturnPath(state?.fromMyListings);
   const { user } = useUser();
   const [formData, setFormData] = useState(initialFormData);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -476,7 +479,7 @@ export const CreateListing = () => {
         throw new Error(data.message || "Could not save listing");
       }
 
-      navigate(`/listing/${data._id}`);
+      navigate(`/listing/${data._id}`, { state: { fromMyListings } });
     } catch (err) {
       setError(friendlyErrorMessage(err));
     } finally {
@@ -1134,7 +1137,7 @@ export const CreateListing = () => {
           <div className="flex gap-2 sm:ml-auto">
             <button
               type="button"
-              onClick={() => navigate(-1)}
+              onClick={() => fromMyListings ? navigate(fromMyListings) : navigate(-1)}
               className="btn-secondary flex-1 sm:flex-none"
             >
               Cancel

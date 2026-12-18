@@ -1050,6 +1050,18 @@ const run = async () => {
       type: "sale",
     }),
   });
+  const sellerDashboard = await request("/api/dashboard/summary", { cookie: companyOwnerCookie });
+  const otherDashboard = await request("/api/dashboard/summary", { cookie: otherCompanyOwnerCookie });
+  expect(
+    "company seller dashboard shows its own pending listings only",
+    sellerDashboard.status === 200 &&
+      sellerDashboard.data?.seller?.listings?.pending === 1 &&
+      sellerDashboard.data?.seller?.recentListings?.some((listing) => listing._id === agencyListingOne.data?._id) &&
+      otherDashboard.status === 200 &&
+      otherDashboard.data?.seller?.recentListings?.length === 0,
+    `status ${sellerDashboard.status}, other company status ${otherDashboard.status}`,
+  );
+
   const agencyListingTwo = await request("/api/listing/create", {
     method: "POST",
     cookie: companyOwnerCookie,
