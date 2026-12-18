@@ -712,6 +712,15 @@ const run = async () => {
   res = await request("/api/admin/users", { cookie: buyerCookie });
   expect("non-admin is blocked", res.status === 403, `status ${res.status}`);
 
+  res = await request(`/api/inquiry?search=${encodeURIComponent(inquiryBody.email)}`, {
+    cookie: buyerCookie,
+  });
+  expect(
+    "standalone agent inbox search excludes another owner's inquiries",
+    res.status === 200 && res.data?.total === 0 && res.data?.inquiries?.length === 0,
+    `status ${res.status} total=${res.data?.total}`,
+  );
+
   // Admin can edit any listing, but ownership must not change.
   const agentListing = await request("/api/listing/create", {
     method: "POST",
