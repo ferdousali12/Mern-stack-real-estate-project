@@ -473,13 +473,13 @@ export function Dashboard() {
               icon={FaHome}
               label={S.activeListings}
               value={seller.listings.active}
-              to="/create-listing"
+              to="/profile?listingStatus=active#my-listings"
             />
             <StatCard
               icon={FaClipboardList}
               label={S.pendingListings}
               value={seller.listings.pending}
-              to="/create-listing"
+              to="/profile?listingStatus=pending#my-listings"
               tone="amber"
             />
             <StatCard
@@ -503,7 +503,10 @@ export function Dashboard() {
               <h2 className="font-display text-lg font-bold text-slate-900">
                 {S.recentListings}
               </h2>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Link to="/profile#my-listings" className="btn-secondary px-3 py-2 text-sm">
+                  Manage listings
+                </Link>
                 <Link
                   to="/create-listing"
                   className="btn-primary px-3 py-2 text-sm"
