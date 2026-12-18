@@ -18,6 +18,7 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       let inboxManager = true;
       let assignedTo = null;
       let listingLoadFailed = false;
+      let activeRentalStatus = "active";
       let signedIn = false;
       let savedSearches = [];
       let favorite = true;
@@ -53,8 +54,13 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
           }
           return route.fulfill({json:{listings:[
             {...home,listingStatus:"pending"},
-            {...home,_id:"000000000000000000000003",name:"Active courtyard rental",listingStatus:"active"},
+            {...home,_id:"000000000000000000000003",name:"Active courtyard rental",listingStatus:activeRentalStatus},
           ]}});
+        }
+        if (path === "/api/listing/000000000000000000000003/status" && method === "PATCH") {
+          activeRentalStatus = route.request().postDataJSON().status;
+          assert.equal(activeRentalStatus,"rented");
+          return route.fulfill({json:{...home,_id:"000000000000000000000003",name:"Active courtyard rental",listingStatus:activeRentalStatus}});
         }
         if (path === "/api/listing/"+id) return route.fulfill({json:{...home,listingStatus:"pending",userRef:user._id}});
         if (path === "/api/listing/get") return route.fulfill({json:{listings:[home],total:1}});
@@ -101,7 +107,7 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       const listings = page.getByRole("region",{name:"My listings"});
       await listings.getByText("Listings temporarily unavailable",{exact:true}).waitFor();
       await listings.getByRole("button",{name:"Try again"}).press("Enter");
-      await listings.getByText("Pending review",{exact:true}).waitFor();
+      await listings.getByRole("article").getByText("Pending review",{exact:true}).waitFor();
       assert.equal(await listings.getByText("Active courtyard rental",{exact:true}).count(),0);
       await listings.getByLabel("Listing status").selectOption("active");
       await listings.getByText("Active courtyard rental",{exact:true}).waitFor();
@@ -132,6 +138,11 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
         await fits();
       }
       account = {...user,role:"owner"};
+      await listings.getByRole("button",{name:"Mark rented",exact:true}).press("Enter");
+      await listings.getByText("No listings match this status.",{exact:true}).waitFor();
+      await listings.getByLabel("Listing status").selectOption("rented");
+      await listings.getByRole("article").getByText("Rented",{exact:true}).waitFor();
+      await listings.getByRole("button",{name:"Reactivate",exact:true}).waitFor();
       console.log("PASS seller workspaces "+name);
       await page.goto(origin+"/inbox");
       const searchInbox=page.getByRole("searchbox",{name:"Search inquiries"});
