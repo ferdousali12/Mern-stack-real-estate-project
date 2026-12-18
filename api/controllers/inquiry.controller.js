@@ -232,7 +232,7 @@ export const getInquiries = async (req, res, next) => {
     const search = normalizeText(req.query.search);
     if (search) {
       const pattern = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
-      query.$or = [{ name: pattern }, { phone: pattern }, { email: pattern }];
+      query.$and = [{ $or: [{ name: pattern }, { phone: pattern }, { email: pattern }] }];
     }
 
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
