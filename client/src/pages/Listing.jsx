@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   FaArrowLeft,
   FaBath,
@@ -21,6 +21,7 @@ import {
 } from "react-icons/fa";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { myListingsReturnPath } from "../utils/sellerListings.js";
+import { ListingStatusBadge } from "../components/ListingStatusBadge.jsx";
 import { ContactCard } from "../components/ContactCard.jsx";
 import { FavoriteButton } from "../components/FavoriteButton.jsx";
 import { LocationMap } from "../components/LocationMap.jsx";
@@ -275,6 +276,22 @@ export const Listing = () => {
           {fromMyListings ? "Back to My Listings" : "Back to listings"}
         </Link>
       </nav>
+
+      {state?.savedListingId === id && (
+        <div role="status" className="mt-4 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-stone)] p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <strong>Listing saved</strong>
+            <ListingStatusBadge status={listing.listingStatus} />
+          </div>
+          <p className="market-muted mt-1 text-sm">
+            {listing.listingStatus === "pending"
+              ? "Your listing will appear in search after approval."
+              : !listing.listingStatus || listing.listingStatus === "active"
+                ? "Your listing is visible in public search."
+                : "Your listing is hidden from public search."}
+          </p>
+        </div>
+      )}
 
       <div className="listing-summary">
         <div className="min-w-0">

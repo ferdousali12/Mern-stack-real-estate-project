@@ -19,6 +19,13 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       let assignedTo = null;
       let listingLoadFailed = false;
       let activeRentalStatus = "active";
+      let formListing;
+      let uploadAttempts = 0;
+      let createAttempts = 0;
+      let editLoadAttempts = 0;
+      let editAttempts = 0;
+      const draftId = "000000000000000000000004";
+      const uploadedPhoto = "/uploads/courtyard-fixture.png";
       let signedIn = false;
       let savedSearches = [];
       let favorite = true;
@@ -40,7 +47,33 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
         if (path === "/api/auth/me") return route.fulfill(signedIn ? {json:account} : {status:401,json:{}});
         if (path === "/api/user/favorites") return route.fulfill({json:{ids:favorite?[id]:[],listings:favorite?[home]:[]}});
         if (path === "/api/listing/"+id+"/favorite") { favorite=false; return route.fulfill({json:{ids:[],favoriteCount:0}}); }
-        if (path === "/api/locations/countries") return route.fulfill({json:[]});
+        if (path === "/api/locations/countries") return route.fulfill({json:[{code:"PK",name:"Pakistan"}]});
+        if (path === "/api/locations/regions" || path === "/api/locations/cities") return route.fulfill({json:[]});
+        if (path === "/api/listing/upload") {
+          uploadAttempts++;
+          if (uploadAttempts !== 2) return route.fulfill({status:503,json:{message:"Photo upload temporarily unavailable"}});
+          return route.fulfill({json:{images:[uploadedPhoto]}});
+        }
+        if (path === "/api/listing/create" && method==="POST") {
+          createAttempts++;
+          if (createAttempts === 1) return route.fulfill({status:400,json:{message:"Please check the property details"}});
+          formListing = {...route.request().postDataJSON(),_id:draftId,userRef:user._id,listingStatus:"pending"};
+          assert.deepEqual(formListing.images,[uploadedPhoto]);
+          return route.fulfill({status:201,json:formListing});
+        }
+        if (path === "/api/listing/"+draftId+"/public") return route.fulfill({json:{listing:formListing}});
+        if (path === "/api/listing/"+draftId) {
+          editLoadAttempts++;
+          if (editLoadAttempts === 1) return route.fulfill({status:503,json:{message:"Listing temporarily unavailable"}});
+          return route.fulfill({json:formListing});
+        }
+        if (path === "/api/listing/update/"+draftId && method==="PUT") {
+          editAttempts++;
+          if (editAttempts === 1) return route.fulfill({status:400,json:{message:"Please check the updated details"}});
+          formListing = {...formListing,...route.request().postDataJSON(),listingStatus:"active"};
+          assert.deepEqual(formListing.images,[uploadedPhoto]);
+          return route.fulfill({json:formListing});
+        }
         if (path === "/api/dashboard/summary") {
           return route.fulfill({json:{
             seller:{listings:{total:2,active:1,pending:1,phoneReveals:0},unreadInquiries:0,recentListings:[{...home,listingStatus:"pending"}]},
@@ -164,6 +197,67 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       await detail.getByText(/Assigned to Sana/).waitFor();
       assert.equal(await detail.getByLabel("Assign inquiry").count(),0);
       console.log("PASS buyer, owner, and inbox "+name);
+
+      await page.goto(origin+"/create-listing");
+      await page.getByRole("heading",{name:"Create a listing",exact:true}).waitFor();
+      const title = page.locator("#name");
+      const description = page.locator("#description");
+      const address = page.locator("#address");
+      const price = page.locator("#regularPrice");
+      const country = page.getByRole("combobox",{name:"Country",exact:true});
+      const submit = page.getByRole("button",{name:"Submit for review",exact:true});
+      const photoInput = page.locator('input[type="file"]');
+      const photo = {name:"property.png",mimeType:"image/png",buffer:Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=", "base64",
+      )};
+      await title.fill("Courtyard form rental");
+      await description.fill("A furnished property near the main park.");
+      await address.fill("42 Courtyard Street");
+      await country.selectOption("PK");
+      await submit.click();
+      await page.getByText("Enter a price greater than 0.",{exact:true}).waitFor();
+      await page.waitForFunction(() => document.activeElement?.id === "regularPrice");
+      assert.equal(await title.inputValue(),"Courtyard form rental");
+      assert.equal(await description.inputValue(),"A furnished property near the main park.");
+      assert.equal(await address.inputValue(),"42 Courtyard Street");
+      assert.equal(await country.inputValue(),"PK");
+      assert.equal(createAttempts,0);
+      await price.fill("1350");
+      await photoInput.setInputFiles(photo);
+      await page.getByText("Photo upload temporarily unavailable",{exact:true}).waitFor();
+      assert.equal(await submit.isDisabled(),true);
+      assert.equal(await title.inputValue(),"Courtyard form rental");
+      assert.equal(await price.inputValue(),"1350");
+      await page.getByRole("button",{name:"Retry upload",exact:true}).click();
+      await page.getByAltText("Listing photo 1",{exact:true}).waitFor();
+      await fits();
+      await submit.click();
+      await page.getByText("Please check the property details",{exact:true}).waitFor();
+      assert.equal(await price.inputValue(),"1350");
+      await page.getByAltText("Listing photo 1",{exact:true}).waitFor();
+      await submit.click();
+      const receipt = page.getByRole("status").filter({hasText:"Listing saved"});
+      await receipt.getByText("Pending review",{exact:true}).waitFor();
+
+      formListing.listingStatus = "active";
+      await page.goto(origin+"/update-listing/"+draftId);
+      await page.getByRole("button",{name:"Try again",exact:true}).click();
+      await page.getByRole("heading",{name:"Update listing",exact:true}).waitFor();
+      await price.fill("1500");
+      await photoInput.setInputFiles(photo);
+      await page.getByText("Photo upload temporarily unavailable",{exact:true}).waitFor();
+      assert.equal(await price.inputValue(),"1500");
+      await page.getByAltText("Listing photo 1",{exact:true}).waitFor();
+      await page.getByRole("button",{name:"Discard failed photos",exact:true}).click();
+      const save = page.getByRole("button",{name:"Save changes",exact:true});
+      await save.click();
+      await page.getByText("Please check the updated details",{exact:true}).waitFor();
+      assert.equal(await price.inputValue(),"1500");
+      await save.click();
+      await receipt.getByText("Live",{exact:true}).waitFor();
+      assert.equal(formListing.regularPrice,"1500");
+      await fits();
+      console.log("PASS listing form validation, photo recovery, and save status "+name);
     } finally { await browser.close(); }
   }
 })().catch(error=>{ console.error(error); process.exitCode=1; });

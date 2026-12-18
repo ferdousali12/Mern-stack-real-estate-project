@@ -77,6 +77,21 @@ body:has(.marketplace),
   color: var(--courtyard-muted);
 }
 
+.listing-form-section-title {
+  font: 700 1.3rem/1.2 var(--courtyard-serif);
+  color: var(--courtyard-ink);
+}
+
+.listing-form .field {
+  min-height: 2.75rem;
+  scroll-margin-block: 6rem;
+  font-size: 1rem;
+}
+
+.listing-form .field[aria-invalid="true"] {
+  border-color: #b91c1c;
+}
+
 .market-hero,
 .market-search-banner {
   border: 1px solid var(--courtyard-border);

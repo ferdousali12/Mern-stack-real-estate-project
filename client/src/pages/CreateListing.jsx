@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   FaArrowDown,
   FaArrowLeft,
@@ -16,11 +16,11 @@ import {
   FaTrash,
 } from "react-icons/fa";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { myListingsReturnPath } from "../utils/sellerListings.js";
+import { listingStatusLabels, myListingsPath, myListingsReturnPath } from "../utils/sellerListings.js";
+import { ListingStatusBadge } from "../components/ListingStatusBadge.jsx";
 import { LocationPicker } from "../components/LocationPicker.jsx";
 import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
-import { roleLabel } from "../utils/roles.js";
 import {
   AREA_UNIT_OPTIONS,
   fromSquareMeters,
@@ -63,15 +63,6 @@ const PROPERTY_KINDS = [
   { value: "office", label: "Office" },
   { value: "shop", label: "Shop" },
   { value: "warehouse", label: "Warehouse" },
-];
-
-const LISTING_STATUSES = [
-  { value: "draft", label: "Draft" },
-  { value: "pending", label: "Pending" },
-  { value: "active", label: "Active" },
-  { value: "sold", label: "Sold" },
-  { value: "rented", label: "Rented" },
-  { value: "archived", label: "Archived" },
 ];
 
 const FURNISHING_OPTIONS = [
@@ -164,14 +155,15 @@ const validateForm = (formData) => {
 const inputClass = (hasError) => `field ${hasError ? "field-error" : ""}`;
 
 function Section({ icon: Icon, title, description, children }) {
+  const heading = useId();
   return (
-    <section className="card p-5 sm:p-6">
+    <section aria-labelledby={heading} className="card p-4 sm:p-6">
       <div className="mb-5 flex items-start gap-3 border-b border-slate-100 pb-4">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
           <Icon aria-hidden="true" />
         </span>
         <div>
-          <h2 className="font-display text-lg font-bold tracking-tight text-slate-900">
+          <h2 id={heading} className="listing-form-section-title">
             {title}
           </h2>
           {description && (
@@ -195,6 +187,10 @@ function FieldLabel({ children, required = false }) {
 
 export const CreateListing = () => {
   const { id } = useParams();
+  return <ListingForm key={id ?? "new"} id={id} />;
+};
+
+function ListingForm({ id }) {
   const navigate = useNavigate();
   const { state } = useLocation();
   const fromMyListings = myListingsReturnPath(state?.fromMyListings);
@@ -202,14 +198,20 @@ export const CreateListing = () => {
   const [formData, setFormData] = useState(initialFormData);
   const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(Boolean(id));
+  const [loadError, setLoadError] = useState(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [images, setImages] = useState([]);
   const [imageUrlText, setImageUrlText] = useState("");
   const [imageError, setImageError] = useState(null);
+  const [pendingPhotos, setPendingPhotos] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const fileInputRef = useRef(null);
+  const formRef = useRef(null);
+  const uploadRequest = useRef(null);
+  const userId = user?._id;
   const role = user?.role;
   const isAdmin = role === "admin";
   const canSetType = ["agent", "owner", "company", "admin"].includes(role);
@@ -236,7 +238,7 @@ export const CreateListing = () => {
             ? data.userRef
             : data.userRef?._id?.toString();
 
-        if (!isAdmin && user && ownerId !== user._id) {
+        if (!isAdmin && userId && ownerId !== userId) {
           throw new Error("You can only edit your own listings");
         }
 
@@ -276,7 +278,7 @@ export const CreateListing = () => {
         setImages(Array.isArray(data.images) ? data.images.filter(Boolean) : []);
       } catch (err) {
         if (err.name !== "AbortError") {
-          setError(friendlyErrorMessage(err));
+          setLoadError(friendlyErrorMessage(err));
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -288,7 +290,13 @@ export const CreateListing = () => {
     fetchListing();
 
     return () => controller.abort();
-  }, [id, user, isAdmin]);
+  }, [id, userId, isAdmin, loadAttempt]);
+
+  useEffect(() => () => {
+    const request = uploadRequest.current;
+    uploadRequest.current = null;
+    request?.abort();
+  }, []);
 
   const handleChange = (e) => {
     const { id, name, type, checked, value } = e.target;
@@ -332,6 +340,7 @@ export const CreateListing = () => {
   };
 
   const addImageUrls = () => {
+    if (uploadRequest.current) return;
     const parsed = imageUrlText
       .split(/[\n,]+/)
       .map((url) => url.trim())
@@ -353,7 +362,7 @@ export const CreateListing = () => {
   const handleFileSelect = (event) => {
     const files = Array.from(event.target.files || []);
     event.target.value = "";
-    if (files.length === 0) return;
+    if (files.length === 0 || uploadRequest.current) return;
 
     if (images.length + files.length > 10) {
       setImageError("You can have at most 10 photos per listing.");
@@ -374,19 +383,32 @@ export const CreateListing = () => {
       return;
     }
 
+    uploadPhotos(files);
+  };
+
+  const uploadPhotos = (files) => {
+    if (uploadRequest.current) return;
+    if (images.length + files.length > 10) {
+      setImageError("Remove a photo before retrying. You can have at most 10 photos.");
+      return;
+    }
+
     const body = new FormData();
     files.forEach((file) => body.append("images", file));
+    setPendingPhotos(files);
 
     setImageError(null);
     setUploading(true);
     setUploadProgress(0);
 
     const xhr = new XMLHttpRequest();
+    uploadRequest.current = xhr;
     xhr.open("POST", "/api/listing/upload");
+    xhr.responseType = "json";
     xhr.withCredentials = true;
 
     xhr.upload.onprogress = (progressEvent) => {
-      if (progressEvent.lengthComputable) {
+      if (progressEvent.lengthComputable && progressEvent.total > 0) {
         setUploadProgress(
           Math.round((progressEvent.loaded / progressEvent.total) * 100),
         );
@@ -394,21 +416,27 @@ export const CreateListing = () => {
     };
 
     xhr.onload = () => {
-      setUploading(false);
-      try {
-        const data = JSON.parse(xhr.responseText || "{}");
-        if (xhr.status < 200 || xhr.status >= 300 || !data.images) {
-          throw new Error(data.message || "Could not upload images");
-        }
-        setImages((current) => [...current, ...data.images].slice(0, 10));
-      } catch (err) {
-        setImageError(friendlyErrorMessage(err));
+      const data = xhr.response;
+      if (
+        xhr.status < 200 ||
+        xhr.status >= 300 ||
+        !Array.isArray(data?.images) ||
+        data.images.length !== files.length
+      ) {
+        setImageError(friendlyErrorMessage(data?.message || "Could not upload photos."));
+        return;
       }
+
+      setImages((current) => [...current, ...data.images]);
+      setPendingPhotos([]);
     };
 
-    xhr.onerror = () => {
+    xhr.onerror = () => setImageError("Could not reach the server to upload photos.");
+
+    xhr.onloadend = () => {
+      if (uploadRequest.current !== xhr) return;
+      uploadRequest.current = null;
       setUploading(false);
-      setImageError("Could not reach the server to upload images.");
     };
 
     xhr.send(body);
@@ -430,12 +458,14 @@ export const CreateListing = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving || uploadRequest.current || pendingPhotos.length > 0) return;
 
     const validationErrors = validateForm(formData);
 
     if (Object.keys(validationErrors).length > 0) {
       setFieldErrors(validationErrors);
       setError("Please fix the highlighted fields.");
+      requestAnimationFrame(() => formRef.current?.querySelector('[aria-invalid="true"]')?.focus());
       return;
     }
 
@@ -473,13 +503,18 @@ export const CreateListing = () => {
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (!res.ok || data.success === false) {
-        throw new Error(data.message || "Could not save listing");
+      if (!res.ok || data?.success === false || !data?._id) {
+        throw new Error(data?.message || "Could not save listing. Please try again.");
       }
 
-      navigate(`/listing/${data._id}`, { state: { fromMyListings } });
+      navigate(`/listing/${data._id}`, {
+        state: {
+          savedListingId: data._id,
+          fromMyListings: fromMyListings || (isAdmin ? null : myListingsPath()),
+        },
+      });
     } catch (err) {
       setError(friendlyErrorMessage(err));
     } finally {
@@ -491,119 +526,137 @@ export const CreateListing = () => {
     return <div className="p-10 text-center text-slate-500">Loading listing…</div>;
   }
 
+  const backPath = fromMyListings || (id ? `/listing/${id}` : isAdmin ? "/dashboard" : myListingsPath());
+
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:py-10">
-      <Link
-        to={id ? `/listing/${id}` : "/profile"}
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition hover:text-brand-700"
-      >
+    <div className="marketplace listing-form mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:py-10">
+      <Link to={backPath} className="listing-back">
         <FaArrowLeft aria-hidden="true" />
-        {id ? "Back to listing" : "Back to profile"}
+        {fromMyListings || (!id && !isAdmin) ? "Back to My Listings" : id ? "Back to listing" : "Back to dashboard"}
       </Link>
 
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+      <header className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-stone)] p-4 sm:p-6">
         <div>
-          <h1 className="font-display text-3xl font-extrabold tracking-tight text-slate-900">
-            {id ? "Update listing" : "Create a listing"}
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <h1 className="market-section-title">{id ? "Update listing" : "Create a listing"}</h1>
+          <p className="market-muted mt-2 text-sm">
             {id
-              ? "Keep the details fresh so buyers always see accurate information."
-              : "Add clear photos and accurate details to attract the right buyers."}
+              ? "Save changes to the property details and photos."
+              : isAdmin
+                ? "Add the details buyers will see in search."
+                : "Submit your property for review before it appears in search."}
           </p>
         </div>
-        <span className="chip">
-          <FaCheckCircle className="text-brand-600" aria-hidden="true" />
-          {roleLabel(role)}
-        </span>
-      </div>
+        {id && !loadError && <ListingStatusBadge status={formData.listingStatus} />}
+      </header>
 
-      <form className="mt-6 space-y-5" onSubmit={handleSubmit} noValidate>
-        <Section
-          icon={FaInfoCircle}
-          title="Basic information"
-          description="What is the property called and how would you describe it?"
-        >
-          <label className="flex flex-col gap-1.5 sm:col-span-2" htmlFor="name">
-            <FieldLabel required>Listing name</FieldLabel>
-            <input
-              type="text"
-              id="name"
-              required
-              minLength={3}
-              placeholder="e.g. Spacious 3-bed apartment in University Town"
-              className={inputClass(fieldErrors.name)}
-              value={formData.name}
-              onChange={handleChange}
-              aria-invalid={Boolean(fieldErrors.name)}
-              aria-describedby={fieldErrors.name ? "name-error" : undefined}
-            />
-            {fieldErrors.name && (
-              <p id="name-error" className="text-sm text-red-600" role="alert">
-                {fieldErrors.name}
-              </p>
-            )}
-          </label>
+      {loadError ? (
+        <section className="card mt-5 space-y-3 p-4">
+          <p role="alert" className="text-sm text-red-800">{loadError}</p>
+          <button type="button" className="btn-secondary" onClick={() => {
+            setLoadError(null);
+            setLoading(true);
+            setLoadAttempt((attempt) => attempt + 1);
+          }}>Try again</button>
+        </section>
+      ) : (
+        <form ref={formRef} className="mt-5" onSubmit={handleSubmit} noValidate>
+          <fieldset disabled={saving} className="min-w-0 space-y-5">
+            <Section
+              icon={FaInfoCircle}
+              title="Listing information"
+            >
+              <label className="flex flex-col gap-1.5 sm:col-span-2" htmlFor="name">
+                <FieldLabel required>Listing name</FieldLabel>
+                <input
+                  type="text"
+                  id="name"
+                  required
+                  minLength={3}
+                  placeholder="e.g. Spacious 3-bed apartment in University Town"
+                  className={inputClass(fieldErrors.name)}
+                  value={formData.name}
+                  onChange={handleChange}
+                  aria-invalid={Boolean(fieldErrors.name)}
+                  aria-describedby={fieldErrors.name ? "name-error" : undefined}
+                />
+                {fieldErrors.name && (
+                  <p id="name-error" className="text-sm text-red-600" role="alert">
+                    {fieldErrors.name}
+                  </p>
+                )}
+              </label>
 
-          <label
-            className="flex flex-col gap-1.5 sm:col-span-2"
-            htmlFor="description"
-          >
-            <FieldLabel required>Description</FieldLabel>
-            <textarea
-              placeholder="Describe the property, its condition, and what makes it special…"
-              rows="5"
-              className={`${inputClass(fieldErrors.description)} resize-none`}
-              id="description"
-              required
-              minLength={10}
-              value={formData.description}
-              onChange={handleChange}
-              aria-invalid={Boolean(fieldErrors.description)}
-              aria-describedby={
-                fieldErrors.description ? "description-error" : undefined
-              }
-            />
-            {fieldErrors.description && (
-              <p
-                id="description-error"
-                className="text-sm text-red-600"
-                role="alert"
+              <label
+                className="flex flex-col gap-1.5 sm:col-span-2"
+                htmlFor="description"
               >
-                {fieldErrors.description}
-              </p>
-            )}
-          </label>
+                <FieldLabel required>Description</FieldLabel>
+                <textarea
+                  placeholder="Describe the property, its condition, and what makes it special…"
+                  rows="5"
+                  className={`${inputClass(fieldErrors.description)} resize-none`}
+                  id="description"
+                  required
+                  minLength={10}
+                  value={formData.description}
+                  onChange={handleChange}
+                  aria-invalid={Boolean(fieldErrors.description)}
+                  aria-describedby={
+                    fieldErrors.description ? "description-error" : undefined
+                  }
+                />
+                {fieldErrors.description && (
+                  <p
+                    id="description-error"
+                    className="text-sm text-red-600"
+                    role="alert"
+                  >
+                    {fieldErrors.description}
+                  </p>
+                )}
+              </label>
 
-          <label
-            className="flex flex-col gap-1.5 sm:col-span-2"
-            htmlFor="address"
-          >
-            <FieldLabel required>Address</FieldLabel>
-            <input
-              type="text"
-              placeholder="Street, area, city"
-              className={inputClass(fieldErrors.address)}
-              id="address"
-              required
-              value={formData.address}
-              onChange={handleChange}
-              aria-invalid={Boolean(fieldErrors.address)}
-              aria-describedby={fieldErrors.address ? "address-error" : undefined}
-            />
-            {fieldErrors.address && (
-              <p id="address-error" className="text-sm text-red-600" role="alert">
-                {fieldErrors.address}
-              </p>
-            )}
-          </label>
-        </Section>
+            </Section>
 
-        <Section
-          icon={FaMoneyBillWave}
-          title="Pricing & availability"
-          description="Set the price, currency, and listing status."
-        >
+            <Section
+              icon={FaMoneyBillWave}
+              title="Pricing and availability"
+            >
+              {canSetType && (
+                <fieldset className="sm:col-span-2">
+                  <legend className="field-label mb-2">Listing type</legend>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 transition hover:bg-slate-50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50/60">
+                      <input
+                        type="radio"
+                        name="type"
+                        value="rent"
+                        checked={formData.type === "rent"}
+                        onChange={handleChange}
+                        className="h-4 w-4 accent-brand-600"
+                      />
+                      <span className="text-sm font-semibold text-slate-800">
+                        Rent
+                      </span>
+                    </label>
+                    {canCreateSale && (
+                      <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 transition hover:bg-slate-50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50/60">
+                        <input
+                          type="radio"
+                          name="type"
+                          value="sale"
+                          checked={formData.type === "sale"}
+                          onChange={handleChange}
+                          className="h-4 w-4 accent-brand-600"
+                        />
+                        <span className="text-sm font-semibold text-slate-800">
+                          Sale
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                  </fieldset>
+            )}
           <label className="flex flex-col gap-1.5" htmlFor="regularPrice">
             <FieldLabel required>Regular price</FieldLabel>
             <input
@@ -682,10 +735,8 @@ export const CreateListing = () => {
                 value={formData.listingStatus}
                 onChange={handleChange}
               >
-                {LISTING_STATUSES.map((status) => (
-                  <option key={status.value} value={status.value}>
-                    {status.label}
-                  </option>
+                {Object.entries(listingStatusLabels).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
                 ))}
               </select>
             </label>
@@ -722,7 +773,6 @@ export const CreateListing = () => {
         <Section
           icon={FaBuilding}
           title="Property details"
-          description="Help buyers understand the size, layout, and type of property."
         >
           <label className="flex flex-col gap-1.5" htmlFor="beds">
             <FieldLabel required>Bedrooms</FieldLabel>
@@ -890,12 +940,34 @@ export const CreateListing = () => {
           value={formData.location}
           onChange={handleLocationChange}
           errors={{ country: fieldErrors.locationCountry }}
-        />
+        >
+          <label
+            className="flex flex-col gap-1.5"
+            htmlFor="address"
+          >
+            <FieldLabel required>Address</FieldLabel>
+            <input
+              type="text"
+              placeholder="Street, area, city"
+              className={inputClass(fieldErrors.address)}
+              id="address"
+              required
+              value={formData.address}
+              onChange={handleChange}
+              aria-invalid={Boolean(fieldErrors.address)}
+              aria-describedby={fieldErrors.address ? "address-error" : undefined}
+            />
+            {fieldErrors.address && (
+              <p id="address-error" className="text-sm text-red-600" role="alert">
+                {fieldErrors.address}
+              </p>
+            )}
+          </label>
+        </LocationPicker>
 
         <Section
           icon={FaCouch}
           title="Features & amenities"
-          description="Highlight what makes this property comfortable and convenient."
         >
           <label className="flex flex-col gap-1.5 sm:col-span-2" htmlFor="amenities">
             <FieldLabel>Amenities (comma-separated)</FieldLabel>
@@ -947,41 +1019,6 @@ export const CreateListing = () => {
             </span>
           </label>
 
-          {canSetType && (
-            <fieldset className="sm:col-span-2">
-              <legend className="field-label mb-2">Listing type</legend>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 transition hover:bg-slate-50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50/60">
-                  <input
-                    type="radio"
-                    name="type"
-                    value="rent"
-                    checked={formData.type === "rent"}
-                    onChange={handleChange}
-                    className="h-4 w-4 accent-brand-600"
-                  />
-                  <span className="text-sm font-semibold text-slate-800">
-                    Rent
-                  </span>
-                </label>
-                {canCreateSale && (
-                  <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 transition hover:bg-slate-50 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50/60">
-                    <input
-                      type="radio"
-                      name="type"
-                      value="sale"
-                      checked={formData.type === "sale"}
-                      onChange={handleChange}
-                      className="h-4 w-4 accent-brand-600"
-                    />
-                    <span className="text-sm font-semibold text-slate-800">
-                      Sale
-                    </span>
-                  </label>
-                )}
-              </div>
-            </fieldset>
-          )}
         </Section>
 
         <Section
@@ -995,7 +1032,7 @@ export const CreateListing = () => {
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploading || images.length >= 10}
-                className="btn-secondary flex-1 border-dashed py-6"
+                className="btn-secondary flex-1 border-dashed py-5"
               >
                 <FaCloudUploadAlt className="h-5 w-5" aria-hidden="true" />
                 {uploading
@@ -1022,6 +1059,7 @@ export const CreateListing = () => {
               <div
                 className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200"
                 role="progressbar"
+                aria-label="Photo upload progress"
                 aria-valuenow={uploadProgress}
                 aria-valuemin={0}
                 aria-valuemax={100}
@@ -1051,31 +1089,29 @@ export const CreateListing = () => {
                         Cover
                       </span>
                     )}
-                    <div className="absolute inset-x-2 bottom-2 flex justify-between gap-1">
-                      <div className="flex gap-1">
-                        <button
-                          type="button"
-                          onClick={() => moveImage(index, -1)}
-                          disabled={index === 0}
-                          className="grid h-7 w-7 place-items-center rounded-lg bg-white/90 text-slate-700 shadow disabled:opacity-40"
-                          aria-label="Move photo earlier"
-                        >
-                          <FaArrowUp aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveImage(index, 1)}
-                          disabled={index === images.length - 1}
-                          className="grid h-7 w-7 place-items-center rounded-lg bg-white/90 text-slate-700 shadow disabled:opacity-40"
-                          aria-label="Move photo later"
-                        >
-                          <FaArrowDown aria-hidden="true" />
-                        </button>
-                      </div>
+                    <div className="grid grid-cols-3 gap-1 border-t border-[var(--courtyard-border)] bg-[var(--courtyard-paper)] p-1">
+                      <button
+                        type="button"
+                        onClick={() => moveImage(index, -1)}
+                        disabled={index === 0}
+                        className="grid min-h-11 place-items-center rounded-lg text-[var(--courtyard-ink)] hover:bg-white disabled:opacity-40"
+                        aria-label="Move photo earlier"
+                      >
+                        <FaArrowUp aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveImage(index, 1)}
+                        disabled={index === images.length - 1}
+                        className="grid min-h-11 place-items-center rounded-lg text-[var(--courtyard-ink)] hover:bg-white disabled:opacity-40"
+                        aria-label="Move photo later"
+                      >
+                        <FaArrowDown aria-hidden="true" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => removeImage(url)}
-                        className="grid h-7 w-7 place-items-center rounded-lg bg-white/90 text-red-600 shadow"
+                        className="grid min-h-11 place-items-center rounded-lg text-red-700 hover:bg-red-50"
                         aria-label="Remove photo"
                       >
                         <FaTrash aria-hidden="true" />
@@ -1092,7 +1128,19 @@ export const CreateListing = () => {
               </p>
             )}
 
-            <div className="mt-5 border-t border-slate-100 pt-4">
+            {pendingPhotos.length > 0 && !uploading && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button type="button" className="btn-secondary" onClick={() => uploadPhotos(pendingPhotos)}>
+                  Retry upload
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => {
+                  setPendingPhotos([]);
+                  setImageError(null);
+                }}>Discard failed photos</button>
+              </div>
+            )}
+
+            <div className="mt-5 border-t border-[var(--courtyard-border)] pt-4">
               <label className="flex flex-col gap-1.5" htmlFor="imageUrls">
                 <FieldLabel>Or paste image URLs</FieldLabel>
                 <textarea
@@ -1107,6 +1155,7 @@ export const CreateListing = () => {
               <button
                 type="button"
                 onClick={addImageUrls}
+                disabled={uploading}
                 className="btn-secondary mt-2 px-3 py-1.5 text-xs"
               >
                 Add image URLs
@@ -1128,34 +1177,40 @@ export const CreateListing = () => {
           </p>
         )}
 
-        <div className="sticky bottom-4 z-10 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg shadow-slate-900/5 backdrop-blur sm:flex-row sm:items-center sm:justify-between">
-          <p className="hidden items-center gap-1.5 px-2 text-xs text-slate-500 sm:flex">
-            <FaInfoCircle aria-hidden="true" />
-            Fields marked with <span className="text-red-500">*</span> are
-            required.
+        <div className="sticky bottom-[var(--mobile-nav-height)] z-10 flex flex-col gap-2 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-paper)] p-3 shadow-md sm:flex-row sm:items-center sm:justify-between md:bottom-4">
+          <p className="market-muted text-xs" aria-live="polite">
+            {uploading
+              ? "Wait for the photo upload to finish."
+              : pendingPhotos.length
+                ? "Retry or discard the failed photos to continue."
+                : "Fields marked * are required."}
           </p>
           <div className="flex gap-2 sm:ml-auto">
             <button
               type="button"
-              onClick={() => fromMyListings ? navigate(fromMyListings) : navigate(-1)}
+              onClick={() => navigate(backPath)}
               className="btn-secondary flex-1 sm:flex-none"
             >
               Cancel
             </button>
             <button
-              disabled={saving}
+              disabled={saving || uploading || pendingPhotos.length > 0}
               type="submit"
               className="btn-primary flex-1 sm:flex-none"
             >
               {saving
                 ? "Saving…"
                 : id
-                  ? "Update listing"
-                  : "Publish listing"}
+                  ? "Save changes"
+                  : isAdmin
+                    ? "Publish listing"
+                    : "Submit for review"}
             </button>
           </div>
         </div>
+        </fieldset>
       </form>
+      )}
     </div>
   );
-};
+}

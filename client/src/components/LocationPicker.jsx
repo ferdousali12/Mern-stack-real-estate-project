@@ -34,7 +34,7 @@ const hasCoordinates = (coordinates) =>
   Number.isFinite(Number(coordinates?.lat)) &&
   Number.isFinite(Number(coordinates?.lng));
 
-export const LocationPicker = ({ value, onChange, errors = {} }) => {
+export const LocationPicker = ({ value, onChange, errors = {}, children }) => {
   const location = value || EMPTY_LOCATION;
 
   const [countries, setCountries] = useState([]);
@@ -274,13 +274,13 @@ export const LocationPicker = ({ value, onChange, errors = {} }) => {
   );
 
   return (
-    <section className="card flex flex-col gap-5 p-5 sm:p-6">
+    <section aria-labelledby="listing-location-title" className="card flex flex-col gap-5 p-4 sm:p-6">
       <div className="flex items-start gap-3 border-b border-slate-100 pb-4">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
           <FaMapMarkerAlt aria-hidden="true" />
         </span>
         <div>
-          <h2 className="font-display text-lg font-bold tracking-tight text-slate-900">
+          <h2 id="listing-location-title" className="listing-form-section-title">
             Location
           </h2>
           <p className="mt-0.5 text-sm text-slate-500">
@@ -288,6 +288,8 @@ export const LocationPicker = ({ value, onChange, errors = {} }) => {
           </p>
         </div>
       </div>
+
+      {children}
 
       <label className="flex flex-col gap-1.5 text-sm text-slate-700">
         <span className="field-label">Search the address</span>
@@ -348,6 +350,7 @@ export const LocationPicker = ({ value, onChange, errors = {} }) => {
             }
             className={fieldClass(errors.country)}
             aria-invalid={Boolean(errors.country)}
+            aria-describedby={errors.country ? "listing-country-error" : undefined}
           >
             <option value="">Select a country</option>
             {countries.map((country) => (
@@ -357,7 +360,7 @@ export const LocationPicker = ({ value, onChange, errors = {} }) => {
             ))}
           </select>
           {errors.country && (
-            <span className="text-xs text-red-600" role="alert">
+            <span id="listing-country-error" className="text-xs text-red-600" role="alert">
               {errors.country}
             </span>
           )}
