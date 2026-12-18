@@ -11,7 +11,7 @@ import {
   FaShieldAlt,
   FaTrash,
 } from "react-icons/fa";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ListingCard } from "../components/ListingCard.jsx";
 import { RoleBadge } from "../components/RoleBadge.jsx";
 import { usePreferences } from "../context/preferences-context.js";
@@ -367,6 +367,11 @@ function ProfileForm({ user, onUpdate }) {
 }
 
 function MyListings() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { hash } = useLocation();
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const status = searchParams.get("listingStatus") || "";
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -389,7 +394,7 @@ function MyListings() {
 
         if (active) setListings(data.listings || []);
       } catch (err) {
-        if (active) setError(friendlyErrorMessage(err));
+        if (active) setLoadError(friendlyErrorMessage(err));
       } finally {
         if (active) setLoading(false);
       }
@@ -400,7 +405,21 @@ function MyListings() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadAttempt]);
+
+  useEffect(() => {
+    if (hash === "#my-listings") document.getElementById("my-listings")?.scrollIntoView();
+  }, [hash]);
+
+  const listingStatuses = [...new Set(listings.map((listing) => listing.listingStatus || "active"))].sort();
+  const visibleListings = status ? listings.filter((listing) => (listing.listingStatus || "active") === status) : listings;
+
+  const changeStatusFilter = (event) => {
+    const next = new URLSearchParams(searchParams);
+    if (event.target.value) next.set("listingStatus", event.target.value);
+    else next.delete("listingStatus");
+    setSearchParams(next, { preventScrollReset: true });
+  };
 
   const handleDelete = async (listingId) => {
     if (!window.confirm("Delete this listing?")) return;
@@ -507,15 +526,16 @@ function MyListings() {
   };
 
   return (
-    <section className="mt-10">
+    <section id="my-listings" className="marketplace mt-10 scroll-mt-24 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-stone)] p-4 sm:p-6" aria-labelledby="my-listings-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-display text-2xl font-extrabold tracking-tight text-slate-900">
+          <h2 id="my-listings-title" className="market-section-title">
             My listings
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            {listings.length} listing{listings.length === 1 ? "" : "s"} under
-            your account.
+            {!loading && !loadError && (
+              <span role="status">{visibleListings.length} of {listings.length} listings</span>
+            )}
           </p>
         </div>
         <Link to="/create-listing" className="btn-primary">
@@ -530,7 +550,29 @@ function MyListings() {
         </p>
       )}
 
-      {loading ? (
+      {!loading && !loadError && (listings.length > 0 || status) && (
+        <label className="mt-4 block max-w-xs">
+          <span className="field-label">Listing status</span>
+          <select value={status} onChange={changeStatusFilter} className="field mt-1">
+            <option value="">All statuses</option>
+            {status && !listingStatuses.includes(status) && <option value={status}>{status}</option>}
+            {listingStatuses.map((value) => (
+              <option key={value} value={value}>{value.charAt(0).toUpperCase() + value.slice(1)}</option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {loadError ? (
+        <div className="card mt-5 space-y-3 p-4">
+          <p role="alert" className="text-sm text-red-700">{loadError}</p>
+          <button type="button" className="btn-secondary" onClick={() => {
+            setLoading(true);
+            setLoadError("");
+            setLoadAttempt((attempt) => attempt + 1);
+          }}>Try again</button>
+        </div>
+      ) : loading ? (
         <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 3 }).map((_, index) => (
             <div
@@ -545,17 +587,18 @@ function MyListings() {
             </div>
           ))}
         </div>
+      ) : status && visibleListings.length === 0 ? (
+        <p className="card mt-5 p-4 text-sm">No listings match this status.</p>
       ) : listings.length === 0 ? (
         <div className="mt-5 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
           <span className="grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-slate-400">
             <FaLayerGroup className="h-6 w-6" aria-hidden="true" />
           </span>
           <h3 className="mt-4 font-display text-lg font-bold text-slate-900">
-            You have not published a listing yet
+            No listings yet
           </h3>
           <p className="mt-1 max-w-sm text-sm text-slate-500">
-            Add your first property and it will appear on the home page for
-            buyers to discover.
+            Submit a property for review. Approved listings appear in public search.
           </p>
           <Link to="/create-listing" className="btn-primary mt-5">
             <FaPlus aria-hidden="true" />
@@ -564,18 +607,19 @@ function MyListings() {
         </div>
       ) : (
         <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {listings.map((listing) => (
+          {visibleListings.map((listing) => (
             <ListingCard
               key={listing._id}
               listing={listing}
               actions={
                 <div className="space-y-2">
-                  <div className="flex gap-2">
+                  <p className="text-xs font-semibold capitalize">Status: {listing.listingStatus || "active"}</p>
+                  <div className="flex flex-wrap gap-2">
                     <Link
                       to={`/update-listing/${listing._id}`}
                       className="btn-secondary flex-1 px-3 py-2 text-xs"
                     >
-                      Edit
+                      Edit listing
                     </Link>
                     <button
                       type="button"
@@ -694,8 +738,7 @@ export const Profile = () => {
           </dl>
 
           <div className="mt-5 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
-            Your listings are visible to everyone on the home page. You can edit
-            or delete them at any time from the section below.
+            Manage your listings below. Active listings appear in public search.
           </div>
         </aside>
       </div>
