@@ -26,6 +26,8 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       let editAttempts = 0;
       const draftId = "000000000000000000000004";
       const uploadedPhoto = "/uploads/courtyard-fixture.png";
+      const photoBytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=", "base64");
+      await page.route("**"+uploadedPhoto, route => route.fulfill({contentType:"image/png",body:photoBytes}));
       let signedIn = false;
       let savedSearches = [];
       let favorite = true;
@@ -207,9 +209,7 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       const country = page.getByRole("combobox",{name:"Country",exact:true});
       const submit = page.getByRole("button",{name:"Submit for review",exact:true});
       const photoInput = page.locator('input[type="file"]');
-      const photo = {name:"property.png",mimeType:"image/png",buffer:Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=", "base64",
-      )};
+      const photo = {name:"property.png",mimeType:"image/png",buffer:photoBytes};
       await title.fill("Courtyard form rental");
       await description.fill("A furnished property near the main park.");
       await address.fill("42 Courtyard Street");
@@ -238,6 +238,7 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       await submit.click();
       const receipt = page.getByRole("status").filter({hasText:"Listing saved"});
       await receipt.getByText("Pending review",{exact:true}).waitFor();
+      await page.waitForFunction(() => document.activeElement?.textContent.includes("Listing saved"));
 
       formListing.listingStatus = "active";
       await page.goto(origin+"/update-listing/"+draftId);

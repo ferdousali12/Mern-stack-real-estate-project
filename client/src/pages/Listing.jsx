@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FaArrowLeft,
   FaBath,
@@ -76,6 +76,12 @@ export const Listing = () => {
   const { user } = useUser();
   const { displayCurrency, rates } = usePreferences();
   const [listing, setListing] = useState(null);
+  const savedStatusRef = useRef(null);
+  const showSavedStatus = state?.savedListingId === id;
+
+  useEffect(() => {
+    if (showSavedStatus && listing) savedStatusRef.current?.focus();
+  }, [showSavedStatus, listing]);
   const [poster, setPoster] = useState(null);
   const [company, setCompany] = useState(null);
   const [activeImage, setActiveImage] = useState(0);
@@ -277,8 +283,8 @@ export const Listing = () => {
         </Link>
       </nav>
 
-      {state?.savedListingId === id && (
-        <div role="status" className="mt-4 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-stone)] p-4">
+      {showSavedStatus && (
+        <div ref={savedStatusRef} tabIndex={-1} role="status" className="mt-4 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-stone)] p-4">
           <div className="flex flex-wrap items-center gap-2">
             <strong>Listing saved</strong>
             <ListingStatusBadge status={listing.listingStatus} />
@@ -380,7 +386,7 @@ export const Listing = () => {
           {(canEdit || canDelete) && (
             <div className="card mt-3 grid gap-2 p-3" aria-label="Manage listing">
               {canEdit && (
-                <Link to={`/update-listing/${listing._id}`} className="btn-secondary">
+                <Link to={`/update-listing/${listing._id}`} state={{ fromMyListings }} className="btn-secondary">
                   <FaEdit aria-hidden="true" /> Edit listing
                 </Link>
               )}
