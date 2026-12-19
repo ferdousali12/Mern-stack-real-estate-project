@@ -12,7 +12,7 @@ async function checkServiceJourney(browser, options) {
   let request;
   let quote;
   let review;
-  const provider = { businessName: "Courtyard Plumbing", username: "courtyard-plumber" };
+  const provider = { businessName: "Courtyard Property Services", username: "courtyard-services" };
   const requestPath = "/api/service-requests/"+id;
   try {
     await page.route("**/api/**", async route => {
@@ -20,10 +20,15 @@ async function checkServiceJourney(browser, options) {
       const method = route.request().method();
       const body = () => route.request().postDataJSON();
       if (path === "/api/auth/me") return route.fulfill({json:{...user,role}});
+      if (path === "/api/provider") {
+        const category = new URL(route.request().url()).searchParams.get("category");
+        return route.fulfill({json:{providers:category ? [{...provider,_id:id,categories:[category]}] : []}});
+      }
       if (path === "/api/service-requests/mine") {
         return route.fulfill({json:{requests:request ? [{...request,quotes:quote ? [quote] : [],review}] : []}});
       }
       if (path === "/api/service-requests" && method === "POST") {
+        assert.equal(body().category,"cctv_alarms");
         request = {...body(),_id:id,status:"open"};
         return route.fulfill({status:201,json:request});
       }
@@ -63,11 +68,25 @@ async function checkServiceJourney(browser, options) {
       return route.fulfill({json:{rates:{USD:1}}});
     });
     const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.goto(origin+"/service-requests");
-    await page.getByRole("button",{name:"New request",exact:true}).press("Enter");
-    await page.getByLabel("Request title").fill("Repair kitchen sink");
-    await page.getByLabel("Service category").selectOption({label:"Plumbing"});
-    await page.getByLabel("Describe the work").fill("The fixture is leaking underneath the sink.");
+    await page.goto(origin+"/providers");
+    const shortcuts = page.getByRole("navigation",{name:"Find property services"});
+    for (const [browse, requestLabel, category] of [
+      ["Browse plumbers","Request plumbing","plumbing"],
+      ["Browse electricians","Request electrical","electrical"],
+      ["Browse cctv and alarms","Request cctv and alarms","cctv_alarms"],
+    ]) {
+      await shortcuts.getByRole("link",{name:browse,exact:true}).click();
+      await page.waitForURL(url=>url.pathname==="/providers" && url.searchParams.get("category")===category);
+      await page.getByRole("link",{name:provider.businessName,exact:true}).waitFor();
+      await fits();
+      await shortcuts.getByRole("link",{name:requestLabel,exact:true}).click();
+      const select = page.getByLabel("Service category");
+      await select.waitFor();
+      assert.equal(await select.inputValue(),category);
+      if (category !== "cctv_alarms") await page.goBack();
+    }
+    await page.getByLabel("Request title").fill("Check the entry camera");
+    await page.getByLabel("Describe the work").fill("The entry camera needs inspection and maintenance.");
     await page.getByLabel("City",{exact:true}).fill("Peshawar");
     await page.getByLabel(/Exact address/).fill("Private fixture address");
     await fits();

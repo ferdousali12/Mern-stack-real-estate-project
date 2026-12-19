@@ -4,6 +4,12 @@ import { useUser } from "../context/user-context.js";
 import { friendlyErrorMessage } from "../utils/errors.js";
 import { PROVIDER_CATEGORIES, providerCategoryLabels } from "../utils/providerCategories.js";
 
+const featuredServices = [
+  { category: "plumbing", title: "Plumbers", description: "Leaks, blocked drains, and fixture repairs." },
+  { category: "electrical", title: "Electricians", description: "Lighting, sockets, and electrical repairs." },
+  { category: "cctv_alarms", title: "CCTV and alarms", description: "Camera and alarm installation and maintenance." },
+];
+
 function usePublicProviders(path) {
   const [result, setResult] = useState(null);
 
@@ -48,7 +54,8 @@ function ProviderSummary({ provider }) {
 export function ProviderDirectory() {
   const { user, authLoading } = useUser();
   const [searchParams, setSearchParams] = useSearchParams();
-  const category = searchParams.get("category") || "";
+  const requestedCategory = searchParams.get("category");
+  const category = Object.hasOwn(PROVIDER_CATEGORIES, requestedCategory) ? requestedCategory : "";
   const page = Math.min(Math.max(Number.parseInt(searchParams.get("page"), 10) || 1, 1), 10000);
   const query = new URLSearchParams({ category, page });
   const result = usePublicProviders(`/api/provider?${query}`);
@@ -62,10 +69,10 @@ export function ProviderDirectory() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+    <div className="marketplace mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-extrabold text-slate-900">Service providers</h1>
+          <h1 className="market-section-title">Service providers</h1>
           <p className="mt-2 text-sm text-slate-600">Find approved providers for work around your property.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -74,6 +81,24 @@ export function ProviderDirectory() {
           {user?.role === "provider" && <Link to="/provider/jobs" className="btn-secondary">Provider jobs</Link>}
         </div>
       </div>
+
+      <nav aria-label="Find property services" className="mt-6 grid gap-3 md:grid-cols-3">
+        {featuredServices.map((service) => (
+          <div key={service.category} className="card flex min-w-0 flex-col gap-3 p-4">
+            <h2 className="font-serif text-xl font-bold">{service.title}</h2>
+            <p className="market-muted text-sm">{service.description}</p>
+            <div className="mt-auto flex flex-wrap gap-2">
+              <Link className="btn-secondary" to={`/providers?category=${service.category}`}
+                aria-current={category === service.category ? "page" : undefined}>
+                Browse {service.title.toLowerCase()}
+              </Link>
+              <Link className="btn-primary" to={`/service-requests?category=${service.category}`}>
+                Request {PROVIDER_CATEGORIES[service.category].toLowerCase()}
+              </Link>
+            </div>
+          </div>
+        ))}
+      </nav>
 
       <label className="mt-5 flex max-w-xs flex-col gap-1.5">
         <span className="field-label">Service category</span>

@@ -1554,7 +1554,7 @@ const run = async () => {
 
   const profileFields = {
     businessName: `Smoke Property Services ${suffix}`,
-    categories: ["plumbing", "electrical"],
+    categories: ["plumbing", "electrical", "cctv_alarms"],
     serviceAreas: "Peshawar, Islamabad",
     bio: "Fixture for provider profile review.",
     phone: "+923011234567",
@@ -1603,7 +1603,7 @@ const run = async () => {
   res = await publicProvider();
   expect("approved provider appears in the public directory and detail",
     res.status === 200 && res.data?.phone === profileFields.phone &&
-      !("userRef" in res.data) && !("rejectionReason" in res.data) && isListed(await directory()));
+      !("userRef" in res.data) && !("rejectionReason" in res.data) && isListed(await directory()) && isListed(await request("/api/provider?category=cctv_alarms")));
 
   res = await saveProvider(revisedFields);
   expect("an unchanged save leaves approval intact", res.status === 200 && res.data?.approvalStatus === "approved");
@@ -1614,8 +1614,8 @@ const run = async () => {
 
   const requestFields = {
     title: `Smoke Service ${suffix}`,
-    category: "plumbing",
-    description: "Replace a leaking tap.",
+    category: "cctv_alarms",
+    description: "Inspect a camera that stopped working.",
     city: "peshawar",
     address: "Private service address",
   };

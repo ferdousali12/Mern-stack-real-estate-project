@@ -1,6 +1,7 @@
 export const PROVIDER_CATEGORIES = {
   plumbing: "Plumbing",
   electrical: "Electrical",
+  cctv_alarms: "CCTV and alarms",
   painting: "Painting",
   cleaning: "Cleaning",
   carpentry: "Carpentry",

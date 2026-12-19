@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ServiceNextStep, ServiceStatus } from "../components/ServiceProgress.jsx";
 import { friendlyErrorMessage } from "../utils/errors.js";
 import { PROVIDER_CATEGORIES } from "../utils/providerCategories.js";
@@ -20,7 +21,7 @@ function customerNextStep(request) {
   return null;
 }
 
-function RequestForm({ onCreated }) {
+function RequestForm({ onCreated, initialCategory }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const submit = async (event) => {
@@ -47,7 +48,7 @@ function RequestForm({ onCreated }) {
         </label>
         <div className="flex flex-col gap-1">
           <label className="field-label" htmlFor="request-category">Service category</label>
-          <select className="field min-h-11 min-w-0 text-base" id="request-category" name="category" required defaultValue="">
+          <select className="field min-h-11 min-w-0 text-base" id="request-category" name="category" required defaultValue={initialCategory}>
             <option value="" disabled>Choose a category</option>
             {Object.entries(PROVIDER_CATEGORIES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
@@ -127,7 +128,19 @@ function ReviewForm({ requestId, onSaved }) {
 
 export function ServiceRequests() {
   const requests = useServiceData(endpoint + "/mine");
-  const [showForm, setShowForm] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedCategory = searchParams.get("category");
+  const initialCategory = Object.hasOwn(PROVIDER_CATEGORIES, requestedCategory) ? requestedCategory : "";
+  const [formOpen, setFormOpen] = useState(false);
+  const showForm = formOpen || Boolean(initialCategory);
+  const closeForm = () => {
+    setFormOpen(false);
+    if (initialCategory) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("category");
+      setSearchParams(next, { replace: true });
+    }
+  };
   const [choice, setChoice] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -158,12 +171,12 @@ export function ServiceRequests() {
           <h1 className="market-section-title">My service requests</h1>
           <p className="market-muted mt-2 text-sm">Request work, compare quotes, and track your provider’s progress.</p>
         </div>
-        <button type="button" className="btn-primary" aria-expanded={showForm} aria-controls={showForm ? "new-service-request" : undefined} onClick={() => setShowForm(!showForm)}>
+        <button type="button" className="btn-primary" aria-expanded={showForm} aria-controls={showForm ? "new-service-request" : undefined} onClick={() => showForm ? closeForm() : setFormOpen(true)}>
           {showForm ? "Close request form" : "New request"}
         </button>
       </header>
-      {showForm && <RequestForm onCreated={() => {
-        setShowForm(false);
+      {showForm && <RequestForm key={initialCategory} initialCategory={initialCategory} onCreated={() => {
+        closeForm();
         setNotice("Request submitted. Available quotes will appear on your request.");
         requests.reload();
       }} />}

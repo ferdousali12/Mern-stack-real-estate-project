@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 export const SERVICE_CATEGORIES = [
   "plumbing",
   "electrical",
+  "cctv_alarms",
   "painting",
   "cleaning",
   "carpentry",
