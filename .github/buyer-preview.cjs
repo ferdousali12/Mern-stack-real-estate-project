@@ -130,6 +130,114 @@ async function checkServiceJourney(browser, options) {
   }
 }
 
+async function checkTenancyJourney(browser, options) {
+  const page = await browser.newPage({...options,acceptDownloads:true});
+  page.setDefaultTimeout(12000);
+  const tenancyPath = "/api/tenancy/"+id;
+  const documentId = "000000000000000000000005";
+  const documentPath = tenancyPath+"/documents/"+documentId;
+  const bytes = Buffer.from("%PDF-1.4 fixture");
+  const landlord = {...user,role:"owner"};
+  const tenant = {...user,_id:"000000000000000000000007",username:"Tenant",role:"buyer"};
+  let account = landlord;
+  let tenancy;
+  let uploads = 0;
+  try {
+    await page.route("**/api/**", async route => {
+      const {pathname:path} = new URL(route.request().url());
+      const method = route.request().method();
+      if (path === "/api/auth/me") return route.fulfill({json:account});
+      if (path === "/api/listing/mine") return route.fulfill({json:{listings:[home]}});
+      if (path === "/api/tenancy/owned") return route.fulfill({json:{tenancies:tenancy && account===landlord ? [tenancy] : []}});
+      if (path === "/api/tenancy/mine") return route.fulfill({json:{tenancies:tenancy && account===tenant ? [tenancy] : []}});
+      if (path === "/api/tenancy" && method === "POST") {
+        tenancy = {...route.request().postDataJSON(),_id:id,listingRef:home,ownerRef:landlord,tenantRef:tenant,status:"active",documents:[],nextRentDue:"2027-01-05",updatedAt:"2026-12-19T00:00:00.000Z"};
+        return route.fulfill({status:201,json:tenancy});
+      }
+      if (path === tenancyPath && [landlord,tenant].includes(account)) {
+        if (method === "PATCH") {
+          const body = route.request().postDataJSON();
+          assert.equal(account,landlord);
+          assert.equal(body.reviewedUpdatedAt,tenancy.updatedAt);
+          tenancy = {...tenancy,...body,nextRentDue:null};
+        }
+        return route.fulfill({json:tenancy});
+      }
+      if (path === tenancyPath+"/documents" && method === "POST") {
+        assert.equal(account,landlord);
+        if (++uploads === 1) return route.fulfill({status:503,json:{message:"Document upload temporarily unavailable"}});
+        assert.ok(route.request().postDataBuffer()?.includes(bytes));
+        tenancy.documents = [{_id:documentId,name:"Signed lease",available:true},{_id:"legacy",name:"Old lease",available:false}];
+        return route.fulfill({status:201,json:tenancy.documents[0]});
+      }
+      if (path === documentPath && method === "GET" && account===tenant) {
+        return route.fulfill({contentType:"application/pdf",headers:{"Content-Disposition":"attachment; filename=lease.pdf"},body:bytes});
+      }
+      if (path === documentPath && method === "DELETE" && account===landlord) {
+        tenancy.documents = tenancy.documents.filter(item=>item._id!==documentId);
+        return route.fulfill({json:{success:true}});
+      }
+      if (path.startsWith(tenancyPath)) return route.fulfill({status:404,json:{message:"Tenancy not found"}});
+      return route.fulfill({json:{rates:{USD:1}}});
+    });
+    const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.goto(origin+"/tenancies");
+    await page.getByRole("button",{name:"New tenancy",exact:true}).press("Enter");
+    await page.getByLabel("Rental property").selectOption(id);
+    await page.getByLabel("Tenant account email",{exact:false}).fill("tenant@example.test");
+    await page.getByLabel("Monthly rent",{exact:true}).fill("1100");
+    await page.getByLabel("Start date",{exact:true}).fill("2026-12-19");
+    await fits();
+    await page.getByRole("button",{name:"Create tenancy",exact:true}).press("Enter");
+    await page.getByText(/Tenancy created/).waitFor();
+    await page.getByRole("link",{name:"Share a document",exact:true}).click();
+    await page.waitForURL(url=>url.hash==="#share-document");
+    const docs = page.getByRole("region",{name:"Shared documents"});
+    const file = docs.getByLabel("Choose document");
+    const title = docs.getByLabel("Document name (optional)",{exact:true});
+    await title.fill("Signed lease");
+    await file.setInputFiles({name:"lease.pdf",mimeType:"application/pdf",buffer:bytes});
+    const share = docs.getByRole("button",{name:"Share document",exact:true});
+    await share.press("Enter");
+    await docs.getByText("Document upload temporarily unavailable",{exact:true}).waitFor();
+    assert.equal(await title.inputValue(),"Signed lease");
+    await share.press("Enter");
+    await docs.getByRole("link",{name:"Download Signed lease",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Edit tenancy",exact:true}).press("Enter");
+    await page.getByLabel("Tenancy status",{exact:true}).selectOption("ended");
+    await page.getByRole("button",{name:"Save tenancy",exact:true}).press("Enter");
+    await page.getByText("Tenancy saved.",{exact:true}).waitFor();
+
+    account = tenant;
+    await page.goto(origin+"/tenancies");
+    const rented = page.getByRole("region",{name:"Properties you rent",exact:true});
+    await rented.getByRole("link",{name:home.name,exact:true}).press("Enter");
+    await page.getByText("Ended",{exact:true}).waitFor();
+    await page.getByRole("link",{name:"View shared documents",exact:true}).click();
+    await page.waitForURL(url=>url.hash==="#shared-documents");
+    assert.equal(await docs.getByRole("button",{name:"Share document",exact:true}).count(),0);
+    assert.equal(await docs.getByRole("link",{name:"Download Old lease",exact:true}).count(),0);
+    const download = page.waitForEvent("download");
+    await docs.getByRole("link",{name:"Download Signed lease",exact:true}).click();
+    assert.equal((await download).suggestedFilename(),"lease.pdf");
+    await fits();
+
+    account = {...tenant,_id:"outsider"};
+    await page.goto(origin+"/tenancies/"+id);
+    await page.getByRole("alert").filter({hasText:"Tenancy not found"}).waitFor();
+    assert.equal(await docs.count(),0);
+
+    account = landlord;
+    await page.goto(origin+"/tenancies/"+id);
+    await docs.getByRole("button",{name:"Remove Signed lease",exact:true}).press("Enter");
+    await docs.getByRole("button",{name:"Confirm removal",exact:true}).press("Enter");
+    await page.getByText("Document removed.",{exact:true}).waitFor();
+    assert.equal(await docs.getByRole("link",{name:"Download Signed lease",exact:true}).count(),0);
+  } finally {
+    await page.close();
+  }
+}
+
 (async () => {
   for (const [name,engine,options] of [["iPhone WebKit",webkit,devices["iPhone 15"]],["Laptop Chromium",chromium,{viewport:{width:1280,height:720}}]]) {
     const browser = await engine.launch();
@@ -387,6 +495,8 @@ async function checkServiceJourney(browser, options) {
       console.log("PASS listing form validation, photo recovery, and save status "+name);
       await checkServiceJourney(browser, options);
       console.log("PASS customer and provider service journeys "+name);
+      await checkTenancyJourney(browser, options);
+      console.log("PASS landlord and tenant document journeys "+name);
     } finally { await browser.close(); }
   }
 })().catch(error=>{ console.error(error); process.exitCode=1; });
