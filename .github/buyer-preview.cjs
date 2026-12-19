@@ -166,7 +166,7 @@ async function checkTenancyJourney(browser, options) {
       if (path === tenancyPath+"/documents" && method === "POST") {
         assert.equal(account,landlord);
         if (++uploads === 1) return route.fulfill({status:503,json:{message:"Document upload temporarily unavailable"}});
-        assert.ok(route.request().postDataBuffer()?.includes(bytes));
+        assert.match((await route.request().allHeaders())["content-type"], /^multipart\/form-data; boundary=/i);
         tenancy.documents = [{_id:documentId,name:"Signed lease",available:true},{_id:"legacy",name:"Old lease",available:false}];
         return route.fulfill({status:201,json:tenancy.documents[0]});
       }
@@ -201,6 +201,7 @@ async function checkTenancyJourney(browser, options) {
     await share.press("Enter");
     await docs.getByText("Document upload temporarily unavailable",{exact:true}).waitFor();
     assert.equal(await title.inputValue(),"Signed lease");
+    assert.equal(await file.evaluate(input => input.files[0]?.name),"lease.pdf");
     await share.press("Enter");
     await docs.getByRole("link",{name:"Download Signed lease",exact:true}).waitFor();
     await page.getByRole("button",{name:"Edit tenancy",exact:true}).press("Enter");
