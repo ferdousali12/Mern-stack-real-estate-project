@@ -1,4 +1,4 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 import express from "express";
 import mongoose from "mongoose";
 import cookieParser from "cookie-parser";
@@ -33,7 +33,9 @@ app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
 // Serve locally stored listing images (used when Cloudinary is not configured).
-app.use("/uploads", express.static(path.resolve(process.cwd(), "api/uploads")));
+app.use("/uploads", express.static(path.resolve(process.cwd(), "api/uploads"), {
+  setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff"),
+}));
 
 mongoose
   .connect(process.env.MONGO_URI || "mongodb://127.0.0.1:27017/estate")

@@ -1,4 +1,4 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
@@ -771,13 +771,24 @@ const run = async () => {
     `status ${res.status}`,
   );
 
+  const changeAgentStatus = (status) => request(`/api/listing/${agentListingId}/status`, {
+    method: "PATCH", cookie: buyerCookie, body: { status },
+  });
+  expect("only a live listing can be marked sold", (await changeAgentStatus("sold")).status === 403);
+  const archivedBeforeApproval = await changeAgentStatus("archived");
+  expect("a seller can archive a pending listing without making it eligible for reactivation",
+    archivedBeforeApproval.status === 200 && archivedBeforeApproval.data?.sellerMayReactivate !== true);
+  expect("an archived listing without approval stays private",
+    (await changeAgentStatus("active")).status === 403 &&
+    (await request(`/api/listing/${agentListingId}/public`)).status === 404);
+
   res = await request(`/api/listing/${agentListingId}/status`, {
     method: "PATCH",
     cookie: ownerCookie,
     body: { status: "active" },
   });
   expect(
-    "admin approves the pending agent listing",
+    "admin can approve the private agent listing",
     res.status === 200 && res.data?.listingStatus === "active",
     `status ${res.status}`,
   );
@@ -788,6 +799,38 @@ const run = async () => {
     res.data?.total === 1,
     `total ${res.data?.total}`,
   );
+
+  const sellerArchive = await changeAgentStatus("archived");
+  expect("an approved listing can be archived and reactivated by its seller",
+    sellerArchive.data?.sellerMayReactivate === true &&
+    (await changeAgentStatus("active")).data?.listingStatus === "active");
+
+  if (process.env.TEST_LOCAL_LISTING_UPLOADS === "1") {
+    const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aLyoAAAAASUVORK5CYII=", "base64");
+    const uploadPhoto = (cookie, withField = false) => {
+      const form = new FormData();
+      form.set("images", new Blob([photo], { type: "image/png" }), "property.png");
+      if (withField) form.set("unexpected", "text");
+      return fetch(BASE_URL + "/api/listing/upload", { method: "POST", headers: cookie ? { Cookie: cookie } : {}, body: form });
+    };
+    expect("guests cannot upload listing photos", (await uploadPhoto()).status === 401);
+    expect("listing photo uploads reject unrelated multipart fields", (await uploadPhoto(buyerCookie, true)).status === 400);
+    const upload = await uploadPhoto(buyerCookie);
+    const { images = [] } = await upload.json();
+    const [photoUrl] = images;
+    expect("an eligible seller can upload a local listing photo", upload.status === 201 && photoUrl?.startsWith("/uploads/"));
+    if (photoUrl?.startsWith("/uploads/")) {
+      const imageResponse = await fetch(BASE_URL + photoUrl);
+      expect("public listing photos are served with nosniff", imageResponse.status === 200 &&
+        imageResponse.headers.get("X-Content-Type-Options") === "nosniff");
+      await request(`/api/listing/update/${agentListingId}`, { method: "PUT", cookie: buyerCookie, body: { images: [photoUrl] } });
+      const detached = await request(`/api/listing/update/${agentListingId}`, { method: "PUT", cookie: buyerCookie, body: { images: [] } });
+      const retained = await fetch(BASE_URL + photoUrl);
+      expect("detaching an image does not delete the stored media", detached.status === 200 &&
+        retained.status === 200 && photo.equals(Buffer.from(await retained.arrayBuffer())));
+    }
+  }
+
 
   // 5b. Favorites: toggle on, confirm the saved list, toggle off.
   const favoriteRoute = `/api/listing/${agentListingId}/favorite`;
@@ -1761,8 +1804,11 @@ const run = async () => {
     download.status === 200 && download.headers.get("Cache-Control")?.includes("no-store") &&
     download.headers.get("Content-Disposition")?.startsWith("attachment") &&
     png.equals(Buffer.from(await download.arrayBuffer())));
-  expect("guests and unrelated accounts cannot download the file",
-    (await downloadDoc()).status === 401 && (await downloadDoc(outsiderCookie)).status === 404);
+  const guestDownload = await downloadDoc();
+  const outsiderDownload = await downloadDoc(outsiderCookie);
+  expect("guest and unrelated document responses are private and cannot be cached",
+    guestDownload.status === 401 && outsiderDownload.status === 404 &&
+    [guestDownload, outsiderDownload].every((response) => response.headers.get("Cache-Control") === "private, no-store"));
 
   res = await request(tenancyPath, { method: "PATCH", cookie: landlordCookie,
     body: { status: "ended", endDate: `${year}-05-15` } });

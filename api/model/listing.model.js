@@ -1,4 +1,4 @@
-﻿import mongoose from "mongoose";
+import mongoose from "mongoose";
 
 const coordinatesSchema = new mongoose.Schema(
   {
@@ -143,6 +143,8 @@ const listingSchema = new mongoose.Schema(
       enum: ["draft", "pending", "active", "sold", "rented", "archived"],
       default: "active",
     },
+    // Set when a seller takes an approved listing off the market.
+    sellerMayReactivate: Boolean,
     rentPeriod: {
       type: String,
       enum: ["month", "week", "year", "night"],

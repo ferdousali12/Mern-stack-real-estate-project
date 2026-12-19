@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   FaBuilding,
   FaCalendarAlt,
@@ -514,7 +514,7 @@ function MyListings() {
             Archive
           </button>
         )}
-        {["sold", "rented", "archived"].includes(status) && (
+        {["sold", "rented", "archived"].includes(status) && listing.sellerMayReactivate === true && (
           <button
             type="button"
             disabled={busy}
@@ -643,6 +643,9 @@ function MyListings() {
                       {deletingId === listing._id ? "Deleting…" : "Delete"}
                     </button>
                   </div>
+                  {["sold", "rented", "archived"].includes(listing.listingStatus) && !listing.sellerMayReactivate && (
+                    <p className="text-xs text-[var(--courtyard-muted)]">An admin must approve this listing before it can go live again.</p>
+                  )}
                   {renderStatusActions(listing)}
                 </div>
               }

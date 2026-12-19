@@ -327,13 +327,13 @@ async function checkTenancyJourney(browser, options) {
           }
           return route.fulfill({json:{listings:[
             {...home,listingStatus:"pending"},
-            {...home,_id:"000000000000000000000003",name:"Active courtyard rental",listingStatus:activeRentalStatus},
+            {...home,_id:"000000000000000000000003",name:"Active courtyard rental",listingStatus:activeRentalStatus,sellerMayReactivate:activeRentalStatus==="rented"},
           ]}});
         }
         if (path === "/api/listing/000000000000000000000003/status" && method === "PATCH") {
           activeRentalStatus = route.request().postDataJSON().status;
           assert.equal(activeRentalStatus,"rented");
-          return route.fulfill({json:{...home,_id:"000000000000000000000003",name:"Active courtyard rental",listingStatus:activeRentalStatus}});
+          return route.fulfill({json:{...home,_id:"000000000000000000000003",name:"Active courtyard rental",listingStatus:activeRentalStatus,sellerMayReactivate:activeRentalStatus==="rented"}});
         }
         if (path === "/api/listing/"+id) return route.fulfill({json:{...home,listingStatus:"pending",userRef:user._id}});
         if (path === "/api/listing/get") return route.fulfill({json:{listings:[home],total:1}});

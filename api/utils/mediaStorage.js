@@ -140,18 +140,6 @@ const deleteLocalFile = async (url) => {
   }
 };
 
-const publicIdFromCloudinaryUrl = (url) => {
-  const marker = "/upload/";
-  const index = url.indexOf(marker);
-  if (index === -1) return null;
-
-  let publicId = url.slice(index + marker.length);
-  publicId = publicId.replace(/^v\d+\//, "");
-  publicId = publicId.split("?")[0];
-  publicId = publicId.replace(/\.[a-zA-Z0-9]+$/, "");
-  return publicId || null;
-};
-
 const destroyCloudinaryImage = async (publicId) => {
   if (!isCloudinaryConfigured() || !publicId) return;
 
@@ -174,27 +162,9 @@ const destroyCloudinaryImage = async (publicId) => {
   }
 };
 
-/**
- * Delete an image we stored. External URLs (e.g. pasted Unsplash links) are
- * left untouched, and failures never break the surrounding request.
- */
-export const deleteStoredImage = async (url) => {
-  const value = String(url || "");
-
-  try {
-    if (value.startsWith("/uploads/")) {
-      await deleteLocalFile(value);
-      return;
-    }
-
-    if (value.includes("res.cloudinary.com")) {
-      await destroyCloudinaryImage(publicIdFromCloudinaryUrl(value));
-    }
-  } catch (err) {
-    console.error("Image cleanup failed:", err.message);
-  }
-};
-
-export const deleteStoredImages = async (urls = []) => {
-  await Promise.allSettled(urls.map((url) => deleteStoredImage(url)));
+// Roll back files created by the current upload. Listing URLs can be shared
+// between listings and do not prove ownership of the stored file.
+export const discardStoredImage = async ({ storage, url, publicId }) => {
+  if (storage === "local") await deleteLocalFile(url);
+  if (storage === "cloudinary") await destroyCloudinaryImage(publicId);
 };

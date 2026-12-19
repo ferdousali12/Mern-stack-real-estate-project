@@ -117,7 +117,7 @@ export const updateReport = async (req, res, next) => {
     if (action === "hide" && report.listingRef?._id) {
       await Listing.updateOne(
         { _id: report.listingRef._id },
-        { $set: { listingStatus: "archived" } },
+        { $set: { listingStatus: "archived" }, $unset: { sellerMayReactivate: "" } },
       );
       report.status = "resolved";
     } else if (action === "ban" && report.listingRef?.userRef) {

@@ -11,6 +11,8 @@ const upload = multer({
   limits: {
     fileSize: MAX_IMAGE_BYTES,
     files: MAX_IMAGES_PER_LISTING,
+    fields: 0,
+    parts: MAX_IMAGES_PER_LISTING + 1,
   },
   fileFilter: (req, file, cb) => {
     // First line of defence; the controller re-checks the actual bytes.

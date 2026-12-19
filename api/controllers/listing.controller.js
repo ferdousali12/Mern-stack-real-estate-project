@@ -1,4 +1,4 @@
-﻿import { isValidObjectId } from "mongoose";
+import { isValidObjectId } from "mongoose";
 import Listing from "../model/listing.model.js";
 import Company from "../model/company.model.js";
 import User from "../model/user.model.js";
@@ -13,7 +13,7 @@ import {
   SUPPORTED_CURRENCIES,
 } from "../utils/listingConstants.js";
 import { convertToUsd, getExchangeRates } from "../services/exchangeRates.js";
-import { deleteStoredImages, storeImage } from "../utils/mediaStorage.js";
+import { detectImageType, discardStoredImage, storeImage } from "../utils/mediaStorage.js";
 
 const toBoolean = (value) => value === true || value === "true";
 
@@ -310,6 +310,7 @@ const toSafePoster = (user) => {
 };
 
 export const uploadListingImages = async (req, res, next) => {
+  const stored = [];
   try {
     const files = Array.isArray(req.files) ? req.files : [];
 
@@ -317,7 +318,9 @@ export const uploadListingImages = async (req, res, next) => {
       return next(errorHandler(400, "Choose at least one image to upload"));
     }
 
-    const stored = [];
+    if (files.some((file) => !detectImageType(file.buffer))) {
+      return next(errorHandler(400, "Only JPG, PNG, and WEBP images are allowed"));
+    }
 
     for (const file of files) {
       stored.push(await storeImage(file));
@@ -329,6 +332,7 @@ export const uploadListingImages = async (req, res, next) => {
       files: stored,
     });
   } catch (err) {
+    await Promise.allSettled(stored.map(discardStoredImage));
     next(err);
   }
 };
@@ -721,8 +725,11 @@ export const updateListing = async (req, res, next) => {
 
     // Posters cannot change the lifecycle state through a normal edit. Admins
     // keep that ability (the dedicated status endpoint is preferred).
-    if (req.authUser.role !== "admin") {
-      updateData.listingStatus = listing.listingStatus;
+    if (req.authUser.role !== "admin" || !Object.hasOwn(req.body, "listingStatus")) {
+      delete updateData.listingStatus;
+    } else {
+      unsetData.sellerMayReactivate = "";
+      if (updateData.listingStatus !== "archived") unsetData.rejectionReason = "";
     }
 
     if (
@@ -764,15 +771,6 @@ export const updateListing = async (req, res, next) => {
       { new: true },
     );
 
-    // Clean up any stored images that were removed from the listing.
-    const nextImages = new Set(normalizeImages(updatedListing?.images));
-    const removedImages = normalizeImages(listing.images).filter(
-      (url) => !nextImages.has(url),
-    );
-    if (removedImages.length > 0) {
-      deleteStoredImages(removedImages).catch(() => {});
-    }
-
     res.status(200).json(updatedListing);
   } catch (err) {
     next(err);
@@ -799,9 +797,6 @@ export const deleteListing = async (req, res, next) => {
     }
 
     await Listing.findByIdAndDelete(req.params.id);
-
-    // Remove any locally stored or Cloudinary-hosted images for this listing.
-    deleteStoredImages(normalizeImages(listing.images)).catch(() => {});
 
     res.status(200).json("Listing deleted");
   } catch (err) {
@@ -841,15 +836,14 @@ export const updateListingStatus = async (req, res, next) => {
     }
 
     const rejectionReason = normalizeText(req.body.rejectionReason);
+    const currentStatus = listing.listingStatus;
+    const set = { listingStatus: targetStatus };
+    const unset = {};
 
     if (isAdmin) {
-      listing.listingStatus = targetStatus;
-
-      if (targetStatus === "archived") {
-        if (rejectionReason) listing.rejectionReason = rejectionReason;
-      } else {
-        listing.rejectionReason = undefined;
-      }
+      unset.sellerMayReactivate = "";
+      if (targetStatus === "archived" && rejectionReason) set.rejectionReason = rejectionReason;
+      else unset.rejectionReason = "";
     } else {
       if (role === "owner" && listing.type !== "rent") {
         return next(errorHandler(403, "Owners can only manage rent listings"));
@@ -871,22 +865,29 @@ export const updateListingStatus = async (req, res, next) => {
         );
       }
 
-      if (
-        targetStatus === "active" &&
-        ["pending", "draft"].includes(listing.listingStatus)
-      ) {
-        return next(
-          errorHandler(403, "This listing is waiting for admin approval"),
-        );
-      }
+      if (targetStatus === currentStatus) return res.status(200).json(listing);
 
-      listing.listingStatus = targetStatus;
-      listing.rejectionReason = undefined;
+      if (targetStatus === "active" && listing.sellerMayReactivate !== true) {
+        return next(errorHandler(403, "This listing requires admin approval to go live"));
+      }
+      if (["sold", "rented"].includes(targetStatus) && currentStatus !== "active") {
+        return next(errorHandler(403, "Only a live listing can be marked sold or rented"));
+      }
+      if (targetStatus !== "active" && (currentStatus === "active" || listing.sellerMayReactivate === true)) {
+        set.sellerMayReactivate = true;
+      } else {
+        unset.sellerMayReactivate = "";
+      }
     }
 
-    await listing.save();
+    const updated = await Listing.findOneAndUpdate(
+      { _id: listing._id, listingStatus: currentStatus, updatedAt: listing.updatedAt },
+      { $set: set, $unset: unset },
+      { returnDocument: "after", runValidators: true },
+    );
+    if (!updated) return next(errorHandler(409, "The listing changed. Reload it before trying again"));
 
-    res.status(200).json(listing);
+    res.status(200).json(updated);
   } catch (err) {
     next(err);
   }

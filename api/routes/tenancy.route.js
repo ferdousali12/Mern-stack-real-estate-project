@@ -26,10 +26,10 @@ const uploadDocument = (req, res, next) => upload(req, res, (err) => {
   next();
 });
 
-router.use(verifyUser, (req, res, next) => {
+router.use((req, res, next) => {
   res.set("Cache-Control", "private, no-store");
   next();
-});
+}, verifyUser);
 router.get("/mine", getMyTenancies);
 router.get("/owned", getOwnedTenancies);
 router.post("/", managerRole, createTenancy);
