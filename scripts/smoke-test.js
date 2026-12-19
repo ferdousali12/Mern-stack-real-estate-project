@@ -390,6 +390,24 @@ const run = async () => {
     `status ${res.status} reveals=${res.data?.phoneReveals}`,
   );
 
+  const rentalPath = `/api/listing/${createdListingIds[0]}`;
+  const confirmRental = (cookie) => request(rentalPath + "/availability", { method: "PATCH", cookie });
+  expect("guests cannot confirm rental availability", (await confirmRental()).status === 401);
+  const rentalCosts = await request(`/api/listing/update/${createdListingIds[0]}`, {
+    method: "PUT", cookie: ownerCookie, body: { rentalDeposit: 500.25, rentalAgentFee: 0 },
+  });
+  expect("rental costs distinguish an explicit zero fee from missing data",
+    rentalCosts.status === 200 && rentalCosts.data?.rentalDeposit === 500.25 && rentalCosts.data?.rentalAgentFee === 0);
+  const confirmed = await confirmRental(ownerCookie);
+  const publicRental = await request(rentalPath + "/public");
+  expect("a rental owner can publish a server-recorded availability confirmation",
+    confirmed.status === 200 && Boolean(confirmed.data?.availabilityConfirmedAt) &&
+    publicRental.data?.listing?.availabilityConfirmedAt === confirmed.data?.availabilityConfirmedAt);
+  const cleared = await request(`/api/listing/update/${createdListingIds[0]}`, {
+    method: "PUT", cookie: ownerCookie, body: { rentalAgentFee: "" },
+  });
+  expect("a rental owner can clear an optional fee", cleared.status === 200 && cleared.data?.rentalAgentFee == null);
+
   // 2b. Public inquiries: honeypot, duplicate rule, and rate limiting.
   const inquiryBody = {
     listingId: createdListingIds[0],
@@ -708,6 +726,7 @@ const run = async () => {
 
   res = await request("/api/auth/me", { cookie: buyerCookie });
   expect("role change is persisted", res.data?.role === "agent", res.data?.role);
+  expect("another seller cannot confirm availability", (await confirmRental(buyerCookie)).status === 403);
 
   res = await request("/api/admin/users", { cookie: buyerCookie });
   expect("non-admin is blocked", res.status === 403, `status ${res.status}`);

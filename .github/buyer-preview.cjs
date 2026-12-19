@@ -301,6 +301,10 @@ async function checkTenancyJourney(browser, options) {
           assert.deepEqual(formListing.images,[uploadedPhoto]);
           return route.fulfill({status:201,json:formListing});
         }
+        if (path === "/api/listing/"+draftId+"/availability" && method==="PATCH") {
+          formListing.availabilityConfirmedAt = "2026-12-19T12:00:00.000Z";
+          return route.fulfill({json:{availabilityConfirmedAt:formListing.availabilityConfirmedAt}});
+        }
         if (path === "/api/listing/"+draftId+"/public") return route.fulfill({json:{listing:formListing}});
         if (path === "/api/listing/"+draftId) {
           editLoadAttempts++;
@@ -461,6 +465,8 @@ async function checkTenancyJourney(browser, options) {
       assert.equal(await country.inputValue(),"PK");
       assert.equal(createAttempts,0);
       await price.fill("1350");
+      await page.getByLabel("Deposit (optional)").fill("500.25");
+      await page.getByLabel("Agent fee (optional)").fill("0");
       await photoInput.setInputFiles(photo);
       await page.getByText("Photo upload temporarily unavailable",{exact:true}).waitFor();
       assert.equal(await submit.isDisabled(),true);
@@ -495,6 +501,14 @@ async function checkTenancyJourney(browser, options) {
       await save.click();
       await receipt.getByText("Live",{exact:true}).waitFor();
       assert.equal(formListing.regularPrice,"1500");
+      const rentalCosts = page.getByRole("region",{name:"Rental costs and availability"});
+      await rentalCosts.getByText("Monthly rent",{exact:true}).waitFor();
+      await rentalCosts.getByText(/USD\s+500\.25/).waitFor();
+      await rentalCosts.getByText(/USD\s+0\.00/).waitFor();
+      await rentalCosts.getByText("Availability has not been confirmed.",{exact:true}).waitFor();
+      await rentalCosts.getByRole("button",{name:"Confirm still available",exact:true}).click();
+      await rentalCosts.getByText(/Availability last confirmed by the seller/).waitFor();
+      assert.equal(await rentalCosts.locator("time").getAttribute("datetime"),"2026-12-19T12:00:00.000Z");
       await fits();
       console.log("PASS listing form validation, photo recovery, and save status "+name);
       await checkServiceJourney(browser, options);

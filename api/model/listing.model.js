@@ -145,6 +145,9 @@ const listingSchema = new mongoose.Schema(
     },
     // Set when a seller takes an approved listing off the market.
     sellerMayReactivate: Boolean,
+    availabilityConfirmedAt: Date,
+    rentalDeposit: { type: Number, min: 0 },
+    rentalAgentFee: { type: Number, min: 0 },
     rentPeriod: {
       type: String,
       enum: ["month", "week", "year", "night"],

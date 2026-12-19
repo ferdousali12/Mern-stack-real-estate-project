@@ -21,3 +21,32 @@ jobs:
           npm --prefix client run preview -- --host 127.0.0.1 --port 4173 &
           for attempt in {1..30}; do curl -fs http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
           node "$RUNNER_TEMP/buyer/buyer-preview.cjs"
+
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    env:
+      MONGO_URI: mongodb://127.0.0.1:27017/aashiana_ci
+      API_URL: http://127.0.0.1:3000
+      JWT_SECRET: isolated-ci-test-session-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: |
+          node api/index.js &
+          for attempt in {1..30}; do
+            if curl -fs "$API_URL/api/health" | grep -q '"db":true'; then
+              npm run test:api
+              exit $?
+            fi
+            sleep 1
+          done
+          exit 1

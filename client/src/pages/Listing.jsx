@@ -76,6 +76,8 @@ export const Listing = () => {
   const { user } = useUser();
   const { displayCurrency, rates } = usePreferences();
   const [listing, setListing] = useState(null);
+  const [confirmingAvailability, setConfirmingAvailability] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState("");
   const savedStatusRef = useRef(null);
   const showSavedStatus = state?.savedListingId === id;
 
@@ -244,6 +246,22 @@ export const Listing = () => {
   const isOwner = user && ownerId === user._id;
   const isAdmin = user?.role === "admin";
   const canEdit = isOwner || isAdmin;
+  const confirmAvailability = async () => {
+    setConfirmingAvailability(true);
+    setAvailabilityError("");
+    try {
+      const response = await fetch(`/api/listing/${id}/availability`, { method: "PATCH" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Could not confirm availability");
+      setListing((current) => current?._id === id
+        ? { ...current, availabilityConfirmedAt: data.availabilityConfirmedAt }
+        : current);
+    } catch (err) {
+      setAvailabilityError(friendlyErrorMessage(err));
+    } finally {
+      setConfirmingAvailability(false);
+    }
+  };
   const canDelete =
     isAdmin || (isOwner && !(user?.role === "owner" && listing.type !== "rent"));
   const price =
@@ -324,6 +342,37 @@ export const Listing = () => {
           )}
         </div>
       </div>
+
+      {listing.type === "rent" && (
+        <section aria-labelledby="rental-costs-title" className="card mt-4 p-4 sm:p-5">
+          <h2 id="rental-costs-title" className="market-section-title">Rental costs and availability</h2>
+          <p className="market-muted mt-2 text-sm" role="status">
+            {listing.listingStatus === "active" && listing.availabilityConfirmedAt
+              ? <>Availability last confirmed by the seller on <time dateTime={listing.availabilityConfirmedAt}>{formatDate(listing.availabilityConfirmedAt, undefined, { timeZone: "UTC" })}</time></>
+              : "Availability has not been confirmed."}
+          </p>
+          <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+            {[
+              [!listing.rentPeriod || listing.rentPeriod === "month" ? "Monthly rent" : `Rent ${period}`, price],
+              ["Deposit", listing.rentalDeposit],
+              ["Agent fee", listing.rentalAgentFee],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-lg bg-[var(--courtyard-stone)] p-3">
+                <dt className="market-muted text-sm">{label}</dt>
+                <dd className="mt-1 font-semibold">{value == null ? "Not provided" : Number(value).toLocaleString("en-US", {
+                  style: "currency", currency, currencyDisplay: "code", maximumFractionDigits: 20,
+                })}</dd>
+              </div>
+            ))}
+          </dl>
+          {isOwner && listing.listingStatus === "active" && (
+            <button type="button" className="btn-secondary mt-4" disabled={confirmingAvailability} onClick={confirmAvailability}>
+              {confirmingAvailability ? "Confirming…" : "Confirm still available"}
+            </button>
+          )}
+          {availabilityError && <p className="mt-2 text-sm text-red-700" role="alert">{availabilityError}</p>}
+        </section>
+      )}
 
       <div className="listing-quick-facts" aria-label="Property facts">
         <Stat icon={FaBed} label="Bedrooms" value={listing.beds ?? "—"} />

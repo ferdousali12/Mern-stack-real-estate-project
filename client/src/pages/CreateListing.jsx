@@ -34,6 +34,8 @@ const initialFormData = {
   address: "",
   location: {},
   regularPrice: "",
+  rentalDeposit: "",
+  rentalAgentFee: "",
   discountPrice: "",
   currency: "USD",
   beds: "1",
@@ -149,6 +151,13 @@ const validateForm = (formData) => {
     }
   }
 
+  if (formData.type === "rent") {
+    for (const [field, label] of [["rentalDeposit", "deposit"], ["rentalAgentFee", "agent fee"]]) {
+      if (formData[field] !== "" && (!Number.isFinite(Number(formData[field])) || Number(formData[field]) < 0)) {
+        errors[field] = `Enter a ${label} of zero or more.`;
+      }
+    }
+  }
   return errors;
 };
 
@@ -254,6 +263,8 @@ function ListingForm({ id }) {
           address: data.address || "",
           location: data.location || {},
           regularPrice: data.regularPrice ?? "",
+          rentalDeposit: data.rentalDeposit ?? "",
+          rentalAgentFee: data.rentalAgentFee ?? "",
           discountPrice: data.discountPrice ?? "",
           currency: data.currency || "USD",
           beds: data.beds ?? "1",
@@ -725,6 +736,20 @@ function ListingForm({ id }) {
               </p>
             )}
           </label>
+
+          {formData.type === "rent" && (
+            <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+              <p className="market-muted text-sm sm:col-span-2">Use the listing currency. Enter 0 if there is no charge, or leave blank if it’s unknown.</p>
+              {[["rentalDeposit", "Deposit"], ["rentalAgentFee", "Agent fee"]].map(([field, label]) => (
+                <label key={field} className="flex flex-col gap-1.5">
+                  <FieldLabel>{label} (optional)</FieldLabel>
+                  <input id={field} className={inputClass(fieldErrors[field])} type="number" min="0" step="any"
+                    value={formData[field]} onChange={handleChange} aria-invalid={Boolean(fieldErrors[field])} />
+                  {fieldErrors[field] && <span className="text-sm text-red-700" role="alert">{fieldErrors[field]}</span>}
+                </label>
+              ))}
+            </div>
+          )}
 
           {isAdmin ? (
             <label className="flex flex-col gap-1.5" htmlFor="listingStatus">

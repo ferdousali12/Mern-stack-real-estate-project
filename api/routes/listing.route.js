@@ -1,5 +1,6 @@
 import express from "express";
 import {
+  confirmRentalAvailability,
   createListing,
   deleteListing,
   getListing,
@@ -47,6 +48,12 @@ router.put(
   verifyUser,
   requireRole("admin", "agent", "owner", "company"),
   updateListing,
+);
+router.patch(
+  "/:id/availability",
+  verifyUser,
+  requireRole("admin", "agent", "owner", "company"),
+  confirmRentalAvailability,
 );
 router.patch(
   "/:id/status",

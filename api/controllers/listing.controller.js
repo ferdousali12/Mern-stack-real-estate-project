@@ -186,6 +186,17 @@ const validateListing = (data) => {
     return "furnishing is not supported";
   }
 
+  if (data.type === "rent") {
+    for (const field of ["rentalDeposit", "rentalAgentFee"]) {
+      const value = data[field];
+      if (value == null || value === "") continue;
+      if (!["number", "string"].includes(typeof value) || !String(value).trim() ||
+        !Number.isFinite(Number(value)) || Number(value) < 0) {
+        return field === "rentalDeposit" ? "Enter a nonnegative deposit" : "Enter a nonnegative agent fee";
+      }
+    }
+  }
+
   if (data.type === "rent" && data.rentPeriod && !RENT_PERIODS.includes(data.rentPeriod)) {
     return "rentPeriod is not supported";
   }
@@ -253,6 +264,8 @@ const buildListingData = (data, userRef, priceUsd) => {
 
   if (listingData.type === "rent") {
     listingData.rentPeriod = normalizeEnum(data.rentPeriod, RENT_PERIODS) || "month";
+    listingData.rentalDeposit = toNumberOrUndefined(data.rentalDeposit);
+    listingData.rentalAgentFee = toNumberOrUndefined(data.rentalAgentFee);
   }
 
   const location = normalizeLocation(data.location);
@@ -757,6 +770,16 @@ export const updateListing = async (req, res, next) => {
       }
     }
 
+    for (const field of ["rentalDeposit", "rentalAgentFee"]) {
+      if (updateData.type !== "rent" || (Object.hasOwn(req.body, field) && updateData[field] === undefined)) {
+        delete updateData[field];
+        unsetData[field] = "";
+      }
+    }
+    if (updateData.type !== "rent" || (updateData.listingStatus && updateData.listingStatus !== "active")) {
+      unsetData.availabilityConfirmedAt = "";
+    }
+
     if (updateData.type !== "rent") {
       delete updateData.rentPeriod;
       unsetData.rentPeriod = "";
@@ -838,7 +861,7 @@ export const updateListingStatus = async (req, res, next) => {
     const rejectionReason = normalizeText(req.body.rejectionReason);
     const currentStatus = listing.listingStatus;
     const set = { listingStatus: targetStatus };
-    const unset = {};
+    const unset = targetStatus === "active" ? {} : { availabilityConfirmedAt: "" };
 
     if (isAdmin) {
       unset.sellerMayReactivate = "";
@@ -888,6 +911,28 @@ export const updateListingStatus = async (req, res, next) => {
     if (!updated) return next(errorHandler(409, "The listing changed. Reload it before trying again"));
 
     res.status(200).json(updated);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const confirmRentalAvailability = async (req, res, next) => {
+  try {
+    const idError = validateListingId(req.params.id);
+    if (idError) return next(idError);
+    const listing = await Listing.findById(req.params.id).select("userRef");
+    if (!listing) return next(errorHandler(404, "Listing not found"));
+    if (String(getOwnerId(listing)) !== String(req.user.id)) {
+      return next(errorHandler(403, "Only the listing owner can confirm availability"));
+    }
+
+    const updated = await Listing.findOneAndUpdate(
+      { _id: listing._id, userRef: req.user.id, type: "rent", listingStatus: "active" },
+      { $set: { availabilityConfirmedAt: new Date() } },
+      { returnDocument: "after" },
+    );
+    if (!updated) return next(errorHandler(409, "Only a live rental can be confirmed available"));
+    res.json({ availabilityConfirmedAt: updated.availabilityConfirmedAt });
   } catch (err) {
     next(err);
   }
