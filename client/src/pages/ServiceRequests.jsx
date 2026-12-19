@@ -65,12 +65,12 @@ function RequestForm({ onCreated, initialCategory }) {
           <span className="field-label">City</span>
           <input className="field min-h-11 min-w-0 text-base" name="city" maxLength={120} required autoComplete="address-level2" />
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="field-label">Neighborhood</span>
-          <input className="field min-h-11 min-w-0 text-base" name="neighborhood" maxLength={100}
+        <div className="flex flex-col gap-1">
+          <label className="field-label" htmlFor="request-neighborhood">Neighborhood</label>
+          <input className="field min-h-11 min-w-0 text-base" id="request-neighborhood" name="neighborhood" maxLength={100}
             placeholder="e.g. Hayatabad" aria-describedby="request-neighborhood-help" required />
-          <span id="request-neighborhood-help" className="market-muted text-xs">Providers see this area. Your exact address is shared only with the assigned provider.</span>
-        </label>
+          <p id="request-neighborhood-help" className="market-muted text-xs">Providers see this area. Your exact address is shared only with the assigned provider.</p>
+        </div>
         <div className="flex flex-col gap-1">
           <label className="field-label" htmlFor="request-urgency">Urgency</label>
           <select className="field min-h-11 min-w-0 text-base" id="request-urgency" name="urgency" defaultValue="medium">
