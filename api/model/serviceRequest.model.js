@@ -66,6 +66,11 @@ const serviceRequestSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    neighborhood: {
+      type: String,
+      trim: true,
+      maxlength: 100,
+    },
     address: {
       type: String,
       trim: true,

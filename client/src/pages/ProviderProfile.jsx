@@ -138,7 +138,7 @@ export function ProviderProfile() {
               <span className="field-label">Neighborhoods you cover</span>
               <input className="field min-w-0 text-base" placeholder="Hayatabad, University Town" maxLength={3060}
                 value={form.neighborhoods} onChange={(event) => update({ neighborhoods: event.target.value })} />
-              <span className="market-muted text-xs">Separate neighborhood names with commas.</span>
+              <span className="market-muted text-xs">Separate neighborhood names with commas. Leave blank if you cover the whole of each listed city.</span>
             </label>
             <label className="flex flex-col gap-1.5">
               <span className="field-label">Work you offer</span>

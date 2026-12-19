@@ -9,6 +9,7 @@ import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
 import { getProviderProfile, toId } from "../utils/access.js";
 import { normalizePhone } from "../utils/phone.js";
+import { providerCoversRequest, requestCoverageQuery } from "../utils/serviceCoverage.js";
 import { isSupportedCurrency } from "../utils/listingConstants.js";
 import { findProviderQuotes, initializeRequestQuotes, OPEN_REQUEST_STATUSES, quotesByRequest } from "../utils/serviceQuotes.js";
 
@@ -27,7 +28,6 @@ const normalizeList = (value, max = 20) => {
 };
 
 const APPROVAL_STATUSES = ["pending", "approved", "rejected"];
-const escapeRegex = (value) => value.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
 const publicProviderAccount = { role: "provider", status: { $ne: "disabled" } };
 
 const readProviderRating = async (providerRef) => {
@@ -169,22 +169,15 @@ export const listProviderJobs = async (req, res, next) => {
 
     const query = {
       status: { $in: OPEN_REQUEST_STATUSES },
-      category: { $in: profile.categories },
+      ...requestCoverageQuery(profile),
       requesterRef: { $ne: req.user.id },
     };
-
-    if (profile.serviceAreas.length > 0) {
-      query.$or = [
-        { city: { $in: profile.serviceAreas.map((area) => new RegExp("^" + escapeRegex(area) + "$", "i")) } },
-        { city: { $in: [null, ""] } },
-      ];
-    }
 
     const jobs = await ServiceRequest.find(query)
       .sort({ urgency: -1, createdAt: -1 })
       .limit(50)
       .select(
-        "category title description urgency city preferredDate status createdAt photos +quotes",
+        "category title description urgency city neighborhood preferredDate status createdAt photos +quotes",
       );
 
 
@@ -273,9 +266,7 @@ export const createQuote = async (req, res, next) => {
     if (!OPEN_REQUEST_STATUSES.includes(job.status)) {
       return next(errorHandler(409, "This request is no longer accepting quotes"));
     }
-    if (!profile.categories.includes(job.category) ||
-        (job.city && profile.serviceAreas.length &&
-         !profile.serviceAreas.some((area) => area.toLowerCase() === job.city.toLowerCase()))) {
+    if (!providerCoversRequest(profile, job)) {
       return next(errorHandler(403, "This request is outside your service categories or areas"));
     }
 

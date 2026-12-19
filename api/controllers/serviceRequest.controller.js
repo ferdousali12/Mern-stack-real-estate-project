@@ -7,6 +7,7 @@ import ProviderProfile, { SERVICE_CATEGORIES } from "../model/providerProfile.mo
 import { errorHandler } from "../error.js";
 import { getProviderProfile, toId } from "../utils/access.js";
 import { refreshProviderRating } from "./provider.controller.js";
+import { exactAreaPatterns, providerCoversRequest } from "../utils/serviceCoverage.js";
 import { initializeRequestQuotes, OPEN_REQUEST_STATUSES, quotesByRequest } from "../utils/serviceQuotes.js";
 
 const normalizeText = (value) =>
@@ -22,11 +23,11 @@ const normalizePhotos = (value) => {
 };
 
 
-const describeQuotes = async (quotes) => {
+const describeQuotes = async (quotes, requestForQuote) => {
   const ids = quotes.map((quote) => quote.providerRef);
   const [accounts, profiles] = await Promise.all([
     User.find({ _id: { $in: ids } }).select("username role status").lean(),
-    ProviderProfile.find({ userRef: { $in: ids } }).select("userRef businessName approvalStatus").lean(),
+    ProviderProfile.find({ userRef: { $in: ids } }).select("userRef businessName approvalStatus categories serviceAreas neighborhoods").lean(),
   ]);
   const accountById = new Map(accounts.map((account) => [toId(account._id), account]));
   const profileById = new Map(profiles.map((profile) => [toId(profile.userRef), profile]));
@@ -38,7 +39,8 @@ const describeQuotes = async (quotes) => {
       status: quote.status, createdAt: quote.createdAt, updatedAt: quote.updatedAt,
       provider: account && { _id: account._id, username: account.username, businessName: profile?.businessName },
       available: quote.status === "pending" && account?.role === "provider" &&
-        account.status !== "disabled" && profile?.approvalStatus === "approved",
+        account.status !== "disabled" && profile?.approvalStatus === "approved" &&
+        providerCoversRequest(profile, requestForQuote(quote)),
     };
   });
 };
@@ -58,6 +60,12 @@ export const createServiceRequest = async (req, res, next) => {
 
     if (title.length > 160 || description.length > 4000 || normalizeText(req.body.address).length > 400) {
       return next(errorHandler(400, "Use up to 160 characters for the title, 4,000 for the description, and 400 for the address"));
+    }
+    const city = normalizeText(req.body.city);
+    const neighborhood = normalizeText(req.body.neighborhood);
+    if (city.length > 120 || neighborhood.length > 100 || (neighborhood && !city) ||
+        (req.body.neighborhood != null && typeof req.body.neighborhood !== "string")) {
+      return next(errorHandler(400, "Enter a city and a neighborhood name of up to 100 characters"));
     }
     const preferredDate = req.body.preferredDate ? new Date(req.body.preferredDate) : undefined;
     if (preferredDate && Number.isNaN(preferredDate.getTime())) {
@@ -94,7 +102,8 @@ export const createServiceRequest = async (req, res, next) => {
       title,
       description,
       urgency,
-      city: normalizeText(req.body.city) || undefined,
+      city: city || undefined,
+      neighborhood: neighborhood || undefined,
       address: normalizeText(req.body.address) || undefined,
       preferredDate,
       quotes: [],
@@ -116,20 +125,40 @@ export const getMyServiceRequests = async (req, res, next) => {
       .populate("listingRef", "name address location")
       .populate("assignedProviderRef", "username")
       .lean();
-    const [lookup, reviews] = await Promise.all([
+    const openRequests = requests.filter((request) => OPEN_REQUEST_STATUSES.includes(request.status));
+    const categories = [...new Set(openRequests.map((request) => request.category))];
+    const cities = [...new Set(openRequests.map((request) => request.city).filter(Boolean))];
+    const cityQuery = openRequests.every((request) => request.city)
+      ? { serviceAreas: { $in: exactAreaPatterns(cities) } }
+      : {};
+    const [lookup, reviews, providers] = await Promise.all([
       quotesByRequest(requests),
       Review.find({
         authorRef: req.user.id,
         serviceRequestRef: { $in: requests.filter((request) => request.status === "done").map((request) => request._id) },
       }).select("serviceRequestRef rating comment createdAt").lean(),
+      categories.length ? ProviderProfile.find({
+        approvalStatus: "approved", categories: { $in: categories }, userRef: { $ne: req.user.id }, ...cityQuery,
+      }).select("userRef categories serviceAreas neighborhoods")
+        .populate({ path: "userRef", select: "_id", match: { role: "provider", status: { $ne: "disabled" } } })
+        .lean() : [],
     ]);
     const reviewByRequest = new Map(reviews.map((review) => [toId(review.serviceRequestRef), review]));
-    const pending = requests.flatMap((request) => lookup.get(toId(request._id))
-      .filter((quote) => quote.status !== "declined"));
-    const described = new Map((await describeQuotes(pending)).map((quote) => [toId(quote._id), quote]));
+    const requestByQuote = new Map();
+    const visibleQuotes = requests.flatMap((request) => lookup.get(toId(request._id))
+      .filter((quote) => quote.status !== "declined")
+      .map((quote) => {
+        requestByQuote.set(toId(quote._id), request);
+        return quote;
+      }));
+    const described = new Map((await describeQuotes(visibleQuotes, (quote) =>
+      requestByQuote.get(toId(quote._id)))).map((quote) => [toId(quote._id), quote]));
     res.status(200).json({ requests: requests.map((request) => ({
       ...request,
       review: reviewByRequest.get(toId(request._id)) || null,
+      ...(OPEN_REQUEST_STATUSES.includes(request.status) && {
+        hasMatchingProvider: providers.some((profile) => profile.userRef && providerCoversRequest(profile, request)),
+      }),
       quotes: lookup.get(toId(request._id)).map((quote) => described.get(toId(quote._id))).filter(Boolean),
     })) });
   } catch (err) {
@@ -166,7 +195,7 @@ export const getServiceRequest = async (req, res, next) => {
     const review = request.status === "done" && (requester || assigned || admin)
       ? await Review.findOne({ serviceRequestRef: request._id }).select("rating comment createdAt").lean()
       : undefined;
-    res.status(200).json({ ...request, review, quotes: await describeQuotes(requester || admin ? quotes : ownQuotes) });
+    res.status(200).json({ ...request, review, quotes: await describeQuotes(requester || admin ? quotes : ownQuotes, () => request) });
   } catch (err) {
     next(err);
   }
@@ -259,6 +288,9 @@ export const acceptQuote = async (req, res, next) => {
     ]);
     if (!provider || profile?.approvalStatus !== "approved") {
       return next(errorHandler(409, "This provider is not currently approved"));
+    }
+    if (!providerCoversRequest(profile, request)) {
+      return next(errorHandler(409, "This provider no longer covers the request category or area"));
     }
     await initializeRequestQuotes(request);
 

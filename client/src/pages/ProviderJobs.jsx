@@ -125,7 +125,7 @@ export function ProviderJobs() {
                 <h3 className="min-w-0 break-words font-serif text-lg font-bold">{request.title}</h3>
                 <ServiceStatus status={request.status} />
               </div>
-              {request.city && <p className="mt-1 text-sm text-[var(--courtyard-muted)]">{request.city}</p>}
+              {request.city && <p className="mt-1 text-sm text-[var(--courtyard-muted)]">{[request.city, request.neighborhood].filter(Boolean).join(" · ")}</p>}
               {request.address && <p className="mt-1 break-words text-sm text-slate-700">{request.address}</p>}
               {request.requesterRef?.username && <p className="mt-1 text-sm text-slate-700">{request.requesterRef.username}</p>}
               {request.requesterRef?.phone && <a className="mt-2 inline-block text-sm font-semibold text-brand-700" href={`tel:${request.requesterRef.phone}`}>Call {request.requesterRef.phone}</a>}
@@ -161,7 +161,7 @@ export function ProviderJobs() {
           {jobs.data?.jobs.map((job) => (
             <article key={job._id} className="card min-w-0 p-4 sm:p-5">
               <h3 className="break-words font-serif text-lg font-bold">{job.title}</h3>
-              <p className="mt-1 text-sm text-[var(--courtyard-muted)]">{[PROVIDER_CATEGORIES[job.category], job.city].filter(Boolean).join(" · ")}</p>
+              <p className="mt-1 text-sm text-[var(--courtyard-muted)]">{[PROVIDER_CATEGORIES[job.category], job.city, job.neighborhood].filter(Boolean).join(" · ")}</p>
               <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-700">{job.description}</p>
               <ServiceNextStep>{job.myQuote
                 ? "Wait for the customer’s decision. You can edit your quote while the request is open."

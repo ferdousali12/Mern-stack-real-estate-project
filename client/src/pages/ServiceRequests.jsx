@@ -12,6 +12,9 @@ function customerNextStep(request) {
     if (request.quotes.some((quote) => quote.available)) {
       return "Compare prices and messages, then accept one quote to assign a provider.";
     }
+    if (request.hasMatchingProvider === false) {
+      return "No approved provider covers this area for this service right now. Your request is saved and can receive quotes when coverage becomes available.";
+    }
     return "Wait for an available quote from a provider.";
   }
   if (request.status === "accepted") return "Your assigned provider will mark the work complete when it’s finished.";
@@ -61,6 +64,12 @@ function RequestForm({ onCreated, initialCategory }) {
         <label className="flex flex-col gap-1">
           <span className="field-label">City</span>
           <input className="field min-h-11 min-w-0 text-base" name="city" maxLength={120} required autoComplete="address-level2" />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="field-label">Neighborhood</span>
+          <input className="field min-h-11 min-w-0 text-base" name="neighborhood" maxLength={100}
+            placeholder="e.g. Hayatabad" aria-describedby="request-neighborhood-help" required />
+          <span id="request-neighborhood-help" className="market-muted text-xs">Providers see this area. Your exact address is shared only with the assigned provider.</span>
         </label>
         <div className="flex flex-col gap-1">
           <label className="field-label" htmlFor="request-urgency">Urgency</label>
@@ -192,7 +201,7 @@ export function ServiceRequests() {
               <h2 id={`request-title-${request._id}`} className="min-w-0 break-words font-serif text-xl font-bold">{request.title}</h2>
               <ServiceStatus status={request.status} />
             </div>
-            <p className="mt-1 text-sm text-[var(--courtyard-muted)]">{[PROVIDER_CATEGORIES[request.category], request.city].filter(Boolean).join(" · ")}</p>
+            <p className="mt-1 text-sm text-[var(--courtyard-muted)]">{[PROVIDER_CATEGORIES[request.category], request.city, request.neighborhood].filter(Boolean).join(" · ")}</p>
             <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-700">{request.description}</p>
             {request.assignedProviderRef && <p className="mt-3 text-sm font-semibold text-brand-700">
               Assigned provider · {request.quotes.find((quote) => quote.status === "accepted")?.provider?.businessName || request.assignedProviderRef.username}

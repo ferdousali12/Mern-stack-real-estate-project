@@ -1630,6 +1630,7 @@ const run = async () => {
     category: "cctv_alarms",
     description: "Inspect a camera that stopped working.",
     city: "peshawar",
+    neighborhood: " hAyAtaBaD ",
     address: "Private service address",
   };
   const postRequest = (body) => request("/api/service-requests", { method: "POST", cookie: buyerCookie, body });
@@ -1652,13 +1653,23 @@ const run = async () => {
   });
   expect("second provider is eligible after approval", res.status === 200 && res.data?.approvalStatus === "approved");
 
+  const otherNeighborhood = await postRequest({ ...requestFields, neighborhood: "Regi Model Town" });
+  expect("provider cannot bid in a different neighborhood of the right city",
+    (await quoteJob(providerCookie, 500, otherNeighborhood.data?._id)).status === 403);
+  const coverageRequests = await request("/api/service-requests/mine", { cookie: buyerCookie });
+  const coverage = coverageRequests.data?.requests || [];
+  expect("requester sees approved coverage in the matching neighborhood but no coverage outside it",
+    coverage.find((job) => job._id === serviceId)?.hasMatchingProvider === true &&
+    coverage.find((job) => job._id === otherNeighborhood.data?._id)?.hasMatchingProvider === false);
+
   const otherCity = await postRequest({ ...requestFields, city: "Karachi" });
   res = await quoteJob(providerCookie, 500, otherCity.data?._id);
   expect("provider cannot bid outside its configured service area", res.status === 403);
   res = await request("/api/provider/jobs", { cookie: providerCookie });
   const jobCard = res.data?.jobs?.find((job) => job._id === serviceId);
   expect("matching job is visible without the customer's exact address",
-    res.status === 200 && jobCard && !("address" in jobCard) && !("requesterRef" in jobCard));
+    res.status === 200 && jobCard?.neighborhood === "hAyAtaBaD" && !("address" in jobCard) && !("requesterRef" in jobCard) &&
+      !res.data.jobs.some((job) => [otherCity.data?._id, otherNeighborhood.data?._id].includes(job._id)));
 
   res = await quoteJob(providerCookie, 1000);
   const withdrawn = res.data?._id;

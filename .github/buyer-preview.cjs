@@ -36,10 +36,12 @@ async function checkServiceJourney(browser, options) {
         return route.fulfill({json:{providers:category && reviewedProfile?.approvalStatus==="approved" ? [{...reviewedProfile,categories:[category]}] : []}});
       }
       if (path === "/api/service-requests/mine") {
-        return route.fulfill({json:{requests:request ? [{...request,quotes:quote ? [quote] : [],review}] : []}});
+        return route.fulfill({json:{requests:request ? [{...request,hasMatchingProvider:approved,quotes:quote ? [quote] : [],review}] : []}});
       }
       if (path === "/api/service-requests" && method === "POST") {
         assert.equal(body().category,"cctv_alarms");
+        assert.equal(body().city,"Peshawar");
+        assert.equal(body().neighborhood,"Hayatabad");
         request = {...body(),_id:id,status:"open"};
         return route.fulfill({status:201,json:request});
       }
@@ -123,10 +125,11 @@ async function checkServiceJourney(browser, options) {
     await page.getByLabel("Request title").fill("Check the entry camera");
     await page.getByLabel("Describe the work").fill("The entry camera needs inspection and maintenance.");
     await page.getByLabel("City",{exact:true}).fill("Peshawar");
+    await page.getByLabel("Neighborhood",{exact:true}).fill("Hayatabad");
     await page.getByLabel(/Exact address/).fill("Private fixture address");
     await fits();
     await page.getByRole("button",{name:"Submit request",exact:true}).press("Enter");
-    await page.getByText("Wait for an available quote from a provider.",{exact:true}).waitFor();
+    await page.getByText(/No approved provider covers this area for this service right now/).waitFor();
 
     role = "provider";
     await page.goto(origin+"/provider/jobs");
@@ -137,6 +140,7 @@ async function checkServiceJourney(browser, options) {
     const myQuotes = page.getByRole("region",{name:"My quotes"});
     const assignments = page.getByRole("region",{name:"Assigned work"});
     await jobs.getByText("Send a price and describe what the quote covers.",{exact:true}).waitFor();
+    await jobs.getByText(/Peshawar · Hayatabad/).waitFor();
     const amount = jobs.getByLabel("Quote amount");
     const send = async () => {
       await jobs.getByText("Write a quote",{exact:true}).click();
