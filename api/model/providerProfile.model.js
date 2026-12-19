@@ -35,6 +35,16 @@ const providerProfileSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    neighborhoods: {
+      type: [String],
+      default: [],
+    },
+    workOffered: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+    },
+    acceptsUrgentCalls: Boolean,
     bio: {
       type: String,
       trim: true,

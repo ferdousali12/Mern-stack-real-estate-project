@@ -1556,6 +1556,9 @@ const run = async () => {
     businessName: `Smoke Property Services ${suffix}`,
     categories: ["plumbing", "electrical", "cctv_alarms"],
     serviceAreas: "Peshawar, Islamabad",
+    neighborhoods: "Hayatabad, University Town",
+    workOffered: "Leak repairs, lighting installation, and camera maintenance.",
+    acceptsUrgentCalls: true,
     bio: "Fixture for provider profile review.",
     phone: "+923011234567",
   };
@@ -1563,6 +1566,8 @@ const run = async () => {
     request("/api/provider/profile", { method: "PUT", cookie, body });
   res = await saveProvider(profileFields, buyerCookie);
   expect("non-provider cannot create a profile", res.status === 403);
+  expect("urgent calls require a public phone number",
+    (await saveProvider({ ...profileFields, phone: "" })).status === 400);
   res = await saveProvider({ ...profileFields, categories: ["unknown"] });
   expect("provider must select a supported category", res.status === 400);
   res = await saveProvider({ ...profileFields, approvalStatus: "approved" });
@@ -1605,9 +1610,17 @@ const run = async () => {
     res.status === 200 && res.data?.phone === profileFields.phone &&
       !("userRef" in res.data) && !("rejectionReason" in res.data) && isListed(await directory()) && isListed(await request("/api/provider?category=cctv_alarms")));
 
+  expect("approved provider detail exposes its coverage, offered work and urgent call preference",
+    res.data?.neighborhoods?.join(", ") === profileFields.neighborhoods &&
+    res.data?.workOffered === profileFields.workOffered && res.data?.acceptsUrgentCalls === true);
+  const publicDirectory = await request("/api/provider?category=cctv_alarms");
+  const publicCard = publicDirectory.data?.providers?.find((profile) => profile._id === providerId);
+  expect("approved provider directory includes the new profile fields",
+    publicCard?.neighborhoods?.length === 2 && publicCard?.workOffered === profileFields.workOffered &&
+    publicCard?.acceptsUrgentCalls === true && !("phone" in publicCard));
   res = await saveProvider(revisedFields);
   expect("an unchanged save leaves approval intact", res.status === 200 && res.data?.approvalStatus === "approved");
-  res = await saveProvider({ ...revisedFields, serviceAreas: "Peshawar" });
+  res = await saveProvider({ ...revisedFields, acceptsUrgentCalls: false, serviceAreas: "Peshawar" });
   expect("edits send an approved profile back to private review",
     res.data?.approvalStatus === "pending" && (await publicProvider()).status === 404);
   await decideProvider("approved", res.data?.updatedAt);

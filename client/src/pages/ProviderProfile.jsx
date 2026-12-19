@@ -7,6 +7,9 @@ const toForm = (profile) => ({
   businessName: profile?.businessName || "",
   categories: profile?.categories || [],
   serviceAreas: (profile?.serviceAreas || []).join(", "),
+  neighborhoods: (profile?.neighborhoods || []).join(", "),
+  workOffered: profile?.workOffered || "",
+  acceptsUrgentCalls: profile?.acceptsUrgentCalls ?? null,
   bio: profile?.bio || "",
   phone: profile?.phone || "",
 });
@@ -75,8 +78,8 @@ export function ProviderProfile() {
 
   const status = profile?.approvalStatus;
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:py-10">
-      <h1 className="font-display text-3xl font-extrabold text-slate-900">Service provider profile</h1>
+    <div className="marketplace mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:py-10">
+      <h1 className="market-section-title">Service provider profile</h1>
       <p className="mt-2 text-sm text-slate-600">Tell customers what you do and where you work. An admin reviews your profile before it appears in the public directory.</p>
       <Link className="btn-secondary mt-4" to="/provider/jobs">Provider jobs</Link>
 
@@ -127,9 +130,31 @@ export function ProviderProfile() {
               </div>
             </fieldset>
             <label className="flex flex-col gap-1.5">
-              <span className="field-label">Service areas</span>
+              <span className="field-label">Cities you serve</span>
               <input className="field" placeholder="Peshawar, Islamabad" value={form.serviceAreas} onChange={(event) => update({ serviceAreas: event.target.value })} />
-              <span className="text-xs text-slate-500">Separate cities or areas with commas.</span>
+              <span className="text-xs text-slate-500">Separate cities with commas. These are used to match service requests.</span>
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="field-label">Neighborhoods you cover</span>
+              <input className="field min-w-0 text-base" placeholder="Hayatabad, University Town" maxLength={3060}
+                value={form.neighborhoods} onChange={(event) => update({ neighborhoods: event.target.value })} />
+              <span className="market-muted text-xs">Separate neighborhood names with commas.</span>
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="field-label">Work you offer</span>
+              <textarea className="field min-w-0 text-base" rows={3} maxLength={1000}
+                placeholder="For example, leak repairs, lighting installation, or CCTV maintenance"
+                value={form.workOffered} onChange={(event) => update({ workOffered: event.target.value })} />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="field-label">Do you take urgent calls?</span>
+              <select className="field min-w-0 text-base" value={String(form.acceptsUrgentCalls ?? "")}
+                onChange={(event) => update({ acceptsUrgentCalls: event.target.value === "" ? null : event.target.value === "true" })}>
+                <option value="">Not specified</option>
+                <option value="true">Yes, I take urgent calls</option>
+                <option value="false">No, scheduled work only</option>
+              </select>
+              <span className="market-muted text-xs">Choose Yes only if customers can call your public phone about urgent work.</span>
             </label>
             <div className="flex flex-col gap-1.5">
               <label className="field-label" htmlFor="provider-bio">About your business</label>

@@ -100,13 +100,41 @@ export const upsertProviderProfile = async (req, res, next) => {
     }
 
     const current = await getProviderProfile(req.user.id);
+    if (Object.hasOwn(body, "neighborhoods")) {
+      if (!Array.isArray(body.neighborhoods) && typeof body.neighborhoods !== "string") {
+        return next(errorHandler(400, "Enter neighborhoods separated by commas"));
+      }
+      const neighborhoods = normalizeList(body.neighborhoods, 31);
+      if (neighborhoods.length > 30 || neighborhoods.some((name) => name.length > 100)) {
+        return next(errorHandler(400, "Enter up to 30 neighborhoods with at most 100 characters each"));
+      }
+      updates.neighborhoods = neighborhoods;
+    }
+    if (Object.hasOwn(body, "workOffered")) {
+      if (typeof body.workOffered !== "string" || body.workOffered.trim().length > 1000) {
+        return next(errorHandler(400, "Describe the work you offer in up to 1,000 characters"));
+      }
+      updates.workOffered = body.workOffered.trim();
+    }
+    if (Object.hasOwn(body, "acceptsUrgentCalls")) {
+      if (body.acceptsUrgentCalls !== null && typeof body.acceptsUrgentCalls !== "boolean") {
+        return next(errorHandler(400, "Choose yes, no, or not specified for urgent calls"));
+      }
+      updates.acceptsUrgentCalls = body.acceptsUrgentCalls;
+    }
+    const acceptsUrgentCalls = Object.hasOwn(updates, "acceptsUrgentCalls")
+      ? updates.acceptsUrgentCalls
+      : current?.acceptsUrgentCalls;
+    if (acceptsUrgentCalls === true && !updates.phone) {
+      return next(errorHandler(400, "Add a public phone number to take urgent calls"));
+    }
     if (!current) {
       const profile = await ProviderProfile.create({ ...updates, userRef: req.user.id });
       return res.status(200).json(profile);
     }
 
     const unchanged = Object.entries(updates).every(([field, value]) =>
-      JSON.stringify(current[field] ?? "") === JSON.stringify(value),
+      JSON.stringify(field === "acceptsUrgentCalls" ? current[field] ?? null : current[field] ?? "") === JSON.stringify(value),
     );
     if (unchanged && current.approvalStatus !== "rejected") {
       return res.status(200).json(current);
@@ -340,6 +368,9 @@ export const getPublicProvider = async (req, res, next) => {
       businessName: profile.businessName,
       categories: profile.categories,
       serviceAreas: profile.serviceAreas,
+      neighborhoods: profile.neighborhoods,
+      workOffered: profile.workOffered,
+      acceptsUrgentCalls: profile.acceptsUrgentCalls,
       bio: profile.bio,
       phone: profile.phone,
       ...rating,
@@ -375,7 +406,7 @@ export const listPublicProviders = async (req, res, next) => {
       { $sort: { ratingAvg: -1, ratingCount: -1, _id: 1 } },
       { $skip: offset },
       { $limit: pageSize + 1 },
-      { $project: { businessName: 1, categories: 1, serviceAreas: 1, bio: 1, ratingAvg: 1, ratingCount: 1 } },
+      { $project: { businessName: 1, categories: 1, serviceAreas: 1, neighborhoods: 1, workOffered: 1, acceptsUrgentCalls: 1, bio: 1, ratingAvg: 1, ratingCount: 1 } },
     ]);
 
     res.status(200).json({ providers: providers.slice(0, pageSize), hasMore: providers.length > pageSize });

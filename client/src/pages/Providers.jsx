@@ -43,10 +43,26 @@ function ProviderSummary({ provider }) {
       </div>
       {provider.serviceAreas?.length > 0 && (
         <div>
-          <dt className="font-semibold text-slate-800">Service areas</dt>
+          <dt className="font-semibold text-slate-800">Cities served</dt>
           <dd className="break-words text-slate-600">{provider.serviceAreas.join(", ")}</dd>
         </div>
       )}
+      <div>
+        <dt className="font-semibold">Neighborhoods covered</dt>
+        <dd className="market-muted break-words">{provider.neighborhoods?.join(", ") || "Not listed"}</dd>
+      </div>
+      {provider.workOffered && (
+        <div>
+          <dt className="font-semibold">Work offered</dt>
+          <dd className="market-muted whitespace-pre-wrap break-words">{provider.workOffered}</dd>
+        </div>
+      )}
+      <div>
+        <dt className="font-semibold">Urgent calls</dt>
+        <dd className="market-muted">{provider.acceptsUrgentCalls === true
+          ? "Accepts urgent calls"
+          : provider.acceptsUrgentCalls === false ? "Scheduled work only" : "Not specified"}</dd>
+      </div>
     </dl>
   );
 }
@@ -143,13 +159,13 @@ export function PublicProvider() {
   const provider = result?.data;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:py-10">
+    <div className="marketplace mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:py-10">
       <Link className="text-sm font-semibold text-brand-700 hover:underline" to="/providers">All service providers</Link>
       {!result && <p className="mt-5 text-sm text-slate-500" role="status">Loading provider…</p>}
       {result?.error && <p className="card mt-5 p-5 text-sm text-slate-700" role="alert">{result.error}</p>}
       {provider && (
         <article className="card mt-5 p-5 sm:p-7">
-          <h1 className="break-words font-display text-3xl font-extrabold text-slate-900">{provider.businessName}</h1>
+          <h1 className="market-section-title break-words">{provider.businessName}</h1>
           {provider.ratingCount > 0 && (
             <p className="mt-2 text-sm font-semibold text-brand-700">
               {provider.ratingAvg.toFixed(1)} out of 5 · {provider.ratingCount} {provider.ratingCount === 1 ? "review" : "reviews"}

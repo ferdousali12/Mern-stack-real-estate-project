@@ -13,6 +13,7 @@ async function checkServiceJourney(browser, options) {
   let quote;
   let review;
   const provider = { businessName: "Courtyard Property Services", username: "courtyard-services" };
+  let reviewedProfile;
   const requestPath = "/api/service-requests/"+id;
   try {
     await page.route("**/api/**", async route => {
@@ -20,9 +21,19 @@ async function checkServiceJourney(browser, options) {
       const method = route.request().method();
       const body = () => route.request().postDataJSON();
       if (path === "/api/auth/me") return route.fulfill({json:{...user,role}});
+      if (path === "/api/provider/me") return route.fulfill({json:reviewedProfile || null});
+      if (path === "/api/provider/profile" && method === "PUT") {
+        const changes = body();
+        assert.equal(changes.acceptsUrgentCalls,true);
+        assert.equal(changes.neighborhoods,"Hayatabad, University Town");
+        assert.equal(changes.workOffered,"Leak repairs, lighting installation, and camera maintenance.");
+        reviewedProfile = {...changes,_id:id,neighborhoods:changes.neighborhoods.split(", "),serviceAreas:["Peshawar"],approvalStatus:"pending"};
+        return route.fulfill({json:reviewedProfile});
+      }
+      if (path === "/api/provider/"+id) return route.fulfill({json:reviewedProfile});
       if (path === "/api/provider") {
         const category = new URL(route.request().url()).searchParams.get("category");
-        return route.fulfill({json:{providers:category ? [{...provider,_id:id,categories:[category]}] : []}});
+        return route.fulfill({json:{providers:category && reviewedProfile?.approvalStatus==="approved" ? [{...reviewedProfile,categories:[category]}] : []}});
       }
       if (path === "/api/service-requests/mine") {
         return route.fulfill({json:{requests:request ? [{...request,quotes:quote ? [quote] : [],review}] : []}});
@@ -69,6 +80,29 @@ async function checkServiceJourney(browser, options) {
     });
     const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.goto(origin+"/providers");
+    role = "provider";
+    await page.goto(origin+"/provider/profile");
+    await page.getByLabel("Business name",{exact:true}).fill(provider.businessName);
+    for (const category of ["Plumbing","Electrical","CCTV and alarms"]) {
+      await page.getByRole("checkbox",{name:category,exact:true}).check();
+    }
+    await page.getByLabel(/Cities you serve/).fill("Peshawar");
+    await page.getByLabel(/Neighborhoods you cover/).fill("Hayatabad, University Town");
+    await page.getByLabel("Work you offer",{exact:true}).fill("Leak repairs, lighting installation, and camera maintenance.");
+    await page.getByLabel(/Do you take urgent calls/).selectOption("true");
+    await page.getByLabel(/Public phone/).fill("+923011234567");
+    await fits();
+    await page.getByRole("button",{name:"Submit profile for review",exact:true}).click();
+    await page.getByText(/Pending approval. Your profile is private/).waitFor();
+    reviewedProfile.approvalStatus = "approved";
+    role = "buyer";
+    await page.goto(origin+"/providers/"+id);
+    await page.getByText("Hayatabad, University Town",{exact:true}).waitFor();
+    await page.getByText(reviewedProfile.workOffered,{exact:true}).waitFor();
+    await page.getByText("Accepts urgent calls",{exact:true}).waitFor();
+    assert.equal(await page.getByRole("link",{name:/Call/}).getAttribute("href"),"tel:+923011234567");
+    await fits();
+    await page.goto(origin+"/providers");
     const shortcuts = page.getByRole("navigation",{name:"Find property services"});
     for (const [browse, requestLabel, category] of [
       ["Browse plumbers","Request plumbing","plumbing"],
@@ -78,6 +112,7 @@ async function checkServiceJourney(browser, options) {
       await shortcuts.getByRole("link",{name:browse,exact:true}).click();
       await page.waitForURL(url=>url.pathname==="/providers" && url.searchParams.get("category")===category);
       await page.getByRole("link",{name:provider.businessName,exact:true}).waitFor();
+      await page.getByText("Accepts urgent calls",{exact:true}).waitFor();
       await fits();
       await shortcuts.getByRole("link",{name:requestLabel,exact:true}).click();
       const select = page.getByLabel("Service category");
