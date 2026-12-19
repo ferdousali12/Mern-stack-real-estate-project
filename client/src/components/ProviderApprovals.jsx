@@ -105,6 +105,11 @@ export function ProviderApprovals() {
               <p className="mt-1 break-words text-sm text-slate-600">{provider.userRef?.email || "Account unavailable"}</p>
               <p className="mt-2 break-words text-sm text-slate-700">{providerCategoryLabels(provider.categories)}</p>
               {provider.serviceAreas?.length > 0 && <p className="mt-1 break-words text-sm text-slate-700">Areas: {provider.serviceAreas.join(", ")}</p>}
+              {provider.neighborhoods?.length > 0 && <p className="mt-1 break-words text-sm text-slate-700">Neighborhoods: {provider.neighborhoods.join(", ")}</p>}
+              {provider.workOffered && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">Work offered: {provider.workOffered}</p>}
+              {typeof provider.acceptsUrgentCalls === "boolean" && (
+                <p className="mt-1 text-sm text-slate-700">{provider.acceptsUrgentCalls ? "Accepts urgent calls" : "Scheduled work only"}</p>
+              )}
               {provider.phone && <p className="mt-1 text-sm text-slate-700">Public phone: {provider.phone}</p>}
               {provider.bio && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-700">{provider.bio}</p>}
               {provider.rejectionReason && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-red-700">Reason: {provider.rejectionReason}</p>}
