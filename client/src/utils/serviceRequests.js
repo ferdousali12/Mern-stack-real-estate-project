@@ -5,6 +5,16 @@ export const REQUEST_STATUS = {
   open: "Open", quoted: "Quotes available", accepted: "Provider assigned", done: "Completed", cancelled: "Cancelled",
 };
 
+export function formatQuoteAmount(amount, currency = "USD") {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: currency || "USD",
+    currencyDisplay: "code",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 20,
+  }).format(amount);
+}
+
 export async function serviceRequestJson(path, { method = "GET", body, signal } = {}) {
   const response = await fetch(path, {
     method, signal,

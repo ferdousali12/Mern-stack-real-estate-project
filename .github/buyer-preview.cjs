@@ -4,6 +4,132 @@ const origin = "http://127.0.0.1:4173";
 const id = "000000000000000000000001";
 const home = { _id:id, name:"Courtyard home", address:"Peshawar", regularPrice:1200, currency:"USD", type:"rent", beds:3, baths:2, images:[] };
 const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@example.test", role:"buyer", preferredCurrency:"EUR" };
+async function checkServiceJourney(browser, options) {
+  const page = await browser.newPage(options);
+  page.setDefaultTimeout(12000);
+  let role = "buyer";
+  let approved = false;
+  let request;
+  let quote;
+  let review;
+  const provider = { businessName: "Courtyard Plumbing", username: "courtyard-plumber" };
+  const requestPath = "/api/service-requests/"+id;
+  try {
+    await page.route("**/api/**", async route => {
+      const { pathname:path } = new URL(route.request().url());
+      const method = route.request().method();
+      const body = () => route.request().postDataJSON();
+      if (path === "/api/auth/me") return route.fulfill({json:{...user,role}});
+      if (path === "/api/service-requests/mine") {
+        return route.fulfill({json:{requests:request ? [{...request,quotes:quote ? [quote] : [],review}] : []}});
+      }
+      if (path === "/api/service-requests" && method === "POST") {
+        request = {...body(),_id:id,status:"open"};
+        return route.fulfill({status:201,json:request});
+      }
+      if (path === "/api/provider/jobs") {
+        const isOpen = request && ["open","quoted"].includes(request.status);
+        return route.fulfill({json:{pendingApproval:!approved,jobs:approved && isOpen ? [{...request,address:undefined,myQuote:quote}] : []}});
+      }
+      if (path === "/api/provider/jobs/"+id+"/quote" && method === "POST") {
+        quote = {...body(),_id:id,provider,available:true,status:"pending",updatedAt:new Date().toISOString()};
+        request.status = "quoted";
+        return route.fulfill({json:quote});
+      }
+      if (path === "/api/provider/quotes") return route.fulfill({json:{quotes:quote ? [{...quote,serviceRequestRef:request}] : []}});
+      if (path === "/api/provider/quotes/"+id && method === "DELETE") {
+        quote = null;
+        request.status = "open";
+        return route.fulfill({json:{success:true}});
+      }
+      if (path === requestPath+"/quotes/"+id+"/accept" && method === "POST") {
+        assert.equal(body().reviewedUpdatedAt,quote.updatedAt);
+        quote = {...quote,status:"accepted",available:false};
+        request = {...request,status:"accepted",assignedProviderRef:provider};
+        return route.fulfill({json:request});
+      }
+      if (path === "/api/provider/assignments") {
+        return route.fulfill({json:{assignments:request?.assignedProviderRef ? [{...request,myReview:review}] : []}});
+      }
+      if (path === requestPath+"/status" && method === "PATCH") {
+        assert.equal(body().status,"done");
+        request.status = "done";
+        return route.fulfill({json:request});
+      }
+      if (path === requestPath+"/review" && method === "POST") {
+        review = body();
+        return route.fulfill({status:201,json:review});
+      }
+      return route.fulfill({json:{rates:{USD:1}}});
+    });
+    const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.goto(origin+"/service-requests");
+    await page.getByRole("button",{name:"New request",exact:true}).press("Enter");
+    await page.getByLabel("Request title").fill("Repair kitchen sink");
+    await page.getByLabel("Service category").selectOption({label:"Plumbing"});
+    await page.getByLabel("Describe the work").fill("The fixture is leaking underneath the sink.");
+    await page.getByLabel("City",{exact:true}).fill("Peshawar");
+    await page.getByLabel(/Exact address/).fill("Private fixture address");
+    await fits();
+    await page.getByRole("button",{name:"Submit request",exact:true}).press("Enter");
+    await page.getByText("Wait for an available quote from a provider.",{exact:true}).waitFor();
+
+    role = "provider";
+    await page.goto(origin+"/provider/jobs");
+    await page.getByRole("link",{name:"service profile",exact:true}).waitFor();
+    approved = true;
+    await page.reload();
+    const jobs = page.getByRole("region",{name:"Available requests"});
+    const myQuotes = page.getByRole("region",{name:"My quotes"});
+    const assignments = page.getByRole("region",{name:"Assigned work"});
+    await jobs.getByText("Send a price and describe what the quote covers.",{exact:true}).waitFor();
+    const amount = jobs.getByLabel("Quote amount");
+    const send = async () => {
+      await jobs.getByText("Write a quote",{exact:true}).click();
+      await amount.fill("125.25");
+      await jobs.getByRole("button",{name:"Submit quote",exact:true}).press("Enter");
+      await myQuotes.getByText("Awaiting decision",{exact:true}).waitFor();
+    };
+    await send();
+    await jobs.getByText("Edit quote",{exact:true}).click();
+    await amount.fill("150.50");
+    await jobs.getByRole("button",{name:"Save quote changes",exact:true}).press("Enter");
+    await myQuotes.getByText(/USD\s+150\.50/).waitFor();
+    await myQuotes.getByRole("button",{name:"Withdraw quote",exact:true}).press("Enter");
+    await myQuotes.getByText("You haven’t submitted a quote yet.",{exact:true}).waitFor();
+    await send();
+    await fits();
+
+    role = "buyer";
+    await page.goto(origin+"/service-requests");
+    await page.getByText(/Compare prices and messages/).waitFor();
+    await page.getByRole("button",{name:"Accept quote",exact:true}).press("Enter");
+    await page.getByRole("button",{name:"Confirm quote",exact:true}).press("Enter");
+    await page.getByRole("heading",{name:"Agreed quote and history",exact:true}).waitFor();
+    await page.getByText(/USD\s+125\.25/).waitFor();
+    assert.equal(await page.getByRole("button",{name:"Accept quote",exact:true}).count(),0);
+
+    role = "provider";
+    await page.goto(origin+"/provider/jobs");
+    await assignments.getByText(/Arrange the work with the customer/).waitFor();
+    await assignments.getByText("Private fixture address",{exact:true}).waitFor();
+    await assignments.getByRole("button",{name:"Mark complete",exact:true}).press("Enter");
+    await assignments.getByRole("button",{name:"Confirm completion",exact:true}).press("Enter");
+    await assignments.getByText("Completed",{exact:true}).waitFor();
+
+    role = "buyer";
+    await page.goto(origin+"/service-requests");
+    await page.getByText("Leave a review for your provider.",{exact:true}).waitFor();
+    await page.getByText("Leave a review",{exact:true}).click();
+    await page.getByLabel("Rating",{exact:true}).selectOption("5");
+    await page.getByRole("button",{name:"Submit review",exact:true}).press("Enter");
+    await page.getByRole("heading",{name:"Your review",exact:true}).waitFor();
+    await fits();
+  } finally {
+    await page.close();
+  }
+}
+
 (async () => {
   for (const [name,engine,options] of [["iPhone WebKit",webkit,devices["iPhone 15"]],["Laptop Chromium",chromium,{viewport:{width:1280,height:720}}]]) {
     const browser = await engine.launch();
@@ -259,6 +385,8 @@ const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@ex
       assert.equal(formListing.regularPrice,"1500");
       await fits();
       console.log("PASS listing form validation, photo recovery, and save status "+name);
+      await checkServiceJourney(browser, options);
+      console.log("PASS customer and provider service journeys "+name);
     } finally { await browser.close(); }
   }
 })().catch(error=>{ console.error(error); process.exitCode=1; });
