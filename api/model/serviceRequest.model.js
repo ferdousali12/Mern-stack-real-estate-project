@@ -55,6 +55,8 @@ const serviceRequestSchema = new mongoose.Schema(
       default: "open",
       index: true,
     },
+    quoteAcceptedAt: Date,
+    completedAt: Date,
     assignedProviderRef: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

@@ -5,6 +5,19 @@ import { serviceRequestJson } from "../utils/serviceRequests.js";
 
 const endpoint = "/api/service-requests/notifications";
 
+function notificationTarget(item) {
+  switch (item.kind) {
+    case "request":
+      return { title: "Matching service request", to: "/provider/jobs" };
+    case "quote-accepted":
+      return { title: "Your quote was accepted", to: `/provider/jobs#assignment-${item.requestId}` };
+    case "job-completed":
+      return { title: "Job completed", to: `/service-requests#service-request-${item.requestId}` };
+    default:
+      return { title: "New quote received", to: "/service-requests" };
+  }
+}
+
 export function ServiceNotifications() {
   const [open, setOpen] = useState(false);
   const [feed, setFeed] = useState(null);
@@ -89,17 +102,20 @@ export function ServiceNotifications() {
           {!loadError && !feed && <p className="market-muted mt-3 text-sm" role="status">Loading notifications…</p>}
           {!loadError && feed?.items.length === 0 && <p className="market-muted mt-3 text-sm">No service notifications yet.</p>}
           {feed?.items.length > 0 && <ul className="mt-3 divide-y divide-[var(--courtyard-border)]">
-            {feed.items.map((item) => (
+            {feed.items.map((item) => {
+              const target = notificationTarget(item);
+              return (
               <li key={item.id}>
                 <Link className="block rounded-lg p-2 text-sm hover:bg-[var(--courtyard-stone)]"
-                  to={item.kind === "request" ? "/provider/jobs" : "/service-requests"} onClick={() => setOpen(false)}>
-                  <span className="block font-semibold">{item.kind === "request" ? "Matching service request" : "New quote received"}
+                  to={target.to} onClick={() => setOpen(false)}>
+                  <span className="block font-semibold">{target.title}
                     {item.unread && <span className="ms-2 text-xs text-emerald-800">Unread</span>}
                   </span>
                   <span className="market-muted block break-words">{item.title}</span>
                 </Link>
               </li>
-            ))}
+              );
+            })}
           </ul>}
         </section>
       )}

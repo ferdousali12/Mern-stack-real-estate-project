@@ -15,6 +15,13 @@ async function checkServiceJourney(browser, options) {
   const provider = { businessName: "Courtyard Property Services", username: "courtyard-services" };
   let reviewedProfile;
   const readNotifications = new Set();
+  const notificationKind = () => {
+    if (role === "provider" && approved && request) {
+      return ["accepted","done"].includes(request.status) ? "quote-accepted" : "request";
+    }
+    if (role === "buyer" && request?.status === "done") return "job-completed";
+    return role === "buyer" && quote ? "quote" : null;
+  };
   const requestPath = "/api/service-requests/"+id;
   try {
     await page.route("**/api/**", async route => {
@@ -24,13 +31,13 @@ async function checkServiceJourney(browser, options) {
       if (path === "/api/auth/me") return route.fulfill({json:{...user,role}});
       if (path === "/api/service-requests/notifications/read") {
         assert.ok(body().through);
-        readNotifications.add(role);
+        readNotifications.add(notificationKind());
         return route.fulfill({json:{success:true}});
       }
       if (path === "/api/service-requests/notifications") {
-        const kind = role === "provider" && approved && request ? "request" : role === "buyer" && quote ? "quote" : null;
-        const unread = Boolean(kind && !readNotifications.has(role));
-        return route.fulfill({json:{items:kind ? [{id,kind,unread,title:request.title}] : [],unread:Number(unread),through:new Date().toISOString()}});
+        const kind = notificationKind();
+        const unread = Boolean(kind && !readNotifications.has(kind));
+        return route.fulfill({json:{items:kind ? [{id,kind,unread,title:request.title,requestId:id}] : [],unread:Number(unread),through:new Date().toISOString()}});
       }
       if (path === "/api/provider/me") return route.fulfill({json:reviewedProfile || null});
       if (path === "/api/provider/profile" && method === "PUT") {
@@ -192,7 +199,11 @@ async function checkServiceJourney(browser, options) {
     assert.equal(await page.getByRole("button",{name:"Accept quote",exact:true}).count(),0);
 
     role = "provider";
-    await page.goto(origin+"/provider/jobs");
+    await page.goto(origin+"/providers");
+    await bell.click();
+    await notice.getByRole("link",{name:/Your quote was accepted.*Unread/}).click();
+    await page.waitForURL(url=>url.pathname==="/provider/jobs" && url.hash==="#assignment-"+id);
+    await page.waitForFunction(id=>document.activeElement?.id==="assignment-"+id,id);
     await assignments.getByText(/Arrange the work with the customer/).waitFor();
     await assignments.getByText("Private fixture address",{exact:true}).waitFor();
     await assignments.getByRole("button",{name:"Mark complete",exact:true}).press("Enter");
@@ -200,7 +211,11 @@ async function checkServiceJourney(browser, options) {
     await assignments.getByText("Completed",{exact:true}).waitFor();
 
     role = "buyer";
-    await page.goto(origin+"/service-requests");
+    await page.goto(origin+"/providers");
+    await bell.click();
+    await notice.getByRole("link",{name:/Job completed.*Unread/}).click();
+    await page.waitForURL(url=>url.pathname==="/service-requests" && url.hash==="#service-request-"+id);
+    await page.waitForFunction(id=>document.activeElement?.id==="service-request-"+id,id);
     await page.getByText("Leave a review for your provider.",{exact:true}).waitFor();
     await page.getByText("Leave a review",{exact:true}).click();
     await page.getByLabel("Rating",{exact:true}).selectOption("5");

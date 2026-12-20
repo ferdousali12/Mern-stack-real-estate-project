@@ -1743,6 +1743,13 @@ const run = async () => {
 
   const assignedCookie = firstWon ? providerCookie : secondProviderCookie;
   const losingCookie = firstWon ? secondProviderCookie : providerCookie;
+  const acceptanceId = `quote-accepted:${serviceId}`;
+  const acceptanceNotices = (await notifications(assignedCookie)).data?.items || [];
+  expect("only the winning provider receives one unread acceptance alert linked to the job",
+    acceptanceNotices.filter((item) => item.id === acceptanceId).length === 1 &&
+    acceptanceNotices.some((item) => item.id === acceptanceId && item.unread && item.requestId === serviceId) &&
+    (await notifications(losingCookie)).data?.items?.every((item) => item.id !== acceptanceId) &&
+    (await notifications(buyerCookie)).data?.items?.every((item) => item.id !== acceptanceId));
   const completeJob = (cookie) => request(`/api/service-requests/${serviceId}/status`, {
     method: "PATCH", cookie, body: { status: "done" },
   });
@@ -1758,8 +1765,18 @@ const run = async () => {
   expect("unassigned provider cannot mark a job complete", res.status === 403);
   res = await completeJob(assignedCookie);
   expect("assigned provider can complete the job", res.status === 200 && res.data?.status === "done");
+  const completedAt = res.data?.completedAt;
   res = await completeJob(assignedCookie);
-  expect("completion can be safely retried", res.status === 200 && res.data?.status === "done");
+  expect("completion can be safely retried", res.status === 200 && res.data?.status === "done" && completedAt &&
+    res.data.completedAt === completedAt);
+  const completionId = `job-completed:${serviceId}`;
+  const completionNotices = (await notifications(buyerCookie)).data?.items || [];
+  expect("only the customer receives one unread completion alert linked to the request",
+    completionNotices.filter((item) => item.id === completionId).length === 1 &&
+    completionNotices.some((item) => item.id === completionId && item.unread &&
+      item.requestId === serviceId && item.createdAt === completedAt) &&
+    (await notifications(assignedCookie)).data?.items?.every((item) => item.id !== completionId) &&
+    (await notifications(outsiderCookie)).data?.items?.every((item) => item.id !== completionId));
   res = await reviewJob(assignedCookie);
   expect("provider cannot review their own work", res.status === 403);
   res = await reviewJob(buyerCookie, 6);

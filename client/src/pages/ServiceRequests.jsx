@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { ServiceNextStep, ServiceStatus } from "../components/ServiceProgress.jsx";
 import { friendlyErrorMessage } from "../utils/errors.js";
 import { PROVIDER_CATEGORIES } from "../utils/providerCategories.js";
-import { formatQuoteAmount, serviceRequestJson, useServiceData } from "../utils/serviceRequests.js";
+import { formatQuoteAmount, serviceRequestJson, useServiceData, useServiceNotificationTarget } from "../utils/serviceRequests.js";
 
 const endpoint = "/api/service-requests";
 
@@ -137,6 +137,7 @@ function ReviewForm({ requestId, onSaved }) {
 
 export function ServiceRequests() {
   const requests = useServiceData(endpoint + "/mine");
+  useServiceNotificationTarget("service-request-", Boolean(requests.data));
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedCategory = searchParams.get("category");
   const initialCategory = Object.hasOwn(PROVIDER_CATEGORIES, requestedCategory) ? requestedCategory : "";
@@ -196,7 +197,7 @@ export function ServiceRequests() {
       {requests.data?.requests.length === 0 && <p className="card mt-5 p-5 text-sm text-[var(--courtyard-muted)]">You haven’t submitted a service request yet.</p>}
       <div className="mt-5 space-y-4">
         {requests.data?.requests.map((request) => (
-          <article key={request._id} aria-labelledby={`request-title-${request._id}`} className="card min-w-0 p-4 sm:p-6">
+          <article key={request._id} id={`service-request-${request._id}`} tabIndex={-1} aria-labelledby={`request-title-${request._id}`} className="card min-w-0 scroll-mt-24 p-4 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <h2 id={`request-title-${request._id}`} className="min-w-0 break-words font-serif text-xl font-bold">{request.title}</h2>
               <ServiceStatus status={request.status} />

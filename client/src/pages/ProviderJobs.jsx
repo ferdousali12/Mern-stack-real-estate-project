@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { friendlyErrorMessage } from "../utils/errors.js";
 import { SUPPORTED_CURRENCIES } from "../utils/format.js";
 import { PROVIDER_CATEGORIES } from "../utils/providerCategories.js";
-import { formatQuoteAmount, serviceRequestJson, useServiceData } from "../utils/serviceRequests.js";
+import { formatQuoteAmount, serviceRequestJson, useServiceData, useServiceNotificationTarget } from "../utils/serviceRequests.js";
 
 function JobQuoteForm({ job, onSaved }) {
   const [saving, setSaving] = useState(false);
@@ -60,6 +60,7 @@ export function ProviderJobs() {
   const jobs = useServiceData("/api/provider/jobs");
   const quotes = useServiceData("/api/provider/quotes");
   const assignments = useServiceData("/api/provider/assignments");
+  useServiceNotificationTarget("assignment-", Boolean(assignments.data));
   const [withdrawing, setWithdrawing] = useState(false);
   const [confirmingId, setConfirmingId] = useState(null);
   const [completing, setCompleting] = useState(false);
@@ -120,7 +121,7 @@ export function ProviderJobs() {
         <SectionState resource={assignments} empty={!assignments.data?.assignments.length && "Accepted work will appear here."} />
         <ul className="mt-3 space-y-3">
           {assignments.data?.assignments.map((request) => (
-            <li key={request._id} className="card p-4">
+            <li key={request._id} id={`assignment-${request._id}`} tabIndex={-1} className="card scroll-mt-24 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <h3 className="min-w-0 break-words font-serif text-lg font-bold">{request.title}</h3>
                 <ServiceStatus status={request.status} />

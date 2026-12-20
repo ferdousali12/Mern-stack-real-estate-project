@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { friendlyErrorMessage } from "./errors.js";
 
 export const REQUEST_STATUS = {
@@ -42,4 +43,18 @@ export function useServiceData(path) {
   }, [path, version]);
   const current = result?.path === path && result.version === version ? result : null;
   return { ...current, loading: !current, reload: () => setVersion((value) => value + 1) };
+}
+
+
+export function useServiceNotificationTarget(prefix, ready) {
+  const { hash, key } = useLocation();
+  const focusedKey = useRef(null);
+  useEffect(() => {
+    if (!ready || !hash.startsWith("#" + prefix) || focusedKey.current === key) return;
+    const target = document.getElementById(hash.slice(1));
+    if (!target) return;
+    focusedKey.current = key;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start" });
+  }, [hash, key, prefix, ready]);
 }

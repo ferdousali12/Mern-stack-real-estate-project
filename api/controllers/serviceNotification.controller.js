@@ -18,10 +18,10 @@ export const getServiceNotifications = async (req, res, next) => {
       req.authUser.role === "provider" ? getProviderProfile(userId) : null,
       User.findById(userId).select("_id +serviceNotificationsReadAt").lean(),
       ServiceRequest.find({ requesterRef: userId, updatedAt: { $gte: cutoff } })
-        .select("title +quotes").sort({ updatedAt: -1 }).limit(50).lean(),
+        .select("title completedAt +quotes").sort({ updatedAt: -1 }).limit(50).lean(),
     ]);
 
-    const [matching, quoteLookup] = await Promise.all([
+    const [matching, quoteLookup, accepted] = await Promise.all([
       profile?.approvalStatus === "approved" ? ServiceRequest.find({
         ...requestCoverageQuery(profile),
         status: { $in: OPEN_REQUEST_STATUSES },
@@ -29,12 +29,29 @@ export const getServiceNotifications = async (req, res, next) => {
         createdAt: { $gte: cutoff, $lte: through },
       }).select("title createdAt").sort({ createdAt: -1 }).limit(feedLimit).lean() : [],
       quotesByRequest(requests),
+      req.authUser.role === "provider" ? ServiceRequest.find({
+        assignedProviderRef: userId,
+        status: { $in: ["accepted", "done"] },
+        quoteAcceptedAt: { $gte: cutoff, $lte: through },
+      }).select("title quoteAcceptedAt").sort({ quoteAcceptedAt: -1 }).limit(feedLimit).lean() : [],
     ]);
 
     const events = matching.map((request) => ({
       id: `request:${request._id}`, kind: "request", title: request.title, createdAt: request.createdAt,
     }));
+    for (const request of accepted) {
+      events.push({
+        id: `quote-accepted:${request._id}`, kind: "quote-accepted", requestId: request._id,
+        title: request.title, createdAt: request.quoteAcceptedAt,
+      });
+    }
     for (const request of requests) {
+      if (request.completedAt >= cutoff && request.completedAt <= through) {
+        events.push({
+          id: `job-completed:${request._id}`, kind: "job-completed", requestId: request._id,
+          title: request.title, createdAt: request.completedAt,
+        });
+      }
       for (const quote of quoteLookup.get(toId(request._id))) {
         if (quote.createdAt >= cutoff && quote.createdAt <= through) {
           events.push({ id: `quote:${quote._id}`, kind: "quote", title: request.title, createdAt: quote.createdAt });

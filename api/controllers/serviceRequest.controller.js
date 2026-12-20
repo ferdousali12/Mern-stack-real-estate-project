@@ -248,7 +248,7 @@ export const updateServiceRequestStatus = async (req, res, next) => {
 
     const updated = await ServiceRequest.findOneAndUpdate(
       { _id: request._id, status: previousStatus },
-      { $set: { status } },
+      { $set: { status, ...(status === "done" && { completedAt: new Date() }) } },
       { returnDocument: "after" },
     );
     if (!updated) return next(errorHandler(409, "The request changed. Refresh and try again"));
@@ -308,6 +308,7 @@ export const acceptQuote = async (req, res, next) => {
       [{ $set: {
         status: "accepted",
         assignedProviderRef: quote.providerRef,
+        quoteAcceptedAt: "$$NOW",
         quotes: { $map: {
           input: "$quotes", as: "quote", in: {
             $mergeObjects: ["$$quote", {
