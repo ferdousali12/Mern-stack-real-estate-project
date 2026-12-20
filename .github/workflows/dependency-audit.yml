@@ -1,0 +1,27 @@
+name: Dependency audit
+on: push
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Audit backend and frontend lockfiles
+        run: |
+          npm audit --json > "$RUNNER_TEMP/api-audit.json" || true
+          npm --prefix client audit --json > "$RUNNER_TEMP/web-audit.json" || true
+          node --input-type=module -e '
+            import fs from "node:fs";
+            for (const file of process.argv.slice(1)) {
+              const data = JSON.parse(fs.readFileSync(file));
+              if (!data.metadata || data.error) throw new Error("Dependency audit was unavailable");
+              console.log(file, data.metadata.vulnerabilities);
+              for (const [name, issue] of Object.entries(data.vulnerabilities || {})) {
+                console.log(name, issue.severity, issue.range, issue.fixAvailable);
+              }
+            }' "$RUNNER_TEMP/api-audit.json" "$RUNNER_TEMP/web-audit.json"
