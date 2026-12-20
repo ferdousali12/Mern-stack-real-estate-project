@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState } from "react";
+﻿import { ServiceNotifications } from "./ServiceNotifications.jsx";
+import { useEffect, useRef, useState } from "react";
 import {
   FaChevronDown,
   FaInbox,
@@ -306,6 +307,7 @@ export const Header = () => {
 
           {user ? (
             <>
+              <ServiceNotifications key={user._id} />
               {canUseInbox && (
                 <Link
                   to="/inbox"

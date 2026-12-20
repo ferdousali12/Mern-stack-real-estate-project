@@ -14,6 +14,7 @@ async function checkServiceJourney(browser, options) {
   let review;
   const provider = { businessName: "Courtyard Property Services", username: "courtyard-services" };
   let reviewedProfile;
+  const readNotifications = new Set();
   const requestPath = "/api/service-requests/"+id;
   try {
     await page.route("**/api/**", async route => {
@@ -21,6 +22,16 @@ async function checkServiceJourney(browser, options) {
       const method = route.request().method();
       const body = () => route.request().postDataJSON();
       if (path === "/api/auth/me") return route.fulfill({json:{...user,role}});
+      if (path === "/api/service-requests/notifications/read") {
+        assert.ok(body().through);
+        readNotifications.add(role);
+        return route.fulfill({json:{success:true}});
+      }
+      if (path === "/api/service-requests/notifications") {
+        const kind = role === "provider" && approved && request ? "request" : role === "buyer" && quote ? "quote" : null;
+        const unread = Boolean(kind && !readNotifications.has(role));
+        return route.fulfill({json:{items:kind ? [{id,kind,unread,title:request.title}] : [],unread:Number(unread),through:new Date().toISOString()}});
+      }
       if (path === "/api/provider/me") return route.fulfill({json:reviewedProfile || null});
       if (path === "/api/provider/profile" && method === "PUT") {
         const changes = body();
@@ -141,6 +152,15 @@ async function checkServiceJourney(browser, options) {
     const assignments = page.getByRole("region",{name:"Assigned work"});
     await jobs.getByText("Send a price and describe what the quote covers.",{exact:true}).waitFor();
     await jobs.getByText(/Peshawar · Hayatabad/).waitFor();
+    const bell = page.getByRole("button",{name:/Service notifications/});
+    const notice = page.getByRole("region",{name:"Service notifications"});
+    await bell.click();
+    await notice.getByRole("link",{name:/Matching service request/}).waitFor();
+    await notice.getByRole("button",{name:"Mark all as read",exact:true}).click();
+    await notice.getByRole("link",{name:/Matching service request/}).waitFor();
+    await page.getByRole("button",{name:"Service notifications",exact:true}).waitFor();
+    await fits();
+    await bell.click();
     const amount = jobs.getByLabel("Quote amount");
     const send = async () => {
       await jobs.getByText("Write a quote",{exact:true}).click();
@@ -161,6 +181,10 @@ async function checkServiceJourney(browser, options) {
     role = "buyer";
     await page.goto(origin+"/service-requests");
     await page.getByText(/Compare prices and messages/).waitFor();
+    await bell.click();
+    await notice.getByRole("link",{name:/New quote received/}).waitFor();
+    await fits();
+    await notice.getByRole("link",{name:/New quote received/}).click();
     await page.getByRole("button",{name:"Accept quote",exact:true}).press("Enter");
     await page.getByRole("button",{name:"Confirm quote",exact:true}).press("Enter");
     await page.getByRole("heading",{name:"Agreed quote and history",exact:true}).waitFor();

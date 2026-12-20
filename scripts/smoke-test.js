@@ -1671,9 +1671,30 @@ const run = async () => {
     res.status === 200 && jobCard?.neighborhood === "hAyAtaBaD" && !("address" in jobCard) && !("requesterRef" in jobCard) &&
       !res.data.jobs.some((job) => [otherCity.data?._id, otherNeighborhood.data?._id].includes(job._id)));
 
+  const notifications = (cookie) => request("/api/service-requests/notifications", { cookie });
+  expect("service notifications require an authenticated account", (await notifications()).status === 401);
+  const providerFeed = await notifications(providerCookie);
+  const providerEvent = providerFeed.data?.items?.find((item) => item.id === `request:${serviceId}`);
+  expect("approved provider receives an unread alert only for a matching request",
+    providerFeed.status === 200 && providerEvent?.unread === true &&
+    !providerFeed.data.items.some((item) => item.id === `request:${otherNeighborhood.data?._id}`));
+  const markRead = (feed, cookie) => request("/api/service-requests/notifications/read", {
+    method: "PATCH", cookie, body: { through: feed.data?.through },
+  });
+  expect("provider can mark service alerts as read",
+    (await markRead(providerFeed, providerCookie)).status === 200 &&
+    (await notifications(providerCookie)).data?.items?.find((item) => item.id === providerEvent?.id)?.unread === false);
+
   res = await quoteJob(providerCookie, 1000);
   const withdrawn = res.data?._id;
   expect("approved provider can submit a quote", res.status === 201);
+  const ownerFeed = await notifications(buyerCookie);
+  expect("the requester receives a new quote alert and unrelated users do not",
+    ownerFeed.data?.items?.some((item) => item.id === `quote:${withdrawn}` && item.unread) &&
+    (await notifications(outsiderCookie)).data?.items?.every((item) => item.id !== `quote:${withdrawn}`));
+  expect("requester can persist read state",
+    (await markRead(ownerFeed, buyerCookie)).status === 200 &&
+    (await notifications(buyerCookie)).data?.items?.find((item) => item.id === `quote:${withdrawn}`)?.unread === false);
   res = await request(`/api/provider/quotes/${withdrawn}`, { method: "DELETE", cookie: secondProviderCookie });
   expect("another provider cannot withdraw the quote", res.status === 404);
   res = await request(`/api/provider/quotes/${withdrawn}`, { method: "DELETE", cookie: providerCookie });
