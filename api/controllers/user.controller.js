@@ -1,5 +1,6 @@
-﻿import User from "../model/user.model.js";
+import User from "../model/user.model.js";
 import bcrypt from "bcryptjs";
+import { issueSession, validNewPassword, newPasswordMessage } from "../utils/sessions.js";
 import { errorHandler } from "../error.js";
 import { isSupportedCurrency } from "../utils/listingConstants.js";
 import { normalizeLanguages, normalizePhone } from "../utils/phone.js";
@@ -18,7 +19,10 @@ export const updateUser = async (req, res, next) => {
     typeof req.body.email === "string"
       ? req.body.email.trim().toLowerCase()
       : "";
-  const { password } = req.body;
+  const { password, currentPassword } = req.body;
+  const changingEmail = Boolean(email && email !== req.authUser.email);
+  const changingPassword = password !== undefined && password !== "";
+  const changingCredentials = changingEmail || changingPassword;
   const preferredCurrency =
     typeof req.body.preferredCurrency === "string"
       ? req.body.preferredCurrency.trim().toUpperCase()
@@ -40,8 +44,9 @@ export const updateUser = async (req, res, next) => {
     return next(errorHandler(400, "Nothing to update"));
   }
 
-  if (password && password.length < 6) {
-    return next(errorHandler(400, "Password must be at least 6 characters"));
+  if (changingPassword && !validNewPassword(password)) return next(errorHandler(400, newPasswordMessage));
+  if (changingEmail && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    return next(errorHandler(400, "Enter a valid email address"));
   }
 
   if (preferredCurrency && !isSupportedCurrency(preferredCurrency)) {
@@ -52,11 +57,10 @@ export const updateUser = async (req, res, next) => {
   const unset = {};
 
   if (username) updates.username = username;
-  if (email) updates.email = email;
-  if (password) updates.password = bcrypt.hashSync(password, 10);
+  if (changingEmail) updates.email = email;
   if (preferredCurrency) updates.preferredCurrency = preferredCurrency;
 
-  if (email || password) {
+  if (changingCredentials) {
     unset.passwordResetHash = 1;
     unset.passwordResetExpiresAt = 1;
   }
@@ -93,25 +97,46 @@ export const updateUser = async (req, res, next) => {
     else updates.languages = [];
   }
 
-  if (Object.keys(updates).length === 0 && Object.keys(unset).length === 0) {
+  if (!changingPassword && Object.keys(updates).length === 0 && Object.keys(unset).length === 0) {
     return next(errorHandler(400, "Nothing to update"));
   }
 
   try {
-    const updatedUser = await User.findByIdAndUpdate(
-      req.params.userId,
+    const filter = { _id: req.authUser._id };
+    if (changingCredentials) {
+      if (typeof currentPassword !== "string" || !currentPassword || Buffer.byteLength(currentPassword) > 1024) {
+        return next(errorHandler(400, "Enter your current password to change your email or password"));
+      }
+      const current = await User.findById(req.authUser._id).select("password +sessionVersion");
+      if (!current || !(await bcrypt.compare(currentPassword, current.password))) {
+        return next(errorHandler(403, "Current password is incorrect"));
+      }
+      const version = req.authUser.sessionVersion ?? 0;
+      filter.password = current.password;
+      filter.status = { $ne: "disabled" };
+      if (version === 0) filter.$or = [{ sessionVersion: 0 }, { sessionVersion: { $exists: false } }];
+      else filter.sessionVersion = version;
+      if (changingPassword) updates.password = await bcrypt.hash(password, 10);
+    }
+
+    const updatedUser = await User.findOneAndUpdate(
+      filter,
       {
         $set: updates,
         ...(Object.keys(unset).length > 0 ? { $unset: unset } : {}),
+        ...(changingCredentials ? { $inc: { sessionVersion: 1 } } : {}),
       },
-      { new: true, runValidators: true },
-    ).select("-password");
+      { returnDocument: "after", runValidators: true },
+    ).select("-password +sessionVersion");
 
     if (!updatedUser) {
-      return next(errorHandler(404, "User not found"));
+      return next(errorHandler(changingCredentials ? 409 : 404,
+        changingCredentials ? "Your session changed. Sign in and try again." : "User not found"));
     }
 
-    res.status(200).json(updatedUser);
+    if (changingCredentials) issueSession(res, updatedUser, req.user.exp - req.user.iat > 7 * 24 * 60 * 60);
+    const { sessionVersion: _, ...publicUser } = updatedUser.toObject();
+    res.status(200).json(publicUser);
   } catch (err) {
     next(err);
   }

@@ -23,6 +23,7 @@ const MONGO_URI =
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+const testClient = (host) => `198.18.${Number(suffix.slice(-6)) % 256}.${host}`;
 const password = "smoke-test-password";
 
 const ownerUser = {
@@ -421,7 +422,7 @@ const run = async () => {
   res = await request("/api/inquiry", {
     method: "POST",
     body: { ...inquiryBody, website: "http://spam.example" },
-    headers: { "x-forwarded-for": `hp-${suffix}` },
+    headers: { "x-forwarded-for": testClient(11) },
   });
   expect(
     "inquiry honeypot is silently accepted",
@@ -432,14 +433,14 @@ const run = async () => {
   res = await request("/api/inquiry", {
     method: "POST",
     body: inquiryBody,
-    headers: { "x-forwarded-for": `dup-${suffix}` },
+    headers: { "x-forwarded-for": testClient(12) },
   });
   expect("create inquiry", res.status === 201, `status ${res.status}`);
 
   res = await request("/api/inquiry", {
     method: "POST",
     body: inquiryBody,
-    headers: { "x-forwarded-for": `dup-${suffix}` },
+    headers: { "x-forwarded-for": testClient(12) },
   });
   expect(
     "duplicate inquiry within 7 days is merged",
@@ -459,7 +460,7 @@ const run = async () => {
     `status ${res.status} total=${res.data?.total}`,
   );
 
-  const rateLimitKey = `rate-${suffix}`;
+  const rateLimitKey = testClient(13);
   for (let index = 0; index < 5; index += 1) {
     res = await request("/api/inquiry", {
       method: "POST",
@@ -476,10 +477,10 @@ const run = async () => {
   res = await request("/api/inquiry", {
     method: "POST",
     body: inquiryBody,
-    headers: { "x-forwarded-for": rateLimitKey },
+    headers: { "x-forwarded-for": `${testClient(99)}, ${rateLimitKey}` },
   });
   expect(
-    "inquiry rate limit blocks the sixth request",
+    "inquiry rate limit blocks the sixth request despite an untrusted forwarding value",
     res.status === 429,
     `status ${res.status}`,
   );
@@ -662,6 +663,10 @@ const run = async () => {
   );
 
   // 3. Session lifecycle.
+  const oldCookie = ownerCookie;
+  const parallelOwnerSession = await request("/api/auth/signin", {
+    method: "POST", body: { email: ownerUser.email, password },
+  });
   res = await request("/api/auth/signout", {
     method: "POST",
     cookie: ownerCookie,
@@ -669,8 +674,18 @@ const run = async () => {
   ownerCookie = res.cookie;
   expect("sign out", res.status === 200, `status ${res.status}`);
 
-  res = await request("/api/auth/me", { cookie: ownerCookie });
-  expect("reject signed out session", res.status === 401, `status ${res.status}`);
+  res = await request("/api/auth/me", { cookie: oldCookie });
+  expect("server rejects the original signed-out session", res.status === 401, `status ${res.status}`);
+  expect("sign-out preserves another active session for the same account",
+    (await request("/api/auth/me", { cookie: parallelOwnerSession.cookie })).status === 200);
+  const wrong = await request("/api/auth/signin", {
+    method: "POST", body: { email: ownerUser.email, password: "wrong-password" },
+  });
+  const unknown = await request("/api/auth/signin", {
+    method: "POST", body: { email: `unknown_${suffix}@example.com`, password: "wrong-password" },
+  });
+  expect("invalid sign-in responses do not disclose account existence",
+    wrong.status === 401 && unknown.status === 401 && wrong.data?.message === unknown.data?.message);
 
   res = await request("/api/auth/signin", {
     method: "POST",
@@ -1238,7 +1253,7 @@ const run = async () => {
   res = await request("/api/inquiry", {
     method: "POST",
     body: visitorInquiry,
-    headers: { "x-forwarded-for": `company-visitor-${suffix}` },
+    headers: { "x-forwarded-for": testClient(14) },
   });
   const companyInquiryId = res.data?.inquiry?._id;
   expect(
@@ -1250,7 +1265,7 @@ const run = async () => {
   res = await request("/api/inquiry", {
     method: "POST",
     body: { ...visitorInquiry, listingId: agencyListingIds[1] },
-    headers: { "x-forwarded-for": `company-visitor-2-${suffix}` },
+    headers: { "x-forwarded-for": testClient(15) },
   });
   expect(
     "same phone attaches to the open company inquiry",
@@ -1296,7 +1311,7 @@ const run = async () => {
   res = await request("/api/inquiry", {
     method: "POST",
     body: visitorInquiry,
-    headers: { "x-forwarded-for": `company-visitor-3-${suffix}` },
+    headers: { "x-forwarded-for": testClient(16) },
   });
   expect(
     "duplicate phone shows the current assignee",
@@ -1357,7 +1372,7 @@ const run = async () => {
       listingId: otherAgencyListing.data?._id,
       phone: "+923007776655",
     },
-    headers: { "x-forwarded-for": `other-visitor-${suffix}` },
+    headers: { "x-forwarded-for": testClient(17) },
   });
   expect(
     "the same phone at another agency creates a new lead",
@@ -1383,7 +1398,7 @@ const run = async () => {
       reason: "spam",
       details: `Smoke guest report ${suffix}`,
     },
-    headers: { "x-forwarded-for": `report-guest-${suffix}` },
+    headers: { "x-forwarded-for": testClient(18) },
   });
   expect(
     "a guest can report a listing",
@@ -1484,7 +1499,7 @@ const run = async () => {
       reason: "safety",
       details: `Smoke safety report ${suffix}`,
     },
-    headers: { "x-forwarded-for": `report-safety-${suffix}` },
+    headers: { "x-forwarded-for": testClient(19) },
   });
   expect(
     "a guest can report the second agency listing",
@@ -2078,6 +2093,46 @@ const run = async () => {
     res.status === 200 && (await request("/api/auth/me", { cookie: res.cookie })).status === 200,
     `status ${res.status}`,
   );
+  const recoveredCookie = res.cookie;
+  const profileUpdate = (body) => request(`/api/user/${buyerId}/update`, {
+    method: "PUT", cookie: recoveredCookie, body,
+  });
+  expect("credential changes require current-password confirmation",
+    (await profileUpdate({ password: "new-smoke-password" })).status === 400 &&
+    (await profileUpdate({ email: `changed_${suffix}@example.com`, currentPassword: "wrong-password" })).status === 403);
+  const securedProfile = await profileUpdate({ password: "new-smoke-password", currentPassword: replacementPassword });
+  expect("confirmed password change replaces the current session and revokes the old one",
+    securedProfile.status === 200 && !("sessionVersion" in securedProfile.data) &&
+    (await request("/api/auth/me", { cookie: recoveredCookie })).status === 401 &&
+    (await request("/api/auth/me", { cookie: securedProfile.cookie })).status === 200);
+
+  const attemptLogin = () => request("/api/auth/signin", {
+    method: "POST", body: {}, headers: { "x-forwarded-for": testClient(28) },
+  });
+  for (let index = 0; index < 30; index += 1) await attemptLogin();
+  expect("repeated sign-in requests are limited", (await attemptLogin()).status === 429);
+
+  if (process.env.TEST_RESET_MAIL_FAILURE === "1") {
+    const requestReset = (email) => request("/api/auth/forgot-password", {
+      method: "POST", body: { email }, headers: { "x-forwarded-for": testClient(29) },
+    });
+    const known = await requestReset(buyerUser.email);
+    const missing = await requestReset(`missing_${suffix}@example.com`);
+    expect("recovery requests give a uniform response", known.status === 202 && missing.status === 202 &&
+      known.data?.message === missing.data?.message);
+    let state;
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      state = await User.findOne(buyerFilter).select("+passwordResetHash +passwordResetExpiresAt").lean();
+      if (state?.passwordResetExpiresAt && !state.passwordResetHash) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect("SMTP failure invalidates the reset token and preserves the resend cooldown",
+      state?.passwordResetExpiresAt && !state.passwordResetHash);
+    await requestReset(buyerUser.email);
+    const retried = await User.findOne(buyerFilter).select("+passwordResetExpiresAt").lean();
+    expect("immediate recovery retry leaves the existing cooldown in place",
+      state?.passwordResetExpiresAt?.getTime() === retried?.passwordResetExpiresAt?.getTime());
+  }
 };
 
 const cleanup = async () => {

@@ -34,6 +34,13 @@ jobs:
       MONGO_URI: mongodb://127.0.0.1:27017/aashiana_ci
       API_URL: http://127.0.0.1:3000
       JWT_SECRET: isolated-ci-test-session-secret
+      TRUSTED_PROXIES: loopback
+      TEST_RESET_MAIL_FAILURE: '1'
+      APP_URL: http://127.0.0.1:3000
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: 1
+      SMTP_USER: isolated-test
+      SMTP_PASS: isolated-test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

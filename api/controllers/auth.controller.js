@@ -1,26 +1,13 @@
 import User from "../model/user.model.js";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
+import RevokedSession from "../model/revokedSession.model.js";
+import { cookieOptions, issueSession, readSession, sessionKey, validNewPassword, newPasswordMessage } from "../utils/sessions.js";
 import { createHash, randomBytes } from "node:crypto";
 import { errorHandler } from "../error.js";
 import { acceptPendingInvites } from "../utils/companyInvites.js";
 import { getPasswordResetUrl, sendPasswordResetEmail } from "../services/mailer.js";
 
-const cookieOptions = {
-  httpOnly: true,
-  sameSite: "strict",
-  secure: process.env.NODE_ENV === "production",
-};
-
-const createToken = (user, remember = false) =>
-  jwt.sign({ id: user._id, sv: user.sessionVersion ?? 0 }, process.env.JWT_SECRET, {
-    expiresIn: remember ? "30d" : "7d",
-  });
-
-const REMEMBER_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
-
-const cookieOptionsFor = (remember = false) =>
-  remember ? { ...cookieOptions, maxAge: REMEMBER_MAX_AGE } : cookieOptions;
+const dummyPasswordHash = bcrypt.hash("unused-account-password", 10);
 
 const toPublicUser = (user) => {
   const publicUser = user.toObject();
@@ -32,13 +19,13 @@ const toPublicUser = (user) => {
 
 export const signup = async (req, res, next) => {
   const username =
-    typeof req.body.username === "string" ? req.body.username.trim() : "";
+    typeof req.body?.username === "string" ? req.body?.username.trim() : "";
   const email =
-    typeof req.body.email === "string"
-      ? req.body.email.trim().toLowerCase()
+    typeof req.body?.email === "string"
+      ? req.body?.email.trim().toLowerCase()
       : "";
-  const { password } = req.body;
-  const role = req.body.role ?? "buyer";
+  const { password } = req.body ?? {};
+  const role = req.body?.role ?? "buyer";
 
   if (!username || !email || !password) {
     return next(errorHandler(400, "Username, email, and password are required"));
@@ -50,9 +37,7 @@ export const signup = async (req, res, next) => {
     );
   }
 
-  if (password.length < 6) {
-    return next(errorHandler(400, "Password must be at least 6 characters"));
-  }
+  if (!validNewPassword(password)) return next(errorHandler(400, newPasswordMessage));
 
   try {
     const existingUser = await User.findOne({ $or: [{ username }, { email }] });
@@ -61,7 +46,7 @@ export const signup = async (req, res, next) => {
       return next(errorHandler(409, "Username or email is already in use"));
     }
 
-    const hashedPassword = bcrypt.hashSync(password, 10);
+    const hashedPassword = await bcrypt.hash(password, 10);
     const newUser = new User({
       username,
       email,
@@ -74,10 +59,7 @@ export const signup = async (req, res, next) => {
     // A pending company invite wins over the role picked on the form.
     await acceptPendingInvites(newUser);
 
-    res
-      .cookie("access_token", createToken(newUser), cookieOptions)
-      .status(201)
-      .json(toPublicUser(newUser));
+    issueSession(res, newUser).status(201).json(toPublicUser(newUser));
   } catch (err) {
     next(err);
   }
@@ -85,41 +67,29 @@ export const signup = async (req, res, next) => {
 
 export const signin = async (req, res, next) => {
   const email =
-    typeof req.body.email === "string"
-      ? req.body.email.trim().toLowerCase()
+    typeof req.body?.email === "string"
+      ? req.body?.email.trim().toLowerCase()
       : "";
-  const { password } = req.body;
-  const remember = req.body.remember === true;
+  const { password } = req.body ?? {};
+  const remember = req.body?.remember === true;
 
-  if (!email || !password) {
+  if (!email || typeof password !== "string" || !password || Buffer.byteLength(password) > 1024) {
     return next(errorHandler(400, "Email and password are required"));
   }
 
   try {
     const validUser = await User.findOne({ email }).select("+sessionVersion");
 
-    if (!validUser) {
-      return next(errorHandler(404, "User not found!"));
-    }
-
+    const validPassword = await bcrypt.compare(password, validUser?.password || await dummyPasswordHash);
+    if (!validUser || !validPassword) return next(errorHandler(401, "Wrong credentials"));
     if (validUser.status === "disabled") {
       return next(errorHandler(403, "Your account has been disabled"));
-    }
-
-    const validPassword = bcrypt.compareSync(password, validUser.password);
-
-    if (!validPassword) {
-      return next(errorHandler(401, "Wrong credentials"));
     }
 
     // Join any company that invited this email before issuing the session.
     await acceptPendingInvites(validUser);
 
-    const token = createToken(validUser, remember);
-    res
-      .cookie("access_token", token, cookieOptionsFor(remember))
-      .status(200)
-      .json(toPublicUser(validUser));
+    issueSession(res, validUser, remember).status(200).json(toPublicUser(validUser));
   } catch (err) {
     next(err);
   }
@@ -137,7 +107,7 @@ const hashResetToken = (token) => createHash("sha256").update(token).digest("hex
 
 export const forgotPassword = async (req, res, next) => {
   const email =
-    typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    typeof req.body?.email === "string" ? req.body?.email.trim().toLowerCase() : "";
   if (email.length > 254 || !EMAIL_PATTERN.test(email)) {
     return next(errorHandler(400, "Enter a valid email address"));
   }
@@ -180,7 +150,7 @@ export const forgotPassword = async (req, res, next) => {
           if (sent) return;
           await User.updateOne(
             { _id: user._id, passwordResetHash },
-            { $unset: { passwordResetHash: 1, passwordResetExpiresAt: 1 } },
+            { $unset: { passwordResetHash: 1 } },
             { timestamps: false },
           );
         })
@@ -198,9 +168,7 @@ export const resetPassword = async (req, res, next) => {
   if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
     return next(errorHandler(400, INVALID_RESET_MESSAGE));
   }
-  if (typeof password !== "string" || password.length < 6 || Buffer.byteLength(password) > 72) {
-    return next(errorHandler(400, "Use at least 6 characters and at most 72 bytes for your password"));
-  }
+  if (!validNewPassword(password)) return next(errorHandler(400, newPasswordMessage));
 
   const passwordResetHash = hashResetToken(token);
   const resetFilter = () => ({
@@ -231,11 +199,27 @@ export const resetPassword = async (req, res, next) => {
   }
 };
 
-export const signout = (req, res) => {
-  res
-    .clearCookie("access_token", cookieOptions)
-    .status(200)
-    .json("User signed out");
+export const signout = async (req, res, next) => {
+  const token = req.cookies?.access_token;
+  let session;
+  try {
+    if (token) session = readSession(token);
+  } catch {
+    // Missing, invalid, and expired sessions can still clear the local cookie.
+  }
+
+  try {
+    if (session) {
+      await RevokedSession.updateOne(
+        { _id: sessionKey(token) },
+        { $setOnInsert: { expiresAt: new Date(session.exp * 1000) } },
+        { upsert: true },
+      );
+    }
+    res.clearCookie("access_token", cookieOptions).status(200).json("User signed out");
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const getMe = async (req, res, next) => {

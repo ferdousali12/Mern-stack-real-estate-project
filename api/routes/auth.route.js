@@ -15,8 +15,16 @@ const resetWindowMs = 15 * 60 * 1000;
 const requestResetLimit = createRateLimit({ scope: "request-password-reset", windowMs: resetWindowMs });
 const redeemResetLimit = createRateLimit({ scope: "redeem-password-reset", windowMs: resetWindowMs, max: 15 });
 
-router.post("/signup", signup);
-router.post("/signin", signin);
+const signupLimit = createRateLimit({ scope: "signup", windowMs: resetWindowMs, max: 20 });
+const signinLimit = createRateLimit({ scope: "signin", windowMs: resetWindowMs, max: 30 });
+
+router.use((req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
+
+router.post("/signup", signupLimit, signup);
+router.post("/signin", signinLimit, signin);
 router.post("/signout", signout);
 router.post("/forgot-password", requestResetLimit, forgotPassword);
 router.post("/reset-password", redeemResetLimit, resetPassword);

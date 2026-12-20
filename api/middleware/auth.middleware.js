@@ -1,12 +1,14 @@
-import jwt from "jsonwebtoken";
+import RevokedSession from "../model/revokedSession.model.js";
+import { readSession, sessionKey } from "../utils/sessions.js";
 import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
 
-const getSessionUser = async (decoded) => {
-  const user = await User.findById(decoded.id).select(
-    "username email role status +sessionVersion",
-  );
-  return (decoded.sv ?? 0) === (user?.sessionVersion ?? 0) ? user : null;
+const getSessionUser = async (token, decoded) => {
+  const [user, revoked] = await Promise.all([
+    User.findById(decoded.id).select("username email role status +sessionVersion"),
+    RevokedSession.exists({ _id: sessionKey(token) }),
+  ]);
+  return !revoked && (decoded.sv ?? 0) === (user?.sessionVersion ?? 0) ? user : null;
 };
 
 /**
@@ -22,8 +24,8 @@ export const verifyUser = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await getSessionUser(decoded);
+    const decoded = readSession(token);
+    const user = await getSessionUser(token, decoded);
 
     if (!user) {
       return next(errorHandler(401, "Your session is invalid or has expired"));
@@ -51,8 +53,8 @@ export const optionalUser = async (req, res, next) => {
   if (!token) return next();
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await getSessionUser(decoded);
+    const decoded = readSession(token);
+    const user = await getSessionUser(token, decoded);
     if (user && user.status !== "disabled") {
       req.user = { ...decoded, id: String(user._id) };
     }

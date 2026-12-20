@@ -35,6 +35,7 @@ function ProfileForm({ user, onUpdate }) {
     username: user.username || "",
     email: user.email || "",
     password: "",
+    currentPassword: "",
     preferredCurrency: user.preferredCurrency || displayCurrency || "USD",
     phone: user.phone || "",
     agencyName: user.agencyName || "",
@@ -79,8 +80,10 @@ function ProfileForm({ user, onUpdate }) {
       nextErrors.email = "Enter a valid email address.";
     }
 
-    if (formData.password && formData.password.length < 6) {
-      nextErrors.password = "Password must be at least 6 characters.";
+    const changingCredentials = formData.email.trim().toLowerCase() !== user.email || Boolean(formData.password);
+    if (changingCredentials && !formData.currentPassword) nextErrors.currentPassword = "Enter your current password.";
+    if (formData.password && (formData.password.length < 6 || new TextEncoder().encode(formData.password).length > 72)) {
+      nextErrors.password = "Use at least 6 characters and at most 72 bytes.";
     }
 
     const phoneValue = formData.phone.replace(/[\s()-]/g, "");
@@ -103,6 +106,7 @@ function ProfileForm({ user, onUpdate }) {
     if (trimmedUsername !== user.username) payload.username = trimmedUsername;
     if (normalizedEmail !== user.email) payload.email = normalizedEmail;
     if (formData.password) payload.password = formData.password;
+    if (changingCredentials) payload.currentPassword = formData.currentPassword;
     if (
       formData.preferredCurrency &&
       formData.preferredCurrency !== user.preferredCurrency
@@ -167,6 +171,7 @@ function ProfileForm({ user, onUpdate }) {
       setFormData((current) => ({
         ...current,
         password: "",
+        currentPassword: "",
         preferredCurrency: data.preferredCurrency || current.preferredCurrency,
         phone: data.phone || "",
         agencyName: data.agencyName || "",
@@ -227,6 +232,17 @@ function ProfileForm({ user, onUpdate }) {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
+        {(formData.email.trim().toLowerCase() !== user.email || formData.password) && (
+          <label className="flex flex-col gap-1.5" htmlFor="currentPassword">
+            <span className="field-label">Current password</span>
+            <input id="currentPassword" type="password" autoComplete="current-password" required
+              className={inputClass(fieldErrors.currentPassword)} value={formData.currentPassword} onChange={handleChange}
+              aria-invalid={Boolean(fieldErrors.currentPassword)}
+              aria-describedby={fieldErrors.currentPassword ? "current-password-error" : undefined} />
+            {fieldErrors.currentPassword && <span id="current-password-error" className="text-sm text-red-600" role="alert">{fieldErrors.currentPassword}</span>}
+          </label>
+        )}
+
         <label className="flex flex-col gap-1.5" htmlFor="password">
           <span className="field-label">New password (optional)</span>
           <input
