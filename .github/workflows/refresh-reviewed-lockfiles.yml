@@ -1,0 +1,38 @@
+name: Refresh reviewed lockfiles
+on:
+  push:
+    branches: [codex/v112-backend-review]
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Apply reviewed dependency updates
+        run: |
+          npm pkg delete dependencies.nodemon
+          npm pkg set devDependencies.nodemon=3.1.11
+          npm audit fix --package-lock-only --ignore-scripts || true
+          npm --prefix client audit fix --package-lock-only --ignore-scripts || true
+          npm audit
+          npm --prefix client audit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: updated-lockfiles
+          path: |
+            package.json
+            package-lock.json
+            client/package.json
+            client/package-lock.json
+      - name: Commit dependency updates
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json client/package.json client/package-lock.json
+          git diff --cached --quiet || git commit -m "Apply audited dependency updates"
+          git push origin HEAD:refs/heads/codex/v112-backend-review
