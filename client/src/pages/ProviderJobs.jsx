@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ServiceNextStep, ServiceStatus } from "../components/ServiceProgress.jsx";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { friendlyErrorMessage } from "../utils/errors.js";
 import { SUPPORTED_CURRENCIES } from "../utils/format.js";
 import { PROVIDER_CATEGORIES } from "../utils/providerCategories.js";
@@ -59,8 +59,12 @@ function SectionState({ resource, empty }) {
 export function ProviderJobs() {
   const jobs = useServiceData("/api/provider/jobs");
   const quotes = useServiceData("/api/provider/quotes");
-  const assignments = useServiceData("/api/provider/assignments");
+  const [searchParams] = useSearchParams();
+  const reviewJob = searchParams.get("reviewJob");
+  const assignmentPath = "/api/provider/assignments" + (reviewJob ? "?" + new URLSearchParams({ reviewJob }) : "");
+  const assignments = useServiceData(assignmentPath);
   useServiceNotificationTarget("assignment-", Boolean(assignments.data));
+  useServiceNotificationTarget("review-", Boolean(assignments.data));
   const [withdrawing, setWithdrawing] = useState(false);
   const [confirmingId, setConfirmingId] = useState(null);
   const [completing, setCompleting] = useState(false);
@@ -143,7 +147,7 @@ export function ProviderJobs() {
                 )
               )}
               {request.myReview && (
-                <section className="mt-3 border-t border-[var(--courtyard-border)] pt-3">
+                <section id={`review-${request._id}`} tabIndex={-1} aria-label="Customer review" className="mt-3 scroll-mt-24 border-t border-[var(--courtyard-border)] pt-3">
                   <h4 className="font-semibold text-slate-900">Customer review</h4>
                   <p className="mt-1 text-sm text-slate-700">{request.myReview.rating} out of 5 stars</p>
                   {request.myReview.comment && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{request.myReview.comment}</p>}

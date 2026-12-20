@@ -200,14 +200,21 @@ export const listProviderJobs = async (req, res, next) => {
 
 export const listProviderAssignments = async (req, res, next) => {
   try {
-    const assignments = await ServiceRequest.find({
+    const scope = {
       assignedProviderRef: req.user.id,
       status: { $in: ["accepted", "done"] },
-    })
-      .sort({ updatedAt: -1 })
-      .limit(50)
+    };
+    const populateAssignment = (query) => query
       .populate("requesterRef", "username phone")
       .populate("listingRef", "name address");
+    const assignments = await populateAssignment(ServiceRequest.find(scope)
+      .sort({ updatedAt: -1 }).limit(50));
+    const reviewJob = req.query.reviewJob;
+    if (typeof reviewJob === "string" && isValidObjectId(reviewJob) &&
+        !assignments.some((job) => toId(job._id) === reviewJob)) {
+      const target = await populateAssignment(ServiceRequest.findOne({ ...scope, _id: reviewJob }));
+      if (target) assignments.unshift(target);
+    }
 
     const reviews = await Review.find({
       providerRef: req.user.id,

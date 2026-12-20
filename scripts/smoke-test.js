@@ -1786,6 +1786,18 @@ const run = async () => {
   const submissions = await Promise.all([reviewJob(buyerCookie), reviewJob(buyerCookie)]);
   expect("a completed job accepts only one customer review",
     submissions.map((item) => item.status).sort().join(",") === "201,409");
+  const savedReview = submissions.find((item) => item.status === 201)?.data;
+  const reviewAlertId = `review:${savedReview?._id}`;
+  const reviewAlerts = (await notifications(assignedCookie)).data?.items?.filter((item) => item.id === reviewAlertId);
+  expect("the reviewed provider receives one unread review alert with no private review contents",
+    reviewAlerts?.length === 1 && reviewAlerts[0].requestId === serviceId && reviewAlerts[0].unread &&
+    !("comment" in reviewAlerts[0]) && !("authorRef" in reviewAlerts[0]));
+  expect("another provider never sees the review notification",
+    (await notifications(losingCookie)).data?.items?.every((item) => item.id !== reviewAlertId));
+  const reviewAssignments = (cookie) => request(`/api/provider/assignments?reviewJob=${serviceId}`, { cookie });
+  expect("the review link loads the review only for its assigned provider",
+    (await reviewAssignments(assignedCookie)).data?.assignments?.some((job) => job._id === serviceId && job.myReview?.rating === 5) &&
+    (await reviewAssignments(losingCookie)).data?.assignments?.every((job) => job._id !== serviceId));
   res = await request("/api/service-requests/mine", { cookie: buyerCookie });
   const reviewedRequest = res.data?.requests?.find((item) => item._id === serviceId);
   expect("customer sees their review with the completed job",

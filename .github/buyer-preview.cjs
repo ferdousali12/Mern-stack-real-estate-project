@@ -16,6 +16,7 @@ async function checkServiceJourney(browser, options) {
   let reviewedProfile;
   const readNotifications = new Set();
   const notificationKind = () => {
+    if (role === "provider" && review) return "review";
     if (role === "provider" && approved && request) {
       return ["accepted","done"].includes(request.status) ? "quote-accepted" : "request";
     }
@@ -221,6 +222,14 @@ async function checkServiceJourney(browser, options) {
     await page.getByLabel("Rating",{exact:true}).selectOption("5");
     await page.getByRole("button",{name:"Submit review",exact:true}).press("Enter");
     await page.getByRole("heading",{name:"Your review",exact:true}).waitFor();
+    role = "provider";
+    await page.goto(origin+"/providers");
+    await bell.click();
+    await notice.getByRole("link",{name:/New customer review.*Unread/}).click();
+    await page.waitForURL(url=>url.pathname==="/provider/jobs" && url.searchParams.get("reviewJob")===id && url.hash==="#review-"+id);
+    const reviewSection = page.getByRole("region",{name:"Customer review"});
+    await reviewSection.getByText("5 out of 5 stars",{exact:true}).waitFor();
+    await page.waitForFunction(id=>document.activeElement?.id==="review-"+id,id);
     await fits();
   } finally {
     await page.close();

@@ -1,3 +1,4 @@
+import Review from "../model/review.model.js";
 import ServiceRequest from "../model/serviceRequest.model.js";
 import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
@@ -21,7 +22,7 @@ export const getServiceNotifications = async (req, res, next) => {
         .select("title completedAt +quotes").sort({ updatedAt: -1 }).limit(50).lean(),
     ]);
 
-    const [matching, quoteLookup, accepted] = await Promise.all([
+    const [matching, quoteLookup, accepted, reviews] = await Promise.all([
       profile?.approvalStatus === "approved" ? ServiceRequest.find({
         ...requestCoverageQuery(profile),
         status: { $in: OPEN_REQUEST_STATUSES },
@@ -34,11 +35,22 @@ export const getServiceNotifications = async (req, res, next) => {
         status: { $in: ["accepted", "done"] },
         quoteAcceptedAt: { $gte: cutoff, $lte: through },
       }).select("title quoteAcceptedAt").sort({ quoteAcceptedAt: -1 }).limit(feedLimit).lean() : [],
+      req.authUser.role === "provider" ? Review.find({
+        providerRef: userId, createdAt: { $gte: cutoff, $lte: through },
+      }).select("serviceRequestRef createdAt").sort({ createdAt: -1 }).limit(feedLimit)
+        .populate({ path: "serviceRequestRef", select: "title", match: { assignedProviderRef: userId, status: "done" } }).lean() : [],
     ]);
 
     const events = matching.map((request) => ({
       id: `request:${request._id}`, kind: "request", title: request.title, createdAt: request.createdAt,
     }));
+    for (const review of reviews) {
+      if (!review.serviceRequestRef) continue;
+      events.push({
+        id: `review:${review._id}`, kind: "review", requestId: review.serviceRequestRef._id,
+        title: review.serviceRequestRef.title, createdAt: review.createdAt,
+      });
+    }
     for (const request of accepted) {
       events.push({
         id: `quote-accepted:${request._id}`, kind: "quote-accepted", requestId: request._id,

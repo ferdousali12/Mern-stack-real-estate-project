@@ -11,6 +11,8 @@ function notificationTarget(item) {
       return { title: "Matching service request", to: "/provider/jobs" };
     case "quote-accepted":
       return { title: "Your quote was accepted", to: `/provider/jobs#assignment-${item.requestId}` };
+    case "review":
+      return { title: "New customer review", to: `/provider/jobs?reviewJob=${item.requestId}#review-${item.requestId}` };
     case "job-completed":
       return { title: "Job completed", to: `/service-requests#service-request-${item.requestId}` };
     default:
