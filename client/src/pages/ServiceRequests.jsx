@@ -136,9 +136,11 @@ function ReviewForm({ requestId, onSaved }) {
 }
 
 export function ServiceRequests() {
-  const requests = useServiceData(endpoint + "/mine");
-  useServiceNotificationTarget("service-request-", Boolean(requests.data));
   const [searchParams, setSearchParams] = useSearchParams();
+  const requestId = searchParams.get("requestId");
+  const requestPath = endpoint + "/mine" + (requestId ? "?" + new URLSearchParams({ requestId }) : "");
+  const requests = useServiceData(requestPath);
+  useServiceNotificationTarget("service-request-", Boolean(requests.data));
   const requestedCategory = searchParams.get("category");
   const initialCategory = Object.hasOwn(PROVIDER_CATEGORIES, requestedCategory) ? requestedCategory : "";
   const [formOpen, setFormOpen] = useState(false);

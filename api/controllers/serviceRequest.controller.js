@@ -119,12 +119,19 @@ export const createServiceRequest = async (req, res, next) => {
 
 export const getMyServiceRequests = async (req, res, next) => {
   try {
-    const requests = await ServiceRequest.find({ requesterRef: req.user.id })
-      .sort({ createdAt: -1 }).limit(50).select("+quotes")
+    const scope = { requesterRef: req.user.id };
+    const withDetails = (query) => query.select("+quotes")
       .populate("tenancyRef", "unitLabel rentAmount currency dueDay")
       .populate("listingRef", "name address location")
       .populate("assignedProviderRef", "username")
       .lean();
+    const requests = await withDetails(ServiceRequest.find(scope).sort({ createdAt: -1 }).limit(50));
+    const targetId = req.query.requestId;
+    if (typeof targetId === "string" && isValidObjectId(targetId) &&
+        !requests.some((request) => toId(request._id) === targetId)) {
+      const target = await withDetails(ServiceRequest.findOne({ ...scope, _id: targetId }));
+      if (target) requests.unshift(target);
+    }
     const openRequests = requests.filter((request) => OPEN_REQUEST_STATUSES.includes(request.status));
     const categories = [...new Set(openRequests.map((request) => request.category))];
     const cities = [...new Set(openRequests.map((request) => request.city).filter(Boolean))];

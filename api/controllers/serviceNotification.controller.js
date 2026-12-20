@@ -19,7 +19,7 @@ export const getServiceNotifications = async (req, res, next) => {
       req.authUser.role === "provider" ? getProviderProfile(userId) : null,
       User.findById(userId).select("_id +serviceNotificationsReadAt").lean(),
       ServiceRequest.find({ requesterRef: userId, updatedAt: { $gte: cutoff } })
-        .select("title completedAt +quotes").sort({ updatedAt: -1 }).limit(50).lean(),
+        .select("title completedAt +quotes +quoteActivity").sort({ updatedAt: -1 }).limit(50).lean(),
     ]);
 
     const [matching, quoteLookup, accepted, reviews] = await Promise.all([
@@ -63,6 +63,14 @@ export const getServiceNotifications = async (req, res, next) => {
           id: `job-completed:${request._id}`, kind: "job-completed", requestId: request._id,
           title: request.title, createdAt: request.completedAt,
         });
+      }
+      for (const activity of request.quoteActivity || []) {
+        if (activity.createdAt >= cutoff && activity.createdAt <= through) {
+          events.push({
+            id: `quote-activity:${activity._id}`, kind: activity.kind, requestId: request._id,
+            title: request.title, createdAt: activity.createdAt,
+          });
+        }
       }
       for (const quote of quoteLookup.get(toId(request._id))) {
         if (quote.createdAt >= cutoff && quote.createdAt <= through) {

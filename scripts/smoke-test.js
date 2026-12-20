@@ -1699,6 +1699,17 @@ const run = async () => {
   expect("another provider cannot withdraw the quote", res.status === 404);
   res = await request(`/api/provider/quotes/${withdrawn}`, { method: "DELETE", cookie: providerCookie });
   const afterWithdrawal = await request(`/api/service-requests/${serviceId}`, { cookie: buyerCookie });
+  const quoteAlerts = async (cookie, kind) => (await notifications(cookie)).data?.items
+    ?.filter((item) => item.kind === kind && item.requestId === serviceId) || [];
+  const withdrawalAlerts = await quoteAlerts(buyerCookie, "quote-withdrawn");
+  expect("the customer receives a withdrawal alert after the quote is removed",
+    withdrawalAlerts.length === 1 && withdrawalAlerts[0].unread);
+  await request(`/api/provider/quotes/${withdrawn}`, { method: "DELETE", cookie: providerCookie });
+  expect("withdrawal retry does not duplicate the customer alert",
+    (await quoteAlerts(buyerCookie, "quote-withdrawn")).length === 1);
+  expect("a notification deep link still requires request ownership",
+    (await request(`/api/service-requests/mine?requestId=${serviceId}`, { cookie: outsiderCookie }))
+      .data?.requests?.every((item) => item._id !== serviceId));
   expect("withdrawing the last quote reopens the request", res.status === 200 &&
     afterWithdrawal.data?.status === "open" && afterWithdrawal.data?.quotes?.length === 0);
 
@@ -1722,6 +1733,15 @@ const run = async () => {
   expect("provider cannot accept a customer's quote", res.status === 403);
   const changedBid = await quoteJob(providerCookie, 1200);
   expect("editing updates the same pending quote", changedBid.status === 200 && changedBid.data?._id === firstBid.data?._id);
+  const sameBid = await quoteJob(providerCookie, 1200);
+  const updateAlerts = await quoteAlerts(buyerCookie, "quote-updated");
+  expect("one material quote edit creates one unread alert and an unchanged retry creates none",
+    sameBid.status === 200 && sameBid.data?.updatedAt === changedBid.data?.updatedAt &&
+    updateAlerts.length === 1 && updateAlerts[0].unread);
+  expect("quote change notifications are private to the requester",
+    (await quoteAlerts(outsiderCookie, "quote-updated")).length === 0 &&
+    (await quoteAlerts(outsiderCookie, "quote-withdrawn")).length === 0 &&
+    (await quoteAlerts(providerCookie, "quote-updated")).length === 0);
   res = await acceptBid(firstBid);
   expect("customer must review a changed quote before accepting it", res.status === 409);
   const decisions = await Promise.all([acceptBid(changedBid), acceptBid(secondBid)]);

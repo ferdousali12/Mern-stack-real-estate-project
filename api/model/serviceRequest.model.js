@@ -9,6 +9,11 @@ const requestQuoteSchema = new mongoose.Schema({
   status: { type: String, enum: ["pending", "accepted", "declined"], default: "pending" },
 }, { timestamps: true });
 
+const quoteActivitySchema = new mongoose.Schema({
+  kind: { type: String, enum: ["quote-updated", "quote-withdrawn"], required: true },
+  createdAt: { type: Date, required: true },
+});
+
 const serviceRequestSchema = new mongoose.Schema(
   {
     requesterRef: {
@@ -55,6 +60,7 @@ const serviceRequestSchema = new mongoose.Schema(
       default: "open",
       index: true,
     },
+    quoteActivity: { type: [quoteActivitySchema], default: undefined, select: false },
     quoteAcceptedAt: Date,
     completedAt: Date,
     assignedProviderRef: {

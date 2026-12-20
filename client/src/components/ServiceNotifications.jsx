@@ -13,6 +13,12 @@ function notificationTarget(item) {
       return { title: "Your quote was accepted", to: `/provider/jobs#assignment-${item.requestId}` };
     case "review":
       return { title: "New customer review", to: `/provider/jobs?reviewJob=${item.requestId}#review-${item.requestId}` };
+    case "quote-updated":
+    case "quote-withdrawn":
+      return {
+        title: item.kind === "quote-updated" ? "Provider updated a quote" : "Provider withdrew a quote",
+        to: `/service-requests?requestId=${item.requestId}#service-request-${item.requestId}`,
+      };
     case "job-completed":
       return { title: "Job completed", to: `/service-requests#service-request-${item.requestId}` };
     default:

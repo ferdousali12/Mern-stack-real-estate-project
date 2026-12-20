@@ -27,6 +27,7 @@ const normalizeList = (value, max = 20) => {
   ].slice(0, max);
 };
 
+const quoteActivityLimit = 30;
 const APPROVAL_STATUSES = ["pending", "approved", "rejected"];
 const publicProviderAccount = { role: "provider", status: { $ne: "disabled" } };
 
@@ -289,13 +290,27 @@ export const createQuote = async (req, res, next) => {
     const pending = { providerRef: req.user.id, status: "pending" };
     const timestamp = new Date();
     const edited = await ServiceRequest.findOneAndUpdate(
-      { ...open, quotes: { $elemMatch: pending } },
-      { $set: { "quotes.$.amount": amount, "quotes.$.currency": currency, "quotes.$.message": message,
-        "quotes.$.updatedAt": timestamp, status: "quoted" } },
+      { ...open, quotes: { $elemMatch: {
+        ...pending,
+        $or: [{ amount: { $ne: amount } }, { currency: { $ne: currency } }, { message: { $ne: message } }],
+      } } },
+      {
+        $set: { "quotes.$.amount": amount, "quotes.$.currency": currency, "quotes.$.message": message,
+          "quotes.$.updatedAt": timestamp, status: "quoted" },
+        $push: { quoteActivity: { $each: [{ kind: "quote-updated", createdAt: timestamp }], $slice: -quoteActivityLimit } },
+      },
       { returnDocument: "after", runValidators: true },
     ).select("+quotes");
     if (edited) {
       const quote = edited.quotes.find((item) => toId(item.providerRef) === req.user.id);
+      return res.status(200).json({ ...quote.toObject(), serviceRequestRef: job._id });
+    }
+
+    const unchanged = await ServiceRequest.findOne({
+      ...open, quotes: { $elemMatch: { ...pending, amount, currency, message } },
+    }).select("+quotes");
+    if (unchanged) {
+      const quote = unchanged.quotes.find((item) => toId(item.providerRef) === req.user.id && item.status === "pending");
       return res.status(200).json({ ...quote.toObject(), serviceRequestRef: job._id });
     }
 
@@ -327,12 +342,16 @@ export const withdrawQuote = async (req, res, next) => {
     }
     await initializeRequestQuotes(request);
     const quoteId = new Types.ObjectId(req.params.id);
+    const activity = { _id: new Types.ObjectId(), kind: "quote-withdrawn", createdAt: new Date() };
     const result = await ServiceRequest.updateOne(
       { _id: request._id, status: { $in: OPEN_REQUEST_STATUSES },
         quotes: { $elemMatch: { ...ownQuote, status: "pending" } } },
       [
         { $set: { quotes: { $filter: { input: "$quotes", as: "quote", cond: { $ne: ["$$quote._id", quoteId] } } } } },
-        { $set: { status: { $cond: [{ $in: ["pending", "$quotes.status"] }, "quoted", "open"] } } },
+        { $set: {
+          status: { $cond: [{ $in: ["pending", "$quotes.status"] }, "quoted", "open"] },
+          quoteActivity: { $slice: [{ $concatArrays: [{ $ifNull: ["$quoteActivity", []] }, [activity]] }, -quoteActivityLimit] },
+        } },
       ],
       { updatePipeline: true },
     );

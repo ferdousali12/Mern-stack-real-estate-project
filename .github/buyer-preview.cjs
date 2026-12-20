@@ -15,6 +15,7 @@ async function checkServiceJourney(browser, options) {
   const provider = { businessName: "Courtyard Property Services", username: "courtyard-services" };
   let reviewedProfile;
   const readNotifications = new Set();
+  const quoteActivity = [];
   const notificationKind = () => {
     if (role === "provider" && review) return "review";
     if (role === "provider" && approved && request) {
@@ -38,7 +39,13 @@ async function checkServiceJourney(browser, options) {
       if (path === "/api/service-requests/notifications") {
         const kind = notificationKind();
         const unread = Boolean(kind && !readNotifications.has(kind));
-        return route.fulfill({json:{items:kind ? [{id,kind,unread,title:request.title,requestId:id}] : [],unread:Number(unread),through:new Date().toISOString()}});
+        const items = kind ? [{id,kind,unread,title:request.title,requestId:id}] : [];
+        if (role === "buyer" && request) {
+          for (const changed of quoteActivity) {
+            items.push({id:changed,kind:changed,unread:true,title:request.title,requestId:id});
+          }
+        }
+        return route.fulfill({json:{items,unread:items.filter(item=>item.unread).length,through:new Date().toISOString()}});
       }
       if (path === "/api/provider/me") return route.fulfill({json:reviewedProfile || null});
       if (path === "/api/provider/profile" && method === "PUT") {
@@ -69,12 +76,14 @@ async function checkServiceJourney(browser, options) {
         return route.fulfill({json:{pendingApproval:!approved,jobs:approved && isOpen ? [{...request,address:undefined,myQuote:quote}] : []}});
       }
       if (path === "/api/provider/jobs/"+id+"/quote" && method === "POST") {
+        if (quote) quoteActivity.push("quote-updated");
         quote = {...body(),_id:id,provider,available:true,status:"pending",updatedAt:new Date().toISOString()};
         request.status = "quoted";
         return route.fulfill({json:quote});
       }
       if (path === "/api/provider/quotes") return route.fulfill({json:{quotes:quote ? [{...quote,serviceRequestRef:request}] : []}});
       if (path === "/api/provider/quotes/"+id && method === "DELETE") {
+        quoteActivity.push("quote-withdrawn");
         quote = null;
         request.status = "open";
         return route.fulfill({json:{success:true}});
@@ -192,7 +201,13 @@ async function checkServiceJourney(browser, options) {
     await bell.click();
     await notice.getByRole("link",{name:/New quote received/}).waitFor();
     await fits();
-    await notice.getByRole("link",{name:/New quote received/}).click();
+    await notice.getByRole("link",{name:/Provider updated a quote.*Unread/}).click();
+    await page.waitForURL(url=>url.searchParams.get("requestId")===id && url.hash==="#service-request-"+id);
+    await page.waitForFunction(id=>document.activeElement?.id==="service-request-"+id,id);
+    await bell.click();
+    await notice.getByRole("link",{name:/Provider withdrew a quote.*Unread/}).click();
+    await notice.waitFor({state:"hidden"});
+    await page.waitForFunction(id=>document.activeElement?.id==="service-request-"+id,id);
     await page.getByRole("button",{name:"Accept quote",exact:true}).press("Enter");
     await page.getByRole("button",{name:"Confirm quote",exact:true}).press("Enter");
     await page.getByRole("heading",{name:"Agreed quote and history",exact:true}).waitFor();
