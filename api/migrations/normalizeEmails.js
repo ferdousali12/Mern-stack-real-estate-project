@@ -7,11 +7,11 @@ const normalize = (email) =>
 // If the normalized email already belongs to another account we skip the
 // record and log it instead of crashing on the unique index.
 export const normalizeEmails = async () => {
-  const users = await User.find({}, { email: 1 }).lean();
+  const users = User.find({}, { email: 1 }).lean().cursor();
   let updated = 0;
   let skipped = 0;
 
-  for (const user of users) {
+  for await (const user of users) {
     const normalized = normalize(user.email);
 
     if (!normalized || normalized === user.email) continue;
@@ -23,17 +23,19 @@ export const normalizeEmails = async () => {
 
     if (conflict) {
       skipped += 1;
-      console.warn(
-        `[migration] Skipped user ${user._id}: "${user.email}" conflicts with existing "${normalized}"`,
-      );
       continue;
     }
 
-    await User.updateOne(
-      { _id: user._id },
-      { $set: { email: normalized } },
-    );
-    updated += 1;
+    try {
+      const result = await User.updateOne(
+        { _id: user._id, email: user.email },
+        { $set: { email: normalized } },
+      );
+      updated += result.modifiedCount;
+    } catch (err) {
+      if (err.code !== 11000) throw err;
+      skipped += 1;
+    }
   }
 
   console.log(

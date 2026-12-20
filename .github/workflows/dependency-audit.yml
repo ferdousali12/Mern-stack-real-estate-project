@@ -1,4 +1,4 @@
-name: Dependency audit
+name: Dependency and repository audit
 on: push
 permissions:
   contents: read
@@ -11,17 +11,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Audit backend and frontend lockfiles
+      - name: Verify both dependency lockfiles
         run: |
-          npm audit --json > "$RUNNER_TEMP/api-audit.json" || true
-          npm --prefix client audit --json > "$RUNNER_TEMP/web-audit.json" || true
-          node --input-type=module -e '
-            import fs from "node:fs";
-            for (const file of process.argv.slice(1)) {
-              const data = JSON.parse(fs.readFileSync(file));
-              if (!data.metadata || data.error) throw new Error("Dependency audit was unavailable");
-              console.log(file, data.metadata.vulnerabilities);
-              for (const [name, issue] of Object.entries(data.vulnerabilities || {})) {
-                console.log(name, issue.severity, issue.range, issue.fixAvailable);
-              }
-            }' "$RUNNER_TEMP/api-audit.json" "$RUNNER_TEMP/web-audit.json"
+          npm audit --audit-level=moderate
+          npm --prefix client audit --audit-level=moderate
+      - name: Check tracked files for environment overrides and private keys
+        run: |
+          if git ls-files -- '.env' '.env.*' ':(glob)**/.env' ':(glob)**/.env.*' | grep -vE '(^|/)\.env\.example$' | grep -q .; then
+            echo 'Remove tracked environment overrides.'
+            exit 1
+          fi
+          if git grep -IqE '^-----BEGIN ([A-Z]+ )?PRIVATE KEY-----' -- .; then
+            echo 'A tracked file contains a private-key header.'
+            exit 1
+          fi

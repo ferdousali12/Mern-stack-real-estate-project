@@ -1,6 +1,6 @@
 # Aashiana Operations Runbook
 
-The API currently listens on port 3000 and the built client is produced in `client/dist/`. The hosting provider, production domain, alert destination, and backup owner still need to be recorded for the actual deployment.
+The API defaults to port 3000 and accepts a configured `PORT` and the built client is produced in `client/dist/`. The hosting provider, production domain, alert destination, and backup owner still need to be recorded for the actual deployment.
 
 ## Prepare the environment
 
@@ -15,7 +15,7 @@ The API currently listens on port 3000 and the built client is produced in `clie
 ## Post-deployment checks
 
 - Open home, a known public listing, and an authenticated dashboard. Open a client deep link directly and confirm that the browser renders it.
-- Request `/api/health` and check the JSON field `db`. The endpoint can respond with HTTP 200 while MongoDB is disconnected.
+- Request `/api/health` and check the JSON field `db`. The API waits for MongoDB and startup migrations before listening. Once running, the health endpoint returns HTTP 503 if MongoDB is disconnected.
 - Check sign-in and sign-out under HTTPS with a designated test account. Confirm that API requests return JSON and a known uploaded property photo loads.
 - Check application logs for startup errors, migration failures, and repeated rate or email delivery failures. Use operational test recipients when mail verification is required.
 

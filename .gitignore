@@ -12,6 +12,8 @@ dist
 dist-ssr
 *.local
 .env
+.env.*
+!.env.example
 
 # Locally stored listing images (use Cloudinary in production)
 api/uploads/

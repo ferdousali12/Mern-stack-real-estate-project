@@ -23,9 +23,12 @@ import { applyListingPhase3Defaults } from "./migrations/listingPhase3Defaults.j
 import { applyListingStatusDefaults } from "./migrations/listingStatusDefaults.js";
 import { applyRoleProfileDefaults } from "./migrations/roleProfileDefaults.js";
 import { applyReportStatusDefaults } from "./migrations/reportStatusDefaults.js";
+import { readRuntimeConfig } from "./config/runtime.js";
+import { apiError } from "./middleware/apiError.js";
 import { startExchangeRateScheduler } from "./services/exchangeRates.js";
 
 const app = express();
+app.disable("x-powered-by");
 const trustedProxies = process.env.TRUSTED_PROXIES?.trim();
 if (trustedProxies) app.set("trust proxy", trustedProxies);
 
@@ -36,41 +39,6 @@ app.use(cookieParser());
 app.use("/uploads", express.static(path.resolve(process.cwd(), "api/uploads"), {
   setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff"),
 }));
-
-mongoose
-  .connect(process.env.MONGO_URI || "mongodb://127.0.0.1:27017/estate")
-  .then(async () => {
-    console.log("Connected to estate DB!");
-
-    await Promise.all([
-      User.updateMany(
-        { role: { $exists: false } },
-        { $set: { role: "buyer" } },
-      ),
-      User.updateMany(
-        { status: { $exists: false } },
-        { $set: { status: "active" } },
-      ),
-      User.updateMany(
-        { preferredCurrency: { $exists: false } },
-        { $set: { preferredCurrency: "USD" } },
-      ),
-    ]);
-
-    try {
-      await normalizeEmails();
-      await applyLocationDefaults();
-      await applyListingPhase3Defaults();
-      await applyListingStatusDefaults();
-      await applyRoleProfileDefaults();
-      await applyReportStatusDefaults();
-    } catch (err) {
-      console.error("Startup migration error:", err);
-    }
-
-    startExchangeRateScheduler();
-  })
-  .catch((err) => console.error("Connection error:", err));
 
 app.use("/api/auth", authrouter);
 app.use("/api/user", userrouter);
@@ -90,35 +58,75 @@ app.use("/api/dashboard", dashboardRouter);
 // reach MongoDB through this API, so this is the source of truth for
 // "is the backend and its database connection alive?".
 app.get("/api/health", (req, res) => {
-  res.status(200).json({
-    success: true,
-    db: mongoose.connection.readyState === 1,
+  const db = mongoose.connection.readyState === 1;
+  res.set("Cache-Control", "no-store").status(db ? 200 : 503).json({
+    success: db,
+    db,
     uptime: Math.round(process.uptime()),
   });
 });
 
-app.use((err, req, res, next) => {
-  let statusCode = err.statusCode || err.status || 500;
-  let message = err.message || "Internal Server Error";
+app.use(apiError);
 
-  if (err.type === "entity.too.large") {
-    statusCode = 413;
-    message =
-      "That request is too large. Images are uploaded separately and each must be 5 MB or smaller.";
+async function start() {
+  let config;
+  try {
+    config = readRuntimeConfig(process.env);
+  } catch (err) {
+    console.error("[startup]", err.message);
+    process.exitCode = 1;
+    return;
   }
 
-  if (err.code === 11000) {
-    statusCode = 409;
-    message = "Username or email is already in use";
+  let stage = "database connection";
+  try {
+    await mongoose.connect(config.mongoUri, { serverSelectionTimeoutMS: 5000 });
+    stage = "startup migrations";
+    await Promise.all([
+      User.updateMany({ role: { $exists: false } }, { $set: { role: "buyer" } }),
+      User.updateMany({ status: { $exists: false } }, { $set: { status: "active" } }),
+      User.updateMany({ preferredCurrency: { $exists: false } }, { $set: { preferredCurrency: "USD" } }),
+    ]);
+    await normalizeEmails();
+    await applyLocationDefaults();
+    await applyListingPhase3Defaults();
+    await applyListingStatusDefaults();
+    await applyRoleProfileDefaults();
+    await applyReportStatusDefaults();
+    stage = "HTTP listener";
+    const server = app.listen(config.port, (error) => {
+      if (error) return;
+      console.log(`[startup] API ready on port ${config.port}`);
+      startExchangeRateScheduler();
+    });
+
+    const shutdown = () => {
+      const deadline = setTimeout(() => process.exit(1), 10_000);
+      deadline.unref();
+      server.close(async (error) => {
+        try {
+          await mongoose.disconnect();
+          if (error) process.exitCode = 1;
+        } catch {
+          console.error("[shutdown] Database disconnect failed");
+          process.exitCode = 1;
+        } finally {
+          clearTimeout(deadline);
+        }
+      });
+    };
+    process.once("SIGTERM", shutdown);
+    process.once("SIGINT", shutdown);
+    server.once("error", () => {
+      console.error("[startup] HTTP listener failed");
+      process.exitCode = 1;
+      void mongoose.disconnect().catch(() => {});
+    });
+  } catch {
+    console.error(`[startup] Failed during ${stage}`);
+    process.exitCode = 1;
+    await mongoose.disconnect().catch(() => {});
   }
+}
 
-  return res.status(statusCode).json({
-    success: false,
-    statusCode,
-    message,
-  });
-});
-
-app.listen(3000, () => {
-  console.log("the server is on the 3000 port");
-});
+await start();

@@ -47,6 +47,12 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+      - run: node --test scripts/backend-safety.test.js
+      - name: Check that startup fails with an unreachable database
+        run: |
+          if MONGO_URI=mongodb://127.0.0.1:1/startup_fixture PORT=3101 node api/index.js > "$RUNNER_TEMP/failed-startup.log" 2>&1; then exit 1; fi
+          grep -q "Failed during database connection" "$RUNNER_TEMP/failed-startup.log"
+          if grep -q "startup_fixture" "$RUNNER_TEMP/failed-startup.log"; then exit 1; fi
       - run: |
           node api/index.js &
           for attempt in {1..30}; do

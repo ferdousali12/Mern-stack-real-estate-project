@@ -135,18 +135,17 @@ export const getExchangeRates = async ({ allowRefresh = true } = {}) => {
       ).lean();
       memoryCache = saved;
       return saved;
-    } catch (err) {
+    } catch {
       const fallback = stored || (await readStoredRates());
       if (fallback) {
         console.warn(
-          "[rates] Refresh failed, using cached rates:",
-          err.message,
+          "[rates] Refresh failed, using cached rates",
         );
         memoryCache = fallback;
         return fallback;
       }
 
-      console.warn("[rates] Refresh failed, using USD-only fallback:", err.message);
+      console.warn("[rates] Refresh failed, using USD-only fallback");
       const emergency = {
         base: DEFAULT_CURRENCY,
         rates: { USD: 1 },
@@ -180,13 +179,13 @@ export const startExchangeRateScheduler = () => {
   if (schedulerStarted) return;
   schedulerStarted = true;
 
-  getExchangeRates().catch((err) => {
-    console.warn("[rates] Initial refresh failed:", err.message);
+  getExchangeRates().catch(() => {
+    console.warn("[rates] Initial refresh failed");
   });
 
   const timer = setInterval(() => {
-    getExchangeRates().catch((err) => {
-      console.warn("[rates] Scheduled refresh failed:", err.message);
+    getExchangeRates().catch(() => {
+      console.warn("[rates] Scheduled refresh failed");
     });
   }, REFRESH_MS);
 

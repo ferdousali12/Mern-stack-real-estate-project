@@ -135,7 +135,7 @@ const deleteLocalFile = async (url) => {
     await fs.unlink(path.join(UPLOADS_DIR, filename));
   } catch (err) {
     if (err.code !== "ENOENT") {
-      console.error("Could not delete local image:", err.message);
+      console.error("Could not delete local image");
     }
   }
 };
@@ -153,12 +153,13 @@ const destroyCloudinaryImage = async (publicId) => {
   form.append("signature", signature);
 
   try {
-    await fetch(
+    const response = await fetch(
       `https://api.cloudinary.com/v1_1/${process.env.CLOUDINARY_CLOUD_NAME}/image/destroy`,
       { method: "POST", body: form },
     );
-  } catch (err) {
-    console.error("Could not delete Cloudinary image:", err.message);
+    if (!response.ok) console.error("[media] Cloudinary cleanup failed", response.status);
+  } catch {
+    console.error("[media] Cloudinary cleanup request failed");
   }
 };
 
