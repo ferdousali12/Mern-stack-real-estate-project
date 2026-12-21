@@ -104,8 +104,7 @@ test("Cloudinary cleanup verifies ownership, keeps transformed listing photos, a
     assert.throws(() => verifyCloudinaryUpload({ ...eligible.upload, existing: true }, cloudName, eligible.receipt.name), /could not be verified/);
 
     await db.collection("listings").insertMany([
-      { listingStatus: "active", images: [shared.receipt.url] },
-      { listingStatus: "archived", images: [shared.receipt.url.replace("/upload/v42/", "/upload/w_200,f_webp/v42/").replace(".jpg", ".webp")] },
+      { listingStatus: "archived", images: [shared.receipt.url.replace("/upload/v42/", "/upload/w_200,f_webp/v42/").replace(".jpg", ".webp").replace("/aashiana-listing-", "/%61ashiana-listing-")] },
       { listingStatus: "pending", images: [
         "https://res.cloudinary.com/fixture-cloud/image/upload/l_fetch:" + Buffer.from(overlay.receipt.url).toString("base64url") + "/sample.jpg",
       ] },

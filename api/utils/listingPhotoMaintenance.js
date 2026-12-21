@@ -29,7 +29,7 @@ export async function reserveListingPhotoAccess(db, mode) {
 }
 
 export function decodePhotoReference(value) {
-  const unescape = (text) => text.replace(/%([\\da-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+  const unescape = (text) => text.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
   return unescape(unescape(value));
 }
 
