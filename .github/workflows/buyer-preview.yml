@@ -47,7 +47,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
-      - run: node --test scripts/backend-safety.test.js
+      - run: node --test scripts/backend-safety.test.js scripts/listing-photo-cleanup.test.js
       - name: Check that startup fails with an unreachable database
         run: |
           if MONGO_URI=mongodb://127.0.0.1:1/startup_fixture PORT=3101 node api/index.js > "$RUNNER_TEMP/failed-startup.log" 2>&1; then exit 1; fi

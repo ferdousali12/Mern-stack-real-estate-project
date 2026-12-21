@@ -37,5 +37,5 @@ The React and Vite client runs in `client/`. It calls the Express API under `/ap
 - Use the [API reference](api.md) to check the method, request shape, and access rules when wiring an interface.
 - For changes to permissions or status flows, verify both allowed and denied cases, including second-agency and unrelated accounts where applicable.
 - Review startup changes under `api/migrations/` against a backup or sanitized copy. Handle existing data and repeated runs.
-- GitHub Actions runs the build, lint, API smoke suite, backend safety tests, dependency audit, and browser checks on iPhone WebKit and laptop Chromium. Hosted integrations and production migration behavior are verified separately on staging.
+- GitHub Actions runs the build, lint, API smoke suite, backend safety tests, dependency audit, and browser checks on iPhone WebKit and laptop Chromium. Hosted integrations and production migration behavior are verified separately on staging. Local listing-photo cleanup is an offline, dry-run-first maintenance command guarded against concurrent API or seeder access.
 - Document a new technical decision here when it changes auth, storage, hosting, API compatibility, or release dependencies.

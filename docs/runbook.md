@@ -19,6 +19,12 @@ The API defaults to port 3000 and accepts a configured `PORT` and the built clie
 - Check sign-in and sign-out under HTTPS with a designated test account. Confirm that API requests return JSON and a known uploaded property photo loads.
 - Check application logs for startup errors, migration failures, and repeated rate or email delivery failures. Use operational test recipients when mail verification is required.
 
+## Clean up unused local listing photos
+
+Run `npm run cleanup:listing-photos` from the API working directory with an explicit `MONGO_URI` for the database that owns the upload volume. The default is a report only. It keeps referenced files from listings in every status, files modified within the last seven days, unknown filenames, symlinks, and external or Cloudinary assets.
+
+To apply the reviewed cleanup, back up the upload volume and stop all API instances, seeders, and other direct listing writers attached to the database and volume. Run `npm run cleanup:listing-photos -- --apply` with the same working directory and database. The command rescans references and refuses to run while a current API instance or seeder holds a writer record. An interrupted writer or cleanup can leave a maintenance record behind. Reconcile it only after confirming every process that could hold it has stopped. Older API versions and ad hoc database writes do not participate in this guard.
+
 ## Diagnose incidents
 
 | Symptom | Check first |

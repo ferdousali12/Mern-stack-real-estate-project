@@ -23,6 +23,7 @@ import { applyListingPhase3Defaults } from "./migrations/listingPhase3Defaults.j
 import { applyListingStatusDefaults } from "./migrations/listingStatusDefaults.js";
 import { applyRoleProfileDefaults } from "./migrations/roleProfileDefaults.js";
 import { applyReportStatusDefaults } from "./migrations/reportStatusDefaults.js";
+import { reserveListingPhotoAccess } from "./utils/listingPhotoMaintenance.js";
 import { readRuntimeConfig } from "./config/runtime.js";
 import { apiError } from "./middleware/apiError.js";
 import { startExchangeRateScheduler } from "./services/exchangeRates.js";
@@ -79,8 +80,11 @@ async function start() {
   }
 
   let stage = "database connection";
+  let releasePhotoWriter;
   try {
     await mongoose.connect(config.mongoUri, { serverSelectionTimeoutMS: 5000 });
+    stage = "photo maintenance coordination";
+    releasePhotoWriter = await reserveListingPhotoAccess(mongoose.connection.db, "writer");
     stage = "startup migrations";
     await Promise.all([
       User.updateMany({ role: { $exists: false } }, { $set: { role: "buyer" } }),
@@ -105,11 +109,13 @@ async function start() {
       deadline.unref();
       server.close(async (error) => {
         try {
+          await releasePhotoWriter();
           await mongoose.disconnect();
           if (error) process.exitCode = 1;
         } catch {
-          console.error("[shutdown] Database disconnect failed");
+          console.error("[shutdown] Could not finish photo coordination or database disconnect");
           process.exitCode = 1;
+          await mongoose.disconnect().catch(() => {});
         } finally {
           clearTimeout(deadline);
         }
@@ -120,11 +126,12 @@ async function start() {
     server.once("error", () => {
       console.error("[startup] HTTP listener failed");
       process.exitCode = 1;
-      void mongoose.disconnect().catch(() => {});
+      void releasePhotoWriter().finally(() => mongoose.disconnect()).catch(() => {});
     });
   } catch {
     console.error(`[startup] Failed during ${stage}`);
     process.exitCode = 1;
+    await releasePhotoWriter?.().catch(() => {});
     await mongoose.disconnect().catch(() => {});
   }
 }

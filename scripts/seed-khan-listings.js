@@ -10,6 +10,7 @@
 import "dotenv/config";
 import mongoose from "mongoose";
 import Listing from "../api/model/listing.model.js";
+import { reserveListingPhotoAccess } from "../api/utils/listingPhotoMaintenance.js";
 import User from "../api/model/user.model.js";
 import {
   convertToUsd,
@@ -354,6 +355,7 @@ const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const main = async () => {
   await mongoose.connect(MONGO_URI);
+  releasePhotoWriter = await reserveListingPhotoAccess(mongoose.connection.db, "writer");
   console.log(`Connected to ${MONGO_URI}`);
 
   const user = await User.findOne({
@@ -421,11 +423,16 @@ const main = async () => {
   );
 };
 
+let releasePhotoWriter;
 try {
   await main();
 } catch (err) {
   console.error("Could not seed listings:", err.message);
   process.exitCode = 1;
 } finally {
-  await mongoose.disconnect();
+  try {
+    await releasePhotoWriter?.();
+  } finally {
+    await mongoose.disconnect();
+  }
 }
