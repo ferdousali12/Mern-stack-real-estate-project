@@ -47,6 +47,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+      - run: node --check scripts/cloudinary-cleanup-live-test.js
       - run: node --test scripts/backend-safety.test.js scripts/listing-photo-cleanup.test.js
       - name: Check that startup fails with an unreachable database
         run: |

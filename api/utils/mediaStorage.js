@@ -94,13 +94,13 @@ const uploadToCloudinary = async (file, type) => {
   form.append("signature", signature);
 
   const res = await fetch(
-    `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-    { method: "POST", body: form },
+    `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`,
+    { method: "POST", body: form, redirect: "error", signal: AbortSignal.timeout(30_000) },
   );
   const data = await res.json().catch(() => ({}));
 
   if (!res.ok || !data.secure_url) {
-    throw new Error(data.error?.message || "Cloudinary upload failed");
+    throw Object.assign(new Error("Cloudinary upload failed"), { statusCode: 502 });
   }
 
   const owned = verifyCloudinaryUpload(data, cloudName, name);

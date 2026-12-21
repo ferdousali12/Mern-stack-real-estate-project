@@ -1,0 +1,37 @@
+name: Cloudinary cleanup live test
+on:
+  workflow_dispatch:
+    inputs:
+      test_cloud_name:
+        description: Confirm the name of the separate Cloudinary test account
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  cloudinary:
+    if: github.ref == 'refs/heads/main'
+    environment: cloudinary-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: cloudinary-cleanup-live
+      cancel-in-progress: false
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 127.0.0.1:27017:27017
+    env:
+      MONGO_URI: mongodb://127.0.0.1:27017
+      CONFIRM_TEST_CLOUD: ${{ inputs.test_cloud_name }}
+      CLOUDINARY_TEST_CLOUD_NAME: ${{ vars.CLOUDINARY_TEST_CLOUD_NAME }}
+      CLOUDINARY_TEST_API_KEY: ${{ secrets.CLOUDINARY_TEST_API_KEY }}
+      CLOUDINARY_TEST_API_SECRET: ${{ secrets.CLOUDINARY_TEST_API_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: node scripts/cloudinary-cleanup-live-test.js

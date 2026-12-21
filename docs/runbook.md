@@ -31,6 +31,12 @@ Use `npm run cleanup:listing-photos -- --cloudinary` to preview. The same databa
 
 Back up the assets, stop listing writers, and add `--apply` only after reviewing the preview. The maintenance lock prevents the current API or seeder from starting during deletion. Pause dashboard or external asset edits for this window as well. Each deletion targets one confirmed asset ID. A failed provider call stops the run. Photos served through separate external proxy aliases need their own retention workflow.
 
+### Run the live Cloudinary cleanup test
+
+Create the GitHub environment `cloudinary-test`. Set `CLOUDINARY_TEST_CLOUD_NAME` as an environment variable, and set `CLOUDINARY_TEST_API_KEY` and `CLOUDINARY_TEST_API_SECRET` as environment secrets. Use a separate Cloudinary product environment with access to upload images, look up resources by asset ID, and delete its test assets. Use credentials scoped to that test environment. A repository maintainer can run **Cloudinary cleanup live test** from `main` and enter the test cloud name to confirm the target.
+
+The workflow uses disposable MongoDB and a unique fixture folder for each run. It creates three synthetic images, verifies a dry run, and removes one unused image. It verifies that a transformed photo still referenced by an archived listing and a recent upload remain in Cloudinary. Those two test fixtures remain available for inspection in the reported folder.
+
 ## Diagnose incidents
 
 | Symptom | Check first |
