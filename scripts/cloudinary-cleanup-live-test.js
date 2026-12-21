@@ -38,9 +38,9 @@ try {
 
   stage = "uploading the three test photos";
   console.log("Fixture folder:", folder);
-  const [shared, unused, recent] = await Promise.all(
-    Array.from({ length: 3 }, () => storeImage(file)),
-  );
+  const shared = await storeImage(file);
+  const unused = await storeImage(file);
+  const recent = await storeImage(file);
   const receipts = await Promise.all([shared, unused, recent].map(({ url }) => inventory.findOne({ url })));
   assert.ok(receipts.every((receipt) => receipt?.cloudName === cloudName));
   const [sharedId, unusedId, recentId] = receipts.map((receipt) => receipt._id);
