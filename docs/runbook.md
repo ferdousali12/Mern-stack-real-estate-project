@@ -25,6 +25,12 @@ Run `npm run cleanup:listing-photos` from the API working directory with an expl
 
 To apply the reviewed cleanup, back up the upload volume and stop all API instances, seeders, and other direct listing writers attached to the database and volume. Run `npm run cleanup:listing-photos -- --apply` with the same working directory and database. The command rescans references and refuses to run while a current API instance or seeder holds a writer record. An interrupted writer or cleanup can leave a maintenance record behind. Reconcile it only after confirming every process that could hold it has stopped. Older API versions and ad hoc database writes do not participate in this guard.
 
+## Clean up unused Cloudinary listing photos
+
+Use `npm run cleanup:listing-photos -- --cloudinary` to preview. The same database and Cloudinary account must be configured as on the API. New listing uploads record the immutable Cloudinary asset ID and the public ID issued by Aashiana. The preview only considers those receipts. It verifies each candidate against Cloudinary, skips assets with changed identity, and checks references from listings of every status. Keep Cloudinary assets with missing receipts in place.
+
+Back up the assets, stop listing writers, and add `--apply` only after reviewing the preview. The maintenance lock prevents the current API or seeder from starting during deletion. Pause dashboard or external asset edits for this window as well. Each deletion targets one confirmed asset ID. A failed provider call stops the run. Photos served through separate external proxy aliases need their own retention workflow.
+
 ## Diagnose incidents
 
 | Symptom | Check first |

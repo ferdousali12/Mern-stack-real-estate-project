@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import mongoose from "mongoose";
+import { ownedCloudinaryPhotos, verifyCloudinaryUpload } from "./cloudinaryOwnedPhotos.js";
 
 export const UPLOADS_DIR = path.resolve(process.cwd(), "api/uploads");
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -74,7 +76,8 @@ const uploadToCloudinary = async (file, type) => {
   const apiKey = process.env.CLOUDINARY_API_KEY;
   const secret = process.env.CLOUDINARY_API_SECRET;
   const timestamp = Math.round(Date.now() / 1000);
-  const params = { timestamp };
+  const name = `aashiana-listing-${crypto.randomUUID()}`;
+  const params = { timestamp, public_id: name, overwrite: false };
   const folder = process.env.CLOUDINARY_FOLDER?.trim();
   if (folder) params.folder = folder;
 
@@ -87,9 +90,8 @@ const uploadToCloudinary = async (file, type) => {
     `upload.${type.ext}`,
   );
   form.append("api_key", apiKey);
-  form.append("timestamp", String(timestamp));
+  for (const [key, value] of Object.entries(params)) form.append(key, String(value));
   form.append("signature", signature);
-  if (folder) form.append("folder", folder);
 
   const res = await fetch(
     `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
@@ -101,7 +103,9 @@ const uploadToCloudinary = async (file, type) => {
     throw new Error(data.error?.message || "Cloudinary upload failed");
   }
 
-  return { url: data.secure_url, storage: "cloudinary", publicId: data.public_id };
+  const owned = verifyCloudinaryUpload(data, cloudName, name);
+  await mongoose.connection.db.collection(ownedCloudinaryPhotos).insertOne(owned);
+  return { url: owned.url, storage: "cloudinary", publicId: owned.publicId };
 };
 
 const uploadToDisk = async (file, type) => {

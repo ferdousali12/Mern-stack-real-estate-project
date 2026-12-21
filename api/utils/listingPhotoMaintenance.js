@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { lstat, readdir, unlink } from "node:fs/promises";
 import path from "node:path";
+import { cloudinaryPhotoNames, ownsCloudinaryReceipt, ownedCloudinaryPhotos } from "./cloudinaryOwnedPhotos.js";
 
 const maintenanceId = "listing-photos";
 const minAgeMs = 7 * 24 * 60 * 60 * 1000;
@@ -27,13 +28,25 @@ export async function reserveListingPhotoAccess(db, mode) {
   );
 }
 
+export function decodePhotoReference(value) {
+  const unescape = (text) => text.replace(/%([\\da-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+  return unescape(unescape(value));
+}
+
 function referencedPhotoNames(value) {
   if (typeof value !== "string") return [];
-  // Decode individual escapes conservatively. This also handles legacy absolute
-  // URLs, escaped file names, and URLs with queries or fragments.
-  const unescape = (text) => text.replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-  const decoded = unescape(unescape(value));
-  return decoded.toLowerCase().match(new RegExp(photoName, "g")) || [];
+  return decodePhotoReference(value).toLowerCase().match(new RegExp(photoName, "g")) || [];
+}
+
+async function listingReferences(db, namesForUrl) {
+  const references = new Set();
+  const listings = db.collection("listings").find({}, { projection: { _id: 0, images: 1 } });
+  for await (const { images } of listings) {
+    for (const url of Array.isArray(images) ? images : [images]) {
+      for (const name of namesForUrl(url)) references.add(name);
+    }
+  }
+  return references;
 }
 
 export async function cleanUnusedListingPhotos({ db, directory, apply = false, now = Date.now() }) {
@@ -47,13 +60,7 @@ export async function cleanUnusedListingPhotos({ db, directory, apply = false, n
     if (!directoryStat) return report;
     if (!directoryStat.isDirectory()) throw new Error("The uploads path must be a regular directory");
 
-    const referenced = new Set();
-    const listings = db.collection("listings").find({}, { projection: { _id: 0, images: 1 } });
-    for await (const { images } of listings) {
-      for (const url of Array.isArray(images) ? images : [images]) {
-        for (const name of referencedPhotoNames(url)) referenced.add(name);
-      }
-    }
+    const referenced = await listingReferences(db, referencedPhotoNames);
 
     for (const name of (await readdir(directory)).sort()) {
       if (!managedName.test(name)) {
@@ -81,6 +88,48 @@ export async function cleanUnusedListingPhotos({ db, directory, apply = false, n
       if (apply) {
         await unlink(target);
         report.removed.push(name);
+      }
+    }
+    return report;
+  } finally {
+    await release?.();
+  }
+}
+
+export async function cleanUnusedCloudinaryPhotos({ db, cloud, apply = false, now = Date.now() }) {
+  const release = apply ? await reserveListingPhotoAccess(db, "cleanup") : null;
+  try {
+    const report = { apply, eligible: [], removed: [], keptReferenced: 0, keptRecent: 0, unverified: 0 };
+    const referenced = await listingReferences(db, (url) =>
+      typeof url === "string" ? cloudinaryPhotoNames(decodePhotoReference(url)) : []);
+    const inventory = db.collection(ownedCloudinaryPhotos);
+    const candidates = inventory.find({ cloudName: cloud.cloudName, removedAt: { $exists: false } });
+    for await (const owned of candidates) {
+      if (!ownsCloudinaryReceipt(owned)) {
+        report.unverified += 1;
+        continue;
+      }
+      if (referenced.has(owned.name.toLowerCase()) || referenced.has(owned._id.toLowerCase())) {
+        report.keptReferenced += 1;
+        continue;
+      }
+      if (owned.recordedAt.getTime() > now - minAgeMs) {
+        report.keptRecent += 1;
+        continue;
+      }
+      const remote = await cloud.inspect(owned._id);
+      if (remote?.asset_id !== owned._id || remote.public_id !== owned.publicId ||
+          remote.resource_type !== "image" || remote.type !== "upload" || remote.version !== owned.version ||
+          remote.secure_url !== owned.url) {
+        report.unverified += 1;
+        continue;
+      }
+
+      report.eligible.push(owned._id);
+      if (apply) {
+        await cloud.remove(owned);
+        await inventory.updateOne({ _id: owned._id }, { $set: { removedAt: new Date() } });
+        report.removed.push(owned._id);
       }
     }
     return report;
