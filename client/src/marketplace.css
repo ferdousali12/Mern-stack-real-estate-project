@@ -12,14 +12,13 @@
   display: grid;
   flex-shrink: 0;
   place-items: center;
-  background: var(--courtyard-green);
-  color: var(--courtyard-paper);
+  color: var(--courtyard-ink);
 }
 
 .courtyard-wordmark {
   font-family: var(--courtyard-serif);
   font-weight: 700;
-  letter-spacing: -.06em;
+  letter-spacing: -.035em;
 }
 
 body:has(.marketplace),
@@ -759,3 +758,184 @@ body:has(.marketplace),
     flex-shrink: 0;
   }
 }
+
+
+/* Courtyard public property journey */
+.market-browse .market-hero {
+  border: 0;
+  background: transparent;
+  gap: clamp(1rem, 3vw, 2.25rem);
+}
+
+.market-browse .market-hero-copy {
+  align-self: center;
+  padding: clamp(.25rem, 1.6vw, 1rem) 0;
+}
+
+.market-browse .market-search-banner .market-hero-copy {
+  padding: .75rem;
+}
+
+.market-browse .market-hero-photo {
+  min-height: clamp(11rem, 32vw, 26rem);
+  border-radius: 8px;
+}
+
+.market-browse .market-search-types button,
+.market-browse .market-cities button {
+  min-height: 44px;
+}
+
+.market-browse .market-card-collection,
+.market-browse .market-card-result {
+  display: flex;
+  flex-direction: column;
+}
+
+.market-browse .market-card-image .property-photo {
+  aspect-ratio: 1.9;
+}
+
+.market-browse .market-card-save {
+  right: .65rem;
+  left: auto;
+  top: .65rem;
+}
+
+.market-browse .market-card-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: .85rem 1rem 1rem;
+}
+
+.market-browse .market-price { font-size: clamp(1rem, 2vw, 1.3rem); }
+
+.market-browse .market-card-title {
+  font: 700 1.17rem/1.2 var(--courtyard-serif);
+}
+
+.market-browse .market-card-location,
+.market-browse .market-card-facts {
+  font-size: .85rem;
+}
+
+.market-card-availability {
+  color: var(--courtyard-ink);
+  background: var(--courtyard-stone);
+  border-radius: 5px;
+  padding: .45rem .55rem;
+  margin-top: .75rem;
+}
+
+.market-card-availability[data-confirmed="true"] { background: #e4e8d2; }
+
+.market-services {
+  display: grid;
+  gap: 1rem;
+  margin-top: 2.5rem;
+  padding-block: 1.2rem;
+  border-block: 1px solid var(--courtyard-border);
+}
+
+.market-service-links {
+  display: grid;
+  gap: .5rem;
+}
+
+.market-service-links a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  min-height: 52px;
+  border: 1px solid var(--courtyard-border);
+  border-radius: 6px;
+  padding: .55rem .75rem;
+}
+
+.market-service-links a:hover { background: var(--courtyard-stone); }
+.market-service-links strong,
+.market-service-links span span { display: block; }
+.market-service-links span span { color: var(--courtyard-muted); font-size: .8rem; }
+
+.listing-page > .listing-gallery { margin-block: .7rem 1rem; }
+.listing-page .listing-gallery-main button { width: 44px; height: 44px; }
+
+.listing-cost-title {
+  font: 700 1.35rem/1.15 var(--courtyard-serif);
+}
+
+.listing-cost-rows { margin-top: .55rem; }
+
+.listing-cost-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .75rem;
+  padding-block: .3rem;
+}
+
+.listing-cost-row dd { text-align: right; overflow-wrap: anywhere; }
+
+.listing-availability {
+  margin-top: .6rem;
+  border-top: 1px solid var(--courtyard-border);
+  padding-top: .55rem;
+}
+
+body:has(.market-browse, .listing-page) .site-footer {
+  background: var(--courtyard-ink);
+  border-color: var(--courtyard-ink);
+}
+
+body:has(.market-browse, .listing-page) .site-footer :is(h2, p, ul, a, svg, .courtyard-wordmark) {
+  color: var(--courtyard-paper);
+}
+
+body:has(.market-browse, .listing-page) .site-footer a:hover {
+  color: white;
+  text-decoration: underline;
+}
+
+@media (max-width: 480px) {
+  .market-browse .market-hero .market-search-entry { flex-direction: column; }
+  .market-browse .market-hero .market-search-entry label { min-height: 44px; }
+  .market-browse .market-hero .market-search-types button { flex: 1; }
+}
+
+@media (min-width: 768px) {
+  .market-service-links { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1024px) {
+  .market-services { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .listing-page .listing-gallery-main .property-photo { height: clamp(20rem, 34vw, 29rem); }
+
+  .listing-gallery-triptych {
+    display: grid;
+    grid-template-columns: minmax(0, 2.15fr) minmax(0, 1fr);
+    gap: .55rem;
+  }
+
+  .listing-gallery-triptych .listing-thumbnails {
+    display: grid;
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: .55rem;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .listing-gallery-triptych .listing-thumbnails button {
+    display: none;
+    border: 0;
+  }
+
+  .listing-gallery-triptych .listing-thumbnails button[data-gallery-preview] { display: block; }
+  .listing-gallery-triptych .listing-thumbnails .property-photo { height: 100%; }
+
+  .listing-layout-rental .listing-side { grid-row: 1 / span 2; }
+  .listing-layout-rental .listing-rental-costs { grid-column: 1; }
+}
+
+[data-logo-tone="light"] .courtyard-mark { color: var(--courtyard-paper); }

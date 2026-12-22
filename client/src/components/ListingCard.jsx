@@ -89,7 +89,7 @@ export function ListingCard({ listing, actions, variant, returnTo, fromMyListing
             {listing.areaSqm ? <span>{formatArea(listing.areaSqm, "sqft")}</span> : null}
           </div>
           {showAvailability && (
-            <p className="market-muted mt-2 border-t border-[var(--courtyard-border)] pt-2 text-xs leading-relaxed">
+            <p className="market-card-availability text-xs leading-relaxed" data-confirmed={Boolean(confirmedAt)}>
               {confirmedAt ? (
                 <>
                   Availability last confirmed by seller{" "}

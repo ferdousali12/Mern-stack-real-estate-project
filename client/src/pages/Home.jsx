@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import {
   FaArrowRight,
+  FaBolt,
+  FaFaucet,
   FaFilter,
   FaHome,
   FaMapMarkerAlt,
   FaSearch,
   FaTimes,
   FaUserTie,
+  FaVideo,
 } from "react-icons/fa";
 import { Link, useSearchParams } from "react-router-dom";
 import { ListingCard } from "../components/ListingCard.jsx";
@@ -27,6 +30,20 @@ import { getSavedSearchPath } from "../utils/savedSearches.js";
 
 const LIST_LIMIT = 12;
 const CURATED_LIMIT = 4;
+
+const PROPERTY_SERVICES = [
+  { category: "plumbing", title: "Plumbers", description: "Leaks, drains, and fixtures", icon: FaFaucet },
+  { category: "electrical", title: "Electricians", description: "Lighting, sockets, and repairs", icon: FaBolt },
+  { category: "cctv_alarms", title: "CCTV and alarms", description: "Cameras and home security", icon: FaVideo },
+];
+
+function uniqueListings(listings, seen = new Set()) {
+  return listings.filter(({ _id }) => {
+    if (seen.has(_id)) return false;
+    seen.add(_id);
+    return true;
+  });
+}
 
 const BED_BATH_OPTIONS = ["1", "2", "3", "4", "5"];
 
@@ -169,9 +186,10 @@ function ListingRow({ title, listings, moreTo, moreLabel }) {
   );
 }
 
-function RecentStrip() {
+function RecentStrip({ excludedIds }) {
   const { displayCurrency, rates } = usePreferences();
-  const [recent] = useState(() => getRecentListings());
+  const [viewed] = useState(() => getRecentListings());
+  const recent = uniqueListings(viewed, new Set(excludedIds));
 
   if (!recent.length) return null;
 
@@ -235,6 +253,7 @@ export const Home = () => {
   const savedSearchPath = getSavedSearchPath(searchParams, priceCurrency);
 
   const filtersKey = [
+    hasSearch,
     searchTerm,
     searchParams.get("type") || "all",
     searchParams.get("country") || "",
@@ -280,7 +299,7 @@ export const Home = () => {
       key: filtersKey,
       filters: nextFilters,
       heroQuery: searchTerm,
-      heroMode: SEARCH_TYPES.some(({ value }) => value === nextFilters.type) ? nextFilters.type : "all",
+      heroMode: !hasSearch ? "rent" : SEARCH_TYPES.some(({ value }) => value === nextFilters.type) ? nextFilters.type : "all",
     };
   });
 
@@ -292,7 +311,7 @@ export const Home = () => {
       key: filtersKey,
       filters: nextFilters,
       heroQuery: searchTerm,
-      heroMode: SEARCH_TYPES.some(({ value }) => value === nextFilters.type) ? nextFilters.type : "all",
+      heroMode: !hasSearch ? "rent" : SEARCH_TYPES.some(({ value }) => value === nextFilters.type) ? nextFilters.type : "all",
     });
     setStartIndex(0);
     setPriceError("");
@@ -359,7 +378,12 @@ export const Home = () => {
       );
 
       if (!controller.signal.aborted) {
-        setCurated(Object.fromEntries(entries));
+        const feeds = Object.fromEntries(entries);
+        const seen = new Set();
+        const rent = uniqueListings(feeds.rent, seen);
+        const sale = uniqueListings(feeds.sale, seen);
+        const featured = uniqueListings(feeds.featured, seen);
+        setCurated({ rent, sale, featured });
       }
     };
 
@@ -368,6 +392,7 @@ export const Home = () => {
   }, [hasSearch]);
 
   useEffect(() => {
+    if (!hasSearch) return;
     const controller = new AbortController();
     const isFirstPage = startIndex === 0;
 
@@ -400,7 +425,7 @@ export const Home = () => {
         const data = await res.json();
         const page = data.listings || [];
 
-        setListings((current) => (isFirstPage ? page : [...current, ...page]));
+        setListings((current) => uniqueListings(isFirstPage ? page : [...current, ...page]));
         setTotal(data.total ?? page.length);
       } catch (err) {
         if (err.name !== "AbortError") {
@@ -417,7 +442,7 @@ export const Home = () => {
     fetchListings();
 
     return () => controller.abort();
-  }, [filtersKey, startIndex, searchParams, priceCurrency, retryCount]);
+  }, [hasSearch, filtersKey, startIndex, searchParams, priceCurrency, retryCount]);
 
   const updateFilter = (key) => (event) => {
     const value =
@@ -813,15 +838,15 @@ export const Home = () => {
   );
 
   return (
-    <div className="marketplace mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:py-7">
+    <div className="marketplace market-browse mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:py-7">
       <section className={hasSearch ? "market-search-banner" : "market-hero"}>
         <div className="market-hero-copy">
           {hasSearch ? (
             <h1 className="sr-only">Property search</h1>
           ) : (
             <>
-              <h1 className="market-hero-title">Find a place that feels like home.</h1>
-              <p className="market-muted mt-3">Search homes for rent and sale by city, area, or property name.</p>
+              <h1 className="market-hero-title">Find a place to call home</h1>
+              <p className="market-muted mt-3">Explore homes for rent and sale in Peshawar and beyond.</p>
             </>
           )}
 
@@ -869,8 +894,24 @@ export const Home = () => {
 
       {!hasSearch && (
         <>
-          <RecentStrip />
-
+          <ListingRow
+            title="Latest rentals"
+            listings={curated.rent}
+            moreTo="/?type=rent"
+            moreLabel="View all rentals"
+          />
+          <section className="market-services" aria-labelledby="home-services-title">
+            <h2 id="home-services-title" className="market-section-title">Property services</h2>
+            <div className="market-service-links">
+              {PROPERTY_SERVICES.map(({ category, title, description, icon: Icon }) => (
+                <Link key={category} to={`/providers?category=${category}`}>
+                  <Icon aria-hidden="true" />
+                  <span><strong>{title}</strong><span>{description}</span></span>
+                  <FaArrowRight aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+          </section>
           <ListingRow
             title="Featured homes"
             listings={curated.featured}
@@ -878,21 +919,16 @@ export const Home = () => {
             moreLabel="Browse all"
           />
           <ListingRow
-            title="Latest rentals"
-            listings={curated.rent}
-            moreTo="/?type=rent"
-            moreLabel="See all rentals"
-          />
-          <ListingRow
             title="Latest for sale"
             listings={curated.sale}
             moreTo="/?type=sale"
             moreLabel="See all sales"
           />
+          <RecentStrip excludedIds={Object.values(curated).flat().map(({ _id }) => _id)} />
         </>
       )}
 
-      <div className={`grid grid-cols-1 gap-x-6 lg:grid-cols-[270px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start ${hasSearch ? "mt-6" : "mt-10"}`}>
+      {hasSearch && <div className={`grid grid-cols-1 gap-x-6 lg:grid-cols-[270px_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start ${hasSearch ? "mt-6" : "mt-10"}`}>
         <div className="min-w-0 lg:col-start-2 lg:row-start-1">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
@@ -901,7 +937,9 @@ export const Home = () => {
                 tabIndex={-1}
                 className="market-section-title scroll-mt-24 break-words"
               >
-                {searchTerm ? "Search results" : appliedFilters.type === "rent" ? "Homes for rent" : appliedFilters.type === "sale" ? "Homes for sale" : "Browse all homes"}
+                {appliedFilters.type === "rent"
+                  ? searchTerm ? `Rentals matching “${searchTerm}”` : "Homes for rent"
+                  : searchTerm ? "Search results" : appliedFilters.type === "sale" ? "Homes for sale" : "Browse all homes"}
               </h2>
               <p className="mt-1 text-sm text-slate-600" aria-live="polite">
                 {loading ? "Finding homes…" : initialError ? "" : `${total} home${total === 1 ? "" : "s"} found`}
@@ -1061,7 +1099,7 @@ export const Home = () => {
             </div>
           )}
 
-          {!loading && !error && listings.length < total && (
+          {!loading && !error && startIndex + LIST_LIMIT < total && (
             <div className="mt-8 flex justify-center">
               <button
                 type="button"
@@ -1074,7 +1112,7 @@ export const Home = () => {
             </div>
           )}
         </section>
-      </div>
+      </div>}
 
       {!hasSearch && (
         <section className="mt-6">

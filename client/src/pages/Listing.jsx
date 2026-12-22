@@ -317,6 +317,43 @@ export const Listing = () => {
         </div>
       )}
 
+      <section aria-label="Property photos" className={`listing-gallery min-w-0${photos.length > 2 ? " listing-gallery-triptych" : ""}`}>
+        <div className="listing-gallery-main">
+          <PropertyPhoto
+            src={photos[activeImage]}
+            alt={listing.name + " · photo " + (activeImage + 1)}
+            loading="eager"
+          />
+          {photos.length > 1 && (
+            <>
+              <button type="button" className="listing-gallery-prev" onClick={() => changePhoto(-1)} aria-label="Previous photo">
+                <FaChevronLeft aria-hidden="true" />
+              </button>
+              <button type="button" className="listing-gallery-next" onClick={() => changePhoto(1)} aria-label="Next photo">
+                <FaChevronRight aria-hidden="true" />
+              </button>
+              <p className="listing-photo-count" aria-live="polite">{activeImage + 1} / {photos.length}</p>
+            </>
+          )}
+        </div>
+        {photos.length > 1 && (
+          <div className="listing-thumbnails" role="group" aria-label="Listing images">
+            {photos.map((image, index) => (
+              <button
+                key={image + "-" + index}
+                type="button"
+                onClick={() => setActiveImage(index)}
+                aria-label={"Show image " + (index + 1)}
+                aria-pressed={index === activeImage}
+                data-gallery-preview={index === (activeImage + 1) % photos.length || index === (activeImage + 2) % photos.length ? "true" : undefined}
+              >
+                <PropertyPhoto src={image} alt="" decorative />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
       <div className="listing-summary">
         <div className="min-w-0">
           <h1>{listing.name}</h1>
@@ -343,37 +380,6 @@ export const Listing = () => {
         </div>
       </div>
 
-      {listing.type === "rent" && (
-        <section aria-labelledby="rental-costs-title" className="card mt-4 p-4 sm:p-5">
-          <h2 id="rental-costs-title" className="market-section-title">Rental costs and availability</h2>
-          <p className="market-muted mt-2 text-sm" role="status">
-            {listing.listingStatus === "active" && listing.availabilityConfirmedAt
-              ? <>Availability last confirmed by the seller on <time dateTime={listing.availabilityConfirmedAt}>{formatDate(listing.availabilityConfirmedAt, undefined, { timeZone: "UTC" })}</time></>
-              : "Availability has not been confirmed."}
-          </p>
-          <dl className="mt-4 grid gap-3 sm:grid-cols-3">
-            {[
-              [!listing.rentPeriod || listing.rentPeriod === "month" ? "Monthly rent" : `Rent ${period}`, price],
-              ["Deposit", listing.rentalDeposit],
-              ["Agent fee", listing.rentalAgentFee],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-lg bg-[var(--courtyard-stone)] p-3">
-                <dt className="market-muted text-sm">{label}</dt>
-                <dd className="mt-1 font-semibold">{value == null ? "Not provided" : Number(value).toLocaleString("en-US", {
-                  style: "currency", currency, currencyDisplay: "code", maximumFractionDigits: 20,
-                })}</dd>
-              </div>
-            ))}
-          </dl>
-          {isOwner && listing.listingStatus === "active" && (
-            <button type="button" className="btn-secondary mt-4" disabled={confirmingAvailability} onClick={confirmAvailability}>
-              {confirmingAvailability ? "Confirming…" : "Confirm still available"}
-            </button>
-          )}
-          {availabilityError && <p className="mt-2 text-sm text-red-700" role="alert">{availabilityError}</p>}
-        </section>
-      )}
-
       <div className="listing-quick-facts" aria-label="Property facts">
         <Stat icon={FaBed} label="Bedrooms" value={listing.beds ?? "—"} />
         <Stat icon={FaBath} label="Bathrooms" value={listing.baths ?? "—"} />
@@ -393,43 +399,37 @@ export const Listing = () => {
         </p>
       )}
 
-      <div className="listing-layout">
-        <section aria-label="Property photos" className="listing-gallery min-w-0">
-          <div className="listing-gallery-main">
-            <PropertyPhoto
-              src={photos[activeImage]}
-              alt={listing.name + " · photo " + (activeImage + 1)}
-              loading="eager"
-            />
-            {photos.length > 1 && (
-              <>
-                <button type="button" className="listing-gallery-prev" onClick={() => changePhoto(-1)} aria-label="Previous photo">
-                  <FaChevronLeft aria-hidden="true" />
-                </button>
-                <button type="button" className="listing-gallery-next" onClick={() => changePhoto(1)} aria-label="Next photo">
-                  <FaChevronRight aria-hidden="true" />
-                </button>
-                <p className="listing-photo-count" aria-live="polite">{activeImage + 1} / {photos.length}</p>
-              </>
-            )}
-          </div>
-          {photos.length > 1 && (
-            <div className="listing-thumbnails" role="group" aria-label="Listing images">
-              {photos.map((image, index) => (
-                <button
-                  key={image + "-" + index}
-                  type="button"
-                  onClick={() => setActiveImage(index)}
-                  aria-label={"Show image " + (index + 1)}
-                  aria-pressed={index === activeImage}
-                >
-                  <PropertyPhoto src={image} alt="" decorative />
-                </button>
+      <div className={`listing-layout${listing.type === "rent" ? " listing-layout-rental" : ""}`}>
+        {listing.type === "rent" && (
+          <section aria-labelledby="rental-costs-title" className="card listing-rental-costs p-4 sm:p-5">
+            <h2 id="rental-costs-title" className="listing-cost-title">Rental costs and availability</h2>
+            <dl className="listing-cost-rows">
+              {[
+                [!listing.rentPeriod || listing.rentPeriod === "month" ? "Monthly rent" : `Rent ${period}`, price],
+                ["Deposit", listing.rentalDeposit],
+                ["Agent fee", listing.rentalAgentFee],
+              ].map(([label, value]) => (
+                <div key={label} className="listing-cost-row">
+                  <dt className="market-muted text-sm">{label}</dt>
+                  <dd className="font-semibold">{value == null ? "Not provided" : Number(value).toLocaleString("en-US", {
+                    style: "currency", currency, currencyDisplay: "code", maximumFractionDigits: 20,
+                  })}</dd>
+                </div>
               ))}
-            </div>
-          )}
-        </section>
-
+            </dl>
+            <p className="listing-availability market-muted text-sm" role="status">
+              {listing.listingStatus === "active" && listing.availabilityConfirmedAt
+                ? <>Availability last confirmed by the seller on <time dateTime={listing.availabilityConfirmedAt}>{formatDate(listing.availabilityConfirmedAt, undefined, { timeZone: "UTC" })}</time></>
+                : "Availability has not been confirmed."}
+            </p>
+            {isOwner && listing.listingStatus === "active" && (
+              <button type="button" className="btn-secondary mt-4" disabled={confirmingAvailability} onClick={confirmAvailability}>
+                {confirmingAvailability ? "Confirming…" : "Confirm still available"}
+              </button>
+            )}
+            {availabilityError && <p className="mt-2 text-sm text-red-700" role="alert">{availabilityError}</p>}
+          </section>
+        )}
         <aside className="listing-side">
           {!isOwner && <ContactCard listing={listing} poster={poster} className="listing-contact" />}
           {(canEdit || canDelete) && (

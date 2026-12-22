@@ -17,7 +17,7 @@ export function BrandMark({ size = "md", className = "" }) {
   return (
     <span className={`courtyard-mark ${markSizes[size] ?? markSizes.md} ${className}`} aria-hidden="true">
       <svg viewBox="0 0 32 32" fill="none" className="h-full w-full" aria-hidden="true">
-        <path d="M8 25V14a8 8 0 0 1 16 0v11M13 25v-8a3 3 0 0 1 6 0v8M6 25h20" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M4.5 27V15a11.5 11.5 0 0 1 23 0v12h-23ZM8.5 27v-9h4v-4h7v4h4v9M14 27v-5a2 2 0 0 1 4 0v5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
       </svg>
     </span>
   );
@@ -42,13 +42,14 @@ export function Logo({
       to={to}
       className={`inline-flex shrink-0 items-center gap-2 ${className}`}
       aria-label={`${BRAND.name} home`}
+      data-logo-tone={tone}
     >
       <BrandMark size={size} />
       {showText && (
         <span
           className={`courtyard-wordmark ${
             textSizes[size] ?? textSizes.md
-          } ${isLight ? "text-white" : "text-slate-900"} ${textClassName}`}
+          } ${isLight ? "text-white" : "text-[var(--courtyard-ink)]"} ${textClassName}`}
         >
           {BRAND.name}
         </span>

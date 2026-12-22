@@ -463,6 +463,13 @@ async function checkTenancyJourney(browser, options) {
           assert.equal(activeRentalStatus,"rented");
           return route.fulfill({json:{...home,_id:"000000000000000000000003",name:"Active courtyard rental",listingStatus:activeRentalStatus,sellerMayReactivate:activeRentalStatus==="rented"}});
         }
+        if (path === "/api/listing/"+id+"/public") {
+          return route.fulfill({json:{
+            listing:{...home,listingStatus:"active",availabilityConfirmedAt:confirmationDate,
+              rentalDeposit:2400,rentalAgentFee:200,images:[uploadedPhoto,uploadedPhoto,uploadedPhoto]},
+            poster:{username:"Sana Khan"},
+          }});
+        }
         if (path === "/api/listing/"+id) return route.fulfill({json:{...home,listingStatus:"pending",userRef:user._id}});
         if (path === "/api/listing/get") {
           const type = new URL(route.request().url()).searchParams.get("type");
@@ -482,6 +489,21 @@ async function checkTenancyJourney(browser, options) {
       });
       const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       const params = { searchTerm:"Peshawar",type:"rent",beds:"3",minPrice:"800",maxPrice:"1600",priceCurrency:"USD",sort:"price_asc" };
+      await page.goto(origin+"/");
+      await page.getByRole("heading",{name:"Find a place to call home"}).waitFor();
+      await page.locator(".market-card-collection").filter({hasText:"Courtyard home"}).waitFor();
+      assert.equal(await page.locator(".market-card-collection").filter({hasText:"Courtyard home"}).count(),1);
+      const logoMark = await page.getByRole("banner").locator(".courtyard-mark path").getAttribute("d");
+      assert.equal(await page.getByRole("contentinfo").locator(".courtyard-mark path").getAttribute("d"),logoMark);
+      const services = page.getByRole("region",{name:"Property services"});
+      for (const [title, category] of [["Plumbers","plumbing"],["Electricians","electrical"],["CCTV and alarms","cctv_alarms"]]) {
+        assert.equal(await services.getByRole("link",{name:new RegExp(title)}).getAttribute("href"),"/providers?category="+category);
+      }
+      await fits();
+      await page.getByRole("searchbox",{name:"Search properties"}).fill("Peshawar");
+      await page.getByRole("button",{name:"Find homes"}).click();
+      await page.waitForURL(url=>url.searchParams.get("type")==="rent"&&url.searchParams.get("searchTerm")==="Peshawar");
+
       await page.goto(origin+"/?"+new URLSearchParams(params));
       const confirmedCard = page.locator(".market-card-result").filter({hasText:"Courtyard home"});
       await confirmedCard.getByText("Availability last confirmed by seller", {exact:false}).waitFor();
@@ -491,6 +513,24 @@ async function checkTenancyJourney(browser, options) {
       await unconfirmedCard.getByText("Availability has not been confirmed.", {exact:true}).waitFor();
       assert.equal(await unconfirmedCard.locator("time").count(), 0);
       await fits();
+
+      await confirmedCard.getByRole("link",{name:"Courtyard home",exact:true}).last().click();
+      await page.getByRole("heading",{name:"Courtyard home",exact:true}).waitFor();
+      const gallery = page.getByRole("region",{name:"Property photos"});
+      await gallery.getByRole("button",{name:"Next photo"}).click();
+      await gallery.getByText("2 / 3",{exact:true}).waitFor();
+      const costs = page.getByRole("region",{name:"Rental costs and availability"});
+      await costs.getByText("Deposit",{exact:true}).waitFor();
+      await costs.getByText("Agent fee",{exact:true}).waitFor();
+      assert.equal(await costs.locator("time").getAttribute("datetime"),confirmationDate);
+      await page.getByRole("button",{name:"Send inquiry",exact:true}).click();
+      await page.getByRole("dialog").getByRole("heading",{name:"Send an inquiry"}).waitFor();
+      await page.getByRole("button",{name:"Close inquiry form"}).click();
+      assert.equal(await page.getByRole("banner").locator(".courtyard-mark path").getAttribute("d"),logoMark);
+      await fits();
+      await page.getByRole("link",{name:"Back to listings"}).click();
+      await page.waitForURL(url=>url.pathname==="/"&&Object.entries(params).every(([k,v])=>url.searchParams.get(k)===v));
+      console.log("PASS Courtyard homepage, rental search, and rental detail "+name);
 
       await page.goto(origin+"/?type=sale");
       const saleCard = page.locator(".market-card-result").filter({hasText:"Home for sale"});

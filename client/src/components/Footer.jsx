@@ -35,7 +35,7 @@ const linkGroups = [
 
 export function Footer() {
   return (
-    <footer className="mt-16 border-t border-slate-200 bg-white">
+    <footer className="site-footer mt-16 border-t border-slate-200 bg-white">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]">
         <div>
           <Logo />
@@ -97,7 +97,6 @@ export function Footer() {
             &copy; {new Date().getFullYear()} {BRAND.name}. All rights
             reserved.
           </p>
-          <p>Built with the MERN stack.</p>
         </div>
       </div>
     </footer>
