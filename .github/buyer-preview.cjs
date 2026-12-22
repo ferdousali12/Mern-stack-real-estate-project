@@ -3,6 +3,9 @@ const { chromium, webkit, devices } = require("playwright");
 const origin = "http://127.0.0.1:4173";
 const id = "000000000000000000000001";
 const home = { _id:id, name:"Courtyard home", address:"Peshawar", regularPrice:1200, currency:"USD", type:"rent", beds:3, baths:2, images:[] };
+const confirmationDate = "2026-12-19T12:00:00.000Z";
+const unconfirmedHome = {...home,_id:"000000000000000000000008",name:"Unconfirmed rental",listingStatus:"active"};
+const saleHome = {...home,_id:"000000000000000000000009",name:"Home for sale",type:"sale",listingStatus:"active"};
 const user = { _id:"000000000000000000000002", username:"Buyer", email:"buyer@example.test", role:"buyer", preferredCurrency:"EUR" };
 async function checkServiceJourney(browser, options) {
   const page = await browser.newPage(options);
@@ -461,7 +464,14 @@ async function checkTenancyJourney(browser, options) {
           return route.fulfill({json:{...home,_id:"000000000000000000000003",name:"Active courtyard rental",listingStatus:activeRentalStatus,sellerMayReactivate:activeRentalStatus==="rented"}});
         }
         if (path === "/api/listing/"+id) return route.fulfill({json:{...home,listingStatus:"pending",userRef:user._id}});
-        if (path === "/api/listing/get") return route.fulfill({json:{listings:[home],total:1}});
+        if (path === "/api/listing/get") {
+          const type = new URL(route.request().url()).searchParams.get("type");
+          const listings = type === "sale" ? [saleHome] : [
+            {...home,listingStatus:"active",availabilityConfirmedAt:confirmationDate},
+            unconfirmedHome,
+          ];
+          return route.fulfill({json:{listings,total:listings.length}});
+        }
         if (path === "/api/user/saved-searches" && method==="POST") {
           savedSearches=[{_id:id,...route.request().postDataJSON()}];
           return route.fulfill({status:201,json:savedSearches[0]});
@@ -472,6 +482,22 @@ async function checkTenancyJourney(browser, options) {
       });
       const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       const params = { searchTerm:"Peshawar",type:"rent",beds:"3",minPrice:"800",maxPrice:"1600",priceCurrency:"USD",sort:"price_asc" };
+      await page.goto(origin+"/?"+new URLSearchParams(params));
+      const confirmedCard = page.locator(".market-card-result").filter({hasText:"Courtyard home"});
+      await confirmedCard.getByText("Availability last confirmed by seller", {exact:false}).waitFor();
+      assert.equal(await confirmedCard.locator("time").getAttribute("datetime"), confirmationDate);
+      assert.match(await confirmedCard.locator("time").innerText(), /Dec 19, 2026/);
+      const unconfirmedCard = page.locator(".market-card-result").filter({hasText:"Unconfirmed rental"});
+      await unconfirmedCard.getByText("Availability has not been confirmed.", {exact:true}).waitFor();
+      assert.equal(await unconfirmedCard.locator("time").count(), 0);
+      await fits();
+
+      await page.goto(origin+"/?type=sale");
+      const saleCard = page.locator(".market-card-result").filter({hasText:"Home for sale"});
+      await saleCard.waitFor();
+      assert.equal(await saleCard.getByText(/Availability/).count(), 0);
+      await fits();
+
       await page.goto(origin+"/?"+new URLSearchParams(params));
       await page.getByRole("link",{name:"Sign in to save search"}).press("Enter");
       await page.reload();

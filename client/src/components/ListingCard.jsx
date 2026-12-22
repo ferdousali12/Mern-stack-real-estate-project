@@ -13,6 +13,7 @@ import { PropertyPhoto } from "./PropertyPhoto.jsx";
 import {
   formatArea,
   formatConvertedMoney,
+  formatDate,
   formatMoney,
   PROPERTY_KIND_LABELS,
   RENT_PERIOD_LABELS,
@@ -58,6 +59,8 @@ export function ListingCard({ listing, actions, variant, returnTo, fromMyListing
   if (variant) {
     const originalPrice = formatMoney(price, listing.currency);
     const displayPrice = formatConvertedMoney(price, listing.currency, displayCurrency, rates);
+    const showAvailability = variant === "result" && listing.type === "rent";
+    const confirmedAt = listing.listingStatus === "active" && listing.availabilityConfirmedAt;
     const href = "/listing/" + listing._id;
     const state = fromMyListings ? { fromMyListings } : returnTo ? { fromSearch: returnTo } : undefined;
 
@@ -85,6 +88,20 @@ export function ListingCard({ listing, actions, variant, returnTo, fromMyListing
             <span>{listing.baths} baths</span>
             {listing.areaSqm ? <span>{formatArea(listing.areaSqm, "sqft")}</span> : null}
           </div>
+          {showAvailability && (
+            <p className="market-muted mt-2 border-t border-[var(--courtyard-border)] pt-2 text-xs leading-relaxed">
+              {confirmedAt ? (
+                <>
+                  Availability last confirmed by seller{" "}
+                  <time dateTime={confirmedAt} className="whitespace-nowrap font-semibold">
+                    {formatDate(confirmedAt, undefined, { timeZone: "UTC" })}
+                  </time>
+                </>
+              ) : (
+                "Availability has not been confirmed."
+              )}
+            </p>
+          )}
           {actions && <div className="mt-3 border-t border-[var(--courtyard-border)] pt-3">{actions}</div>}
         </div>
       </article>
