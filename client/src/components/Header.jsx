@@ -465,35 +465,33 @@ export const Header = () => {
               </Link>
             </>
           )}
-          {isMarketplace && (
-            <details
-              ref={mobileMenuRef}
-              className="market-header-menu"
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.currentTarget.open = false;
-                  event.currentTarget.querySelector("summary")?.focus();
-                }
-              }}
-            >
-              <summary>Menu</summary>
-              <nav aria-label="Marketplace menu">
-                {!isHome && (
-                  <button type="button" onClick={() => { closeMenus(); setSearchOpen(true); }}>
-                    Search properties
-                  </button>
-                )}
-                <Link to="/providers" onClick={closeMenus}>Services</Link>
-                <button type="button" onClick={() => { closeMenus(); openPreferences(); }}>Preferences</button>
-                {!user && (
-                  <>
-                    <Link to={signInTo} onClick={closeMenus}>Sign in</Link>
-                    <Link to="/sign-up" onClick={closeMenus}>Create account</Link>
-                  </>
-                )}
-              </nav>
-            </details>
-          )}
+          <details
+            ref={mobileMenuRef}
+            className="market-header-menu"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+              }
+            }}
+          >
+            <summary>Menu</summary>
+            <nav aria-label="Marketplace menu">
+              {!isHome && (
+                <button type="button" onClick={() => { closeMenus(); setSearchOpen(true); }}>
+                  Search properties
+                </button>
+              )}
+              <Link to="/providers" onClick={closeMenus}>Services</Link>
+              <button type="button" onClick={() => { closeMenus(); openPreferences(); }}>Preferences</button>
+              {!user && (
+                <>
+                  <Link to={signInTo} onClick={closeMenus}>Sign in</Link>
+                  <Link to="/sign-up" onClick={closeMenus}>Create account</Link>
+                </>
+              )}
+            </nav>
+          </details>
         </div>
       </div>
 

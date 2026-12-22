@@ -487,7 +487,16 @@ async function checkTenancyJourney(browser, options) {
         if (path === "/api/user/saved-searches/"+id && method==="DELETE") {savedSearches=[];return route.fulfill({status:204});}
         return route.fulfill({json:{db:true,rates:{USD:1,EUR:0.9},countries:[],companies:[]}});
       });
-      const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const fits = async () => {
+        const overflow = await page.evaluate(() => {
+          if (document.documentElement.scrollWidth <= innerWidth) return [];
+          return [...document.querySelectorAll("body *")].filter(element => {
+            const bounds = element.getBoundingClientRect();
+            return bounds.right > innerWidth + 1;
+          }).slice(0,8).map(element => element.tagName + "." + element.getAttribute("class"));
+        });
+        assert.deepEqual(overflow,[],`Horizontal overflow at ${page.url()}`);
+      };
       const params = { searchTerm:"Peshawar",type:"rent",beds:"3",minPrice:"800",maxPrice:"1600",priceCurrency:"USD",sort:"price_asc" };
       await page.goto(origin+"/");
       await page.getByRole("heading",{name:"Find a place to call home"}).waitFor();

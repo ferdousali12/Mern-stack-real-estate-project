@@ -585,14 +585,14 @@ body:has(.marketplace),
 }
 
 @media (max-width: 767px) {
-  .marketplace-header .market-header-service,
-  .marketplace-header .market-header-search,
-  .marketplace-header .market-header-prefs,
-  .marketplace-header .market-header-join {
+  .market-header-service,
+  .market-header-search,
+  .market-header-prefs,
+  .market-header-join {
     display: none;
   }
 
-  .marketplace-header .market-header-preferences {
+  .market-header-preferences {
     position: fixed;
     top: 3.75rem;
     right: 1rem;
