@@ -680,7 +680,7 @@ async function checkTenancyJourney(browser, options) {
       await page.getByRole("heading",{name:"Create a listing",exact:true}).waitFor();
       const formNav = page.getByRole("navigation",{name:"Listing form sections"});
       await formNav.getByRole("link",{name:"Photos",exact:true}).click();
-      await page.waitForURL(url=>url.hash==="#listing-photos");
+      await page.waitForFunction(() => document.activeElement?.id === "listing-photos");
       await fits();
       const title = page.locator("#name");
       const description = page.locator("#description");
@@ -729,7 +729,7 @@ async function checkTenancyJourney(browser, options) {
       await page.getByRole("button",{name:"Try again",exact:true}).click();
       await page.getByRole("heading",{name:"Update listing",exact:true}).waitFor();
       await formNav.getByRole("link",{name:"Pricing and availability",exact:true}).click();
-      await page.waitForURL(url=>url.hash==="#listing-pricing");
+      await page.waitForFunction(() => document.activeElement?.id === "listing-pricing");
       const save = page.getByRole("button",{name:"Save changes",exact:true});
       await price.fill("");
       await save.click();

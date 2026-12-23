@@ -582,7 +582,21 @@ function ListingForm({ id }) {
         <form ref={formRef} className="listing-editor-layout mt-5" onSubmit={handleSubmit} noValidate>
           <nav className="listing-editor-nav card" aria-label="Listing form sections">
             {FORM_SECTIONS.map(([target, label]) => (
-              <a key={target} href={`#${target}`}>{label}</a>
+              <a
+                key={target}
+                href={`#${target}`}
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  const section = document.getElementById(target);
+                  if (!section) return;
+                  event.preventDefault();
+                  section.tabIndex = -1;
+                  section.focus({ preventScroll: true });
+                  section.scrollIntoView({ block: "start" });
+                }}
+              >
+                {label}
+              </a>
             ))}
           </nav>
           <fieldset disabled={saving} className="min-w-0 space-y-5">
