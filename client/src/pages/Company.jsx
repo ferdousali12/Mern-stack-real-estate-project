@@ -206,12 +206,12 @@ export function Company() {
     );
 
     return (
-      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:py-10">
+      <div className="marketplace workspace-page mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:py-10">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-brand-700">
           <FaBuilding aria-hidden="true" />
           Company onboarding
         </span>
-        <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-slate-900">
+        <h1 className="buyer-title mt-1">
           Set up your agency
         </h1>
         <p className="mt-1 text-sm text-slate-500">
@@ -253,9 +253,9 @@ export function Company() {
   const invites = company.invites || [];
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:py-10">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-4">
+    <div className="marketplace workspace-page mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:py-10">
+      <div className="workspace-header flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-4">
           <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl bg-brand-50 text-brand-700">
             {company.logo ? (
               <img src={company.logo} alt="" className="h-full w-full object-cover" />
@@ -263,8 +263,8 @@ export function Company() {
               <FaBuilding className="text-2xl" aria-hidden="true" />
             )}
           </div>
-          <div>
-            <h1 className="font-display text-3xl font-extrabold tracking-tight text-slate-900">
+          <div className="min-w-0">
+            <h1 className="buyer-title break-words">
               {company.name}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
@@ -281,12 +281,12 @@ export function Company() {
             </span>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link to="/inbox" className="btn-secondary px-3 py-2 text-sm">
+        <div className="workspace-actions">
+          <Link to="/inbox" className="btn-primary px-3 py-2 text-sm">
             <FaInbox aria-hidden="true" />
             Shared inbox
           </Link>
-          {company.slug && (
+          {company.approvalStatus === "approved" && company.slug && (
             <Link
               to={`/company/${company.slug}`}
               className="btn-secondary px-3 py-2 text-sm"
@@ -317,11 +317,17 @@ export function Company() {
         </p>
       )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+      <nav className="workspace-sections mt-4" aria-label="Agency sections">
+        <a href="#agency-profile">Company profile</a>
+        <a href="#agency-team">Team</a>
+        {isManager && <a href="#agency-invitations">Invitations</a>}
+      </nav>
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div className="space-y-6">
-          <section className="card p-5">
+          <section id="agency-profile" aria-labelledby="agency-profile-title" className="card scroll-mt-24 p-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-bold text-slate-900">
+              <h2 id="agency-profile-title" className="workspace-section-title">
                 Company profile
               </h2>
               {!isManager && (
@@ -351,8 +357,8 @@ export function Company() {
           </section>
 
           {isManager && (
-            <section className="card p-5">
-              <h2 className="font-display text-lg font-bold text-slate-900">
+            <section id="agency-invitations" aria-labelledby="agency-invitations-title" className="card scroll-mt-24 p-5">
+              <h2 id="agency-invitations-title" className="workspace-section-title">
                 Invite an agent
               </h2>
               <p className="mt-1 text-sm text-slate-500">
@@ -450,9 +456,9 @@ export function Company() {
           )}
         </div>
 
-        <section className="card p-5">
+        <section id="agency-team" aria-labelledby="agency-team-title" className="card scroll-mt-24 p-5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-bold text-slate-900">
+            <h2 id="agency-team-title" className="workspace-section-title">
               <FaUsers className="mr-1.5 inline text-slate-400" aria-hidden="true" />
               Team ({company.members?.length || 0})
             </h2>

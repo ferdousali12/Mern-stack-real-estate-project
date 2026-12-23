@@ -386,35 +386,32 @@ export function Dashboard() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
-      <section className="relative overflow-hidden rounded-3xl bg-slate-950 px-6 py-8 text-white sm:px-10 sm:py-10">
-        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-          <div className="absolute -right-16 -top-20 h-64 w-64 rounded-full bg-brand-500/25 blur-3xl" />
-          <div className="absolute -bottom-24 left-10 h-56 w-56 rounded-full bg-teal-400/15 blur-3xl" />
-        </div>
-        <div className="relative flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-brand-300">
-              {S.welcomeBack}
-            </p>
-            <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
-              {user?.username || "there"}
-            </h1>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <RoleBadge role={role} />
-              <span className="text-xs text-slate-400">
-                {roleLabel(role)} workspace
-              </span>
-            </div>
-          </div>
-          {seller?.companyName && (
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-brand-200">
-              <FaBuilding aria-hidden="true" />
-              {seller.companyName}
+    <div className="marketplace workspace-page mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+      <section className="workspace-header flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="market-muted text-sm font-medium">
+            {S.welcomeBack}
+          </p>
+          <h1 className="buyer-title mt-1 break-words">
+            {user?.username || "there"}
+          </h1>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <RoleBadge role={role} />
+            <span className="market-muted text-xs">
+              {roleLabel(role)} workspace
             </span>
-          )}
-          <Link to="/tenancies" className="btn-secondary">Tenancies</Link>
+          </div>
         </div>
+        {seller?.companyName && (
+          <span className="inline-flex items-center gap-2 rounded-full bg-[var(--courtyard-paper)] px-3 py-1.5 text-xs font-semibold">
+            <FaBuilding aria-hidden="true" />
+            {seller.companyName}
+          </span>
+        )}
+        <nav className="workspace-actions" aria-label="Workspace shortcuts">
+          {showCompany && <Link to="/company" className="btn-secondary">Agency workspace</Link>}
+          <Link to="/tenancies" className="btn-secondary">Tenancies</Link>
+        </nav>
       </section>
 
       {error && (
@@ -424,6 +421,61 @@ export function Dashboard() {
         >
           {error}
         </p>
+      )}
+
+      {seller && (
+        <section aria-labelledby="seller-workspace-title" className="workspace-seller mt-6 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-stone)] p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="seller-workspace-title" className="market-section-title">Seller dashboard</h2>
+            <Link to="/create-listing" className="btn-primary"><FaPlusCircle aria-hidden="true" /> New listing</Link>
+          </div>
+          <div className="workspace-metrics mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatCard
+              icon={FaHome}
+              label="Live listings"
+              value={seller.listings.active}
+              to={myListingsPath("active")}
+            />
+            <StatCard
+              icon={FaClipboardList}
+              label="Pending review"
+              value={seller.listings.pending}
+              to={myListingsPath("pending")}
+              tone="amber"
+            />
+            <StatCard
+              icon={FaEye}
+              label={S.phoneReveals}
+              value={seller.listings.phoneReveals}
+              tone="blue"
+            />
+            <StatCard
+              icon={FaInbox}
+              label={S.unreadInquiries}
+              value={seller.unreadInquiries}
+              to="/inbox"
+              tone={seller.unreadInquiries > 0 ? "red" : "slate"}
+            />
+          </div>
+
+          <section className="card mt-6 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="workspace-section-title">
+                {S.recentListings}
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                <Link to={myListingsPath()} className="btn-secondary px-3 py-2 text-sm">
+                  Manage listings
+                </Link>
+                <Link to="/inbox" className="btn-secondary px-3 py-2 text-sm">
+                  <FaInbox aria-hidden="true" />
+                  {S.viewInbox}
+                </Link>
+              </div>
+            </div>
+            <RecentListings listings={seller.recentListings} manage />
+          </section>
+        </section>
       )}
 
       {!onboarding.dismissed && (
@@ -472,61 +524,6 @@ export function Dashboard() {
             </QuickLink>
           </div>
         </>
-      )}
-
-      {seller && (
-        <section aria-labelledby="seller-workspace-title" className="marketplace mt-6 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-stone)] p-4 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="seller-workspace-title" className="market-section-title">Seller dashboard</h2>
-            <Link to="/create-listing" className="btn-primary"><FaPlusCircle aria-hidden="true" /> New listing</Link>
-          </div>
-          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard
-              icon={FaHome}
-              label="Live listings"
-              value={seller.listings.active}
-              to={myListingsPath("active")}
-            />
-            <StatCard
-              icon={FaClipboardList}
-              label="Pending review"
-              value={seller.listings.pending}
-              to={myListingsPath("pending")}
-              tone="amber"
-            />
-            <StatCard
-              icon={FaEye}
-              label={S.phoneReveals}
-              value={seller.listings.phoneReveals}
-              tone="blue"
-            />
-            <StatCard
-              icon={FaInbox}
-              label={S.unreadInquiries}
-              value={seller.unreadInquiries}
-              to="/inbox"
-              tone={seller.unreadInquiries > 0 ? "red" : "slate"}
-            />
-          </div>
-
-          <section className="card mt-6 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-bold text-slate-900">
-                {S.recentListings}
-              </h2>
-              <div className="flex flex-wrap gap-2">
-                <Link to={myListingsPath()} className="btn-secondary px-3 py-2 text-sm">
-                  Manage listings
-                </Link>
-                <Link to="/inbox" className="btn-secondary px-3 py-2 text-sm">
-                  <FaInbox aria-hidden="true" />
-                  {S.viewInbox}
-                </Link>
-              </div>
-            </div>
-            <RecentListings listings={seller.recentListings} manage />
-          </section>
-        </section>
       )}
 
       {showCompany && (

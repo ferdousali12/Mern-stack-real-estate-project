@@ -375,7 +375,7 @@ async function checkTenancyJourney(browser, options) {
       page.on("pageerror", error => console.log("PAGE ERROR",error.stack));
       page.on("console", message => { if(message.type()==="error") console.log("BROWSER ERROR",message.text()); });
       let account = user;
-      const teammate = {_id:"000000000000000000000006",username:"Sana",memberRole:"member"};
+      const teammate = {_id:"000000000000000000000006",username:"Sana",email:"sana@example.test",memberRole:"agent"};
       const inquiry = {_id:"000000000000000000000005",name:"Buyer inquiry",message:"Is this home still available?",phone:"+923001234567",email:"inquiry@example.test",status:"new",createdAt:"2026-12-18T08:00:00Z",listingRef:home};
       let inboxManager = true;
       let assignedTo = null;
@@ -396,7 +396,7 @@ async function checkTenancyJourney(browser, options) {
       await page.route("**/api/**", async route => {
         const path = new URL(route.request().url()).pathname;
         const method = route.request().method();
-        if (path === "/api/company/me") return route.fulfill({json:{isManager:inboxManager,members:[teammate]}});
+        if (path === "/api/company/me") return route.fulfill({json:{name:"Courtyard Realty",city:"Peshawar",country:"PK",slug:"courtyard-realty",approvalStatus:"approved",isManager:inboxManager,members:[teammate]}});
         if (path === "/api/inquiry") {
           const search = new URL(route.request().url()).searchParams.get("search");
           return route.fulfill({json:{inquiries:search && !inquiry.name.toLowerCase().includes(search.toLowerCase()) ? [] : [{...inquiry,assignedTo}]}});
@@ -626,6 +626,9 @@ async function checkTenancyJourney(browser, options) {
       for (const role of ["agent","company"]) {
         account = {...user,role};
         await page.goto(origin+"/dashboard");
+        if (role === "company") {
+          await page.getByRole("navigation",{name:"Workspace shortcuts"}).getByRole("link",{name:"Agency workspace"}).waitFor();
+        }
         await workspace.getByRole("link",{name:/Live listings/}).press("Enter");
         await listings.getByText("Active courtyard rental",{exact:true}).waitFor();
         await listings.getByRole("button",{name:"Mark rented",exact:true}).waitFor();
@@ -638,7 +641,16 @@ async function checkTenancyJourney(browser, options) {
       await listings.getByRole("article").getByText("Rented",{exact:true}).waitFor();
       await listings.getByRole("button",{name:"Reactivate",exact:true}).waitFor();
       console.log("PASS seller workspaces "+name);
-      await page.goto(origin+"/inbox");
+      await page.goto(origin+"/company");
+      await page.getByRole("heading",{name:"Courtyard Realty"}).waitFor();
+      const agencyNav = page.getByRole("navigation",{name:"Agency sections"});
+      await agencyNav.getByRole("link",{name:"Invitations"}).click();
+      await page.waitForURL(url=>url.hash==="#agency-invitations");
+      await page.getByRole("region",{name:"Invite an agent"}).getByLabel("Agent email").waitFor();
+      await page.getByRole("region",{name:"Team (1)"}).getByText("Sana",{exact:true}).waitFor();
+      await fits();
+      await page.getByRole("link",{name:"Shared inbox"}).click();
+      await page.waitForURL(origin+"/inbox");
       const searchInbox=page.getByRole("searchbox",{name:"Search inquiries"});
       await searchInbox.fill("absent");
       await page.getByText("No inquiries match these filters.",{exact:true}).waitFor();
@@ -657,7 +669,12 @@ async function checkTenancyJourney(browser, options) {
       await page.getByRole("button",{name:/Buyer inquiry/}).press("Enter");
       await detail.getByText(/Assigned to Sana/).waitFor();
       assert.equal(await detail.getByLabel("Assign inquiry").count(),0);
-      console.log("PASS buyer, owner, and inbox "+name);
+      await page.goto(origin+"/company");
+      await page.getByRole("region",{name:"Company profile"}).getByText("Read-only").waitFor();
+      assert.equal(await page.getByRole("button",{name:"Save company"}).count(),0);
+      assert.equal(await page.getByRole("region",{name:"Invite an agent"}).count(),0);
+      await fits();
+      console.log("PASS buyer, seller, agency workspace, and inbox "+name);
 
       await page.goto(origin+"/create-listing");
       await page.getByRole("heading",{name:"Create a listing",exact:true}).waitFor();
