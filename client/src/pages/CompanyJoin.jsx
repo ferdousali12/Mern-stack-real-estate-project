@@ -59,7 +59,7 @@ export function CompanyJoin() {
   }, [authLoading, user, token, setUser]);
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-16 sm:px-6">
+    <div className="marketplace courtyard-invitation mx-auto max-w-xl px-4 py-16 sm:px-6">
       <div className="card p-6 text-center sm:p-8">
         <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-700">
           {status === "joined" ? (
@@ -71,10 +71,10 @@ export function CompanyJoin() {
 
         {!token ? (
           <>
-            <h1 className="mt-4 font-display text-2xl font-extrabold text-slate-900">
+            <h1 className="buyer-title mt-4">
               Invitation link missing
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 market-muted text-sm">
               Ask your company owner for a fresh invitation link.
             </p>
             <Link to="/dashboard" className="btn-primary mt-5">
@@ -83,10 +83,10 @@ export function CompanyJoin() {
           </>
         ) : status === "joined" ? (
           <>
-            <h1 className="mt-4 font-display text-2xl font-extrabold text-slate-900">
+            <h1 className="buyer-title mt-4">
               You joined {company?.name || "the company"}
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 market-muted text-sm">
               You can now see the shared inbox and add listings for the agency.
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
@@ -101,7 +101,7 @@ export function CompanyJoin() {
           </>
         ) : error ? (
           <>
-            <h1 className="mt-4 font-display text-2xl font-extrabold text-slate-900">
+            <h1 className="buyer-title mt-4">
               Could not join
             </h1>
             <p className="mt-1 text-sm text-red-600" role="alert">
@@ -121,10 +121,10 @@ export function CompanyJoin() {
           </>
         ) : (
           <>
-            <h1 className="mt-4 font-display text-2xl font-extrabold text-slate-900">
+            <h1 className="buyer-title mt-4">
               Joining your company…
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 market-muted text-sm">
               Validating your invitation. This only takes a moment.
             </p>
             <div className="mt-5 skeleton h-10 w-48 mx-auto rounded-xl" />

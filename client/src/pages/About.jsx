@@ -34,25 +34,15 @@ const values = [
 
 export const About = () => {
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:py-14">
-      <section className="relative overflow-hidden rounded-3xl bg-slate-950 px-6 py-12 text-white shadow-xl sm:px-10 sm:py-16 lg:px-14">
-        <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-          <div className="absolute -left-24 -top-24 h-72 w-72 rounded-full bg-brand-500/30 blur-3xl" />
-          <div className="absolute -bottom-32 right-0 h-96 w-96 rounded-full bg-teal-400/20 blur-3xl" />
-        </div>
-        <div className="relative max-w-2xl">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-brand-100">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand-400" />
-            About {BRAND.name}
-          </span>
-          <h1 className="mt-5 font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+    <div className="marketplace courtyard-about mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:py-14">
+      <section className="workspace-header courtyard-about-hero">
+        <div className="max-w-2xl">
+          <p className="market-muted text-sm font-semibold">About {BRAND.name}</p>
+          <h1 className="buyer-title mt-3">
             A simpler way to find, list, and compare property.
           </h1>
-          <p className="mt-4 text-sm leading-relaxed text-slate-300 sm:text-base">
-            {BRAND.name} is a full-stack real-estate marketplace. Buyers can
-            explore rentals and homes for sale, owners can publish rentals,
-            agents can manage rentals and sales, and admins can keep accounts
-            and roles in order.
+          <p className="mt-4 text-sm leading-relaxed market-muted sm:text-base">
+            Find a home to rent or buy, list a property, or connect with a local service provider.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link to="/" className="btn-primary">
@@ -61,7 +51,7 @@ export const About = () => {
             </Link>
             <Link
               to="/sign-up"
-              className="btn inline-flex border border-white/20 bg-white/10 text-white hover:bg-white/15"
+              className="btn-secondary"
             >
               Create an account
             </Link>

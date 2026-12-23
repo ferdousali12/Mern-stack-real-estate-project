@@ -164,6 +164,7 @@ async function checkServiceJourney(browser, options) {
 
     role = "provider";
     await page.goto(origin+"/provider/jobs");
+    await page.getByRole("navigation",{name:"Provider work sections"}).getByRole("link",{name:"Assigned work"}).waitFor();
     await page.getByRole("link",{name:"service profile",exact:true}).waitFor();
     approved = true;
     await page.reload();
@@ -306,6 +307,7 @@ async function checkTenancyJourney(browser, options) {
     });
     const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.goto(origin+"/tenancies");
+    await page.getByRole("navigation",{name:"Tenancy sections"}).getByRole("link",{name:"Properties you rent",exact:true}).waitFor();
     await page.getByRole("button",{name:"New tenancy",exact:true}).press("Enter");
     await page.getByLabel("Rental property").selectOption(id);
     await page.getByLabel("Tenant account email",{exact:false}).fill("tenant@example.test");
@@ -396,6 +398,9 @@ async function checkTenancyJourney(browser, options) {
       await page.route("**/api/**", async route => {
         const path = new URL(route.request().url()).pathname;
         const method = route.request().method();
+        if (path === "/api/company/courtyard-realty") return route.fulfill({json:{name:"Courtyard Realty",city:"Peshawar",country:"PK",description:"Local rental agency",listings:[]}});
+        if (path === "/api/admin/users") return route.fulfill({json:[]});
+        if (path === "/api/admin/reports") return route.fulfill({json:{reports:[],total:0}});
         if (path === "/api/company/me") return route.fulfill({json:{name:"Courtyard Realty",city:"Peshawar",country:"PK",slug:"courtyard-realty",approvalStatus:"approved",isManager:inboxManager,members:[teammate]}});
         if (path === "/api/inquiry") {
           const search = new URL(route.request().url()).searchParams.get("search");
@@ -759,6 +764,24 @@ async function checkTenancyJourney(browser, options) {
       assert.equal(await rentalCosts.locator("time").getAttribute("datetime"),"2026-12-19T12:00:00.000Z");
       await fits();
       console.log("PASS listing form validation, photo recovery, and save status "+name);
+      for (const [route,heading] of [
+        ["/company/join","Invitation link missing"],
+        ["/company/courtyard-realty","Courtyard Realty"],
+        ["/about","A simpler way to find, list, and compare property."],
+        ["/missing-courtyard-page","Page not found"],
+      ]) {
+        await page.goto(origin+route);
+        await page.getByRole("heading",{name:heading,exact:true}).waitFor();
+        await fits();
+      }
+      account = {...user,role:"admin"};
+      await page.goto(origin+"/admin");
+      await page.getByRole("heading",{name:"Admin dashboard",exact:true}).waitFor();
+      const queues = page.getByRole("group",{name:"Moderation queues"});
+      assert.equal(await queues.getByRole("button",{name:"Listings"}).getAttribute("aria-pressed"),"true");
+      await queues.getByRole("button",{name:"Reports"}).click();
+      assert.equal(await queues.getByRole("button",{name:"Reports"}).getAttribute("aria-pressed"),"true");
+      await fits();
       await checkServiceJourney(browser, options);
       console.log("PASS customer and provider service journeys "+name);
       await checkTenancyJourney(browser, options);

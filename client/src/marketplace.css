@@ -1093,3 +1093,22 @@ body:has(.market-browse, .listing-page) .site-footer a:hover {
     flex-direction: column;
   }
 }
+
+
+.courtyard-public-agency .workspace-header,
+.courtyard-services article > .workspace-header {
+  border: 0;
+  border-bottom: 1px solid var(--courtyard-border);
+  border-radius: 0;
+}
+
+.courtyard-tenancy-terms > div {
+  min-width: 0;
+  border-radius: 6px;
+  background: var(--courtyard-paper);
+  padding: .65rem .75rem;
+}
+
+.courtyard-admin-queues button { min-height: 44px; }
+.courtyard-about-hero { padding-block: clamp(2rem, 6vw, 4.5rem); }
+.courtyard-not-found { min-height: min(60vh, 29rem); }

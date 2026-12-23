@@ -85,8 +85,8 @@ export function ProviderDirectory() {
   };
 
   return (
-    <div className="marketplace mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="marketplace courtyard-services mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+      <div className="workspace-header flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="market-section-title">Service providers</h1>
           <p className="mt-2 text-sm text-slate-600">Find approved providers for work around your property.</p>
@@ -159,21 +159,25 @@ export function PublicProvider() {
   const provider = result?.data;
 
   return (
-    <div className="marketplace mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:py-10">
+    <div className="marketplace courtyard-services mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:py-10">
       <Link className="text-sm font-semibold text-brand-700 hover:underline" to="/providers">All service providers</Link>
       {!result && <p className="mt-5 text-sm text-slate-500" role="status">Loading provider…</p>}
       {result?.error && <p className="card mt-5 p-5 text-sm text-slate-700" role="alert">{result.error}</p>}
       {provider && (
-        <article className="card mt-5 p-5 sm:p-7">
-          <h1 className="market-section-title break-words">{provider.businessName}</h1>
-          {provider.ratingCount > 0 && (
-            <p className="mt-2 text-sm font-semibold text-brand-700">
-              {provider.ratingAvg.toFixed(1)} out of 5 · {provider.ratingCount} {provider.ratingCount === 1 ? "review" : "reviews"}
-            </p>
-          )}
-          <ProviderSummary provider={provider} />
-          {provider.bio && <p className="mt-5 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">{provider.bio}</p>}
-          {provider.phone && <a className="btn-primary mt-5" href={`tel:${provider.phone}`}>Call {provider.phone}</a>}
+        <article className="card mt-5 overflow-hidden">
+          <header className="workspace-header">
+            <h1 className="market-section-title break-words">{provider.businessName}</h1>
+            {provider.ratingCount > 0 && (
+              <p className="mt-2 text-sm font-semibold text-brand-700">
+                {provider.ratingAvg.toFixed(1)} out of 5 · {provider.ratingCount} {provider.ratingCount === 1 ? "review" : "reviews"}
+              </p>
+            )}
+          </header>
+          <div className="p-5 sm:p-7">
+            <ProviderSummary provider={provider} />
+            {provider.bio && <p className="mt-5 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">{provider.bio}</p>}
+            {provider.phone && <a className="btn-primary mt-5" href={`tel:${provider.phone}`}>Call {provider.phone}</a>}
+          </div>
         </article>
       )}
     </div>

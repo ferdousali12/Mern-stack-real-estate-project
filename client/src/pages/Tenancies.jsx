@@ -114,7 +114,7 @@ function TenancyList({ resource, id, title, description, empty }) {
   const tenancies = resource.data?.tenancies;
   return (
     <section aria-labelledby={id} className="mt-6">
-      <h2 id={id} className="market-section-title">{title}</h2>
+      <h2 id={id} className="market-section-title scroll-mt-24">{title}</h2>
       <p className="market-muted mt-2 text-sm">{description}</p>
       <ListState resource={resource} />
       {tenancies?.length === 0 && <p className="mt-2 text-sm market-muted">{empty}</p>}
@@ -153,8 +153,8 @@ export function Tenancies() {
   const owned = useServiceData(api + "/owned");
   const mine = useServiceData(api + "/mine");
   return (
-    <div className="marketplace mx-auto max-w-5xl px-4 py-8 sm:px-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-stone)] p-4 sm:p-6">
+    <div className="marketplace workspace-page courtyard-tenancies mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <header className="flex flex-wrap items-center justify-between gap-4 workspace-header">
         <div>
           <h1 className="market-section-title">Tenancies</h1>
           <p className="market-muted mt-2 text-sm">Find rent terms and privately shared documents for each property.</p>
@@ -163,6 +163,10 @@ export function Tenancies() {
           {creating ? "Close tenancy form" : "New tenancy"}
         </button>}
       </header>
+      <nav className="workspace-sections mt-4" aria-label="Tenancy sections">
+        {(landlordRole(user) || owned.data?.tenancies.length > 0) && <a href="#managed-tenancies">Properties you rent out</a>}
+        <a href="#rented-tenancies">Properties you rent</a>
+      </nav>
       {creating && <CreateTenancy onSaved={(saved) => navigate(`/tenancies/${saved._id}`, { state: { createdTenancyId: saved._id } })} />}
       {(landlordRole(user) || owned.data?.tenancies.length > 0) && (
         <TenancyList resource={owned} id="managed-tenancies" title="Properties you rent out"
@@ -267,7 +271,7 @@ export function TenancyDetail() {
     resource.reload();
   };
   return (
-    <div className="marketplace mx-auto max-w-4xl px-4 py-8 sm:px-6">
+    <div className="marketplace workspace-page courtyard-tenancies mx-auto max-w-4xl px-4 py-8 sm:px-6">
       <Link to="/tenancies" className="listing-back">Back to tenancies</Link>
       {(notice || state?.createdTenancyId === id) && (
         <p className="mt-3 rounded-lg bg-emerald-100 p-3 text-sm text-emerald-950" role="status">
@@ -276,13 +280,13 @@ export function TenancyDetail() {
       )}
       <ListState resource={resource} />
       {tenancy && <>
-        <section className="mt-4 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-stone)] p-4 sm:p-6">
+        <section className="mt-4 workspace-header">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="market-section-title min-w-0 break-words">{propertyName(tenancy)}</h1>
             <TenancyStatus status={tenancy.status} />
           </div>
           {tenancy.listingRef?.address && <p className="mt-2 text-sm market-muted">{tenancy.listingRef.address}</p>}
-          <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+          <dl className="courtyard-tenancy-terms mt-4 grid gap-3 text-sm sm:grid-cols-2">
             {[
               ["Unit", tenancy.unitLabel],
               ["Landlord", tenancy.ownerRef?.username],
