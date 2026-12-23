@@ -112,17 +112,12 @@ export function ProviderJobs() {
     <div className="marketplace workspace-page courtyard-services mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       <header className="workspace-header">
         <h1 className="market-section-title">Provider jobs</h1>
-        <nav aria-label="Provider work sections" className="mt-4 flex flex-wrap gap-2">
+        <nav aria-label="Provider work sections" className="workspace-actions mt-4">
           <a className="btn-secondary" href="#assigned-work">Assigned work</a>
           <a className="btn-secondary" href="#available-requests">Available requests</a>
           <a className="btn-secondary" href="#my-quotes">My quotes</a>
         </nav>
       </header>
-      <nav className="workspace-sections mt-4" aria-label="Provider work sections">
-          <a href="#assigned-work-title">Assigned work</a>
-          <a href="#available-requests-title">Available requests</a>
-          <a href="#my-quotes-title">My quotes</a>
-        </nav>
       {notice && <p className="text-sm text-brand-700" role="status">{notice}</p>}
       {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
       <section id="assigned-work" aria-labelledby="assigned-work-title" className="scroll-mt-24">
