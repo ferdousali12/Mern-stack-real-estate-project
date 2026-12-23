@@ -190,8 +190,8 @@ export function Inbox() {
   );
 
   return (
-    <div className="marketplace mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-9">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="marketplace workspace-page courtyard-inbox mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-9">
+      <div className="workspace-header flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="buyer-title">
             Inquiries

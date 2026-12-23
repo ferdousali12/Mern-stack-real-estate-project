@@ -1042,14 +1042,14 @@ export function Admin() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="marketplace workspace-page courtyard-admin mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+      <div className="workspace-header flex flex-wrap items-end justify-between gap-3">
         <div>
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-brand-700">
             <FaShieldAlt aria-hidden="true" />
             Admin only
           </span>
-          <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="buyer-title mt-1">
             Admin dashboard
           </h1>
           <p className="mt-1 text-sm text-slate-500">
@@ -1062,7 +1062,7 @@ export function Admin() {
         </span>
       </div>
 
-      <div className="mt-5 inline-flex flex-wrap rounded-xl border border-slate-200 bg-white p-1">
+      <div className="workspace-sections courtyard-admin-queues mt-5" role="group" aria-label="Moderation queues">
         {[
           { key: "listings", label: "Listings", icon: FaClipboardList },
           { key: "reports", label: "Reports", icon: FaFlag },
@@ -1074,6 +1074,7 @@ export function Admin() {
             key={key}
             type="button"
             onClick={() => setTab(key)}
+            aria-pressed={tab === key}
             className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
               tab === key
                 ? "bg-brand-600 text-white"

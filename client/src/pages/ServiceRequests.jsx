@@ -177,8 +177,8 @@ export function ServiceRequests() {
   };
 
   return (
-    <div className="marketplace mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-stone)] p-4 sm:p-6">
+    <div className="marketplace workspace-page courtyard-services mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+      <header className="flex flex-wrap items-center justify-between gap-4 workspace-header">
         <div>
           <h1 className="market-section-title">My service requests</h1>
           <p className="market-muted mt-2 text-sm">Request work, compare quotes, and track your provider’s progress.</p>

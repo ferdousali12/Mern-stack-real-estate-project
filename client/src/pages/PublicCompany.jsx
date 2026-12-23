@@ -47,7 +47,7 @@ export function PublicCompany() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+      <div className="marketplace courtyard-public-agency mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
         <div className="skeleton h-36 rounded-3xl" />
         <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 3 }).map((_, index) => (
@@ -60,8 +60,8 @@ export function PublicCompany() {
 
   if (error || !company) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-16 text-center sm:px-6">
-        <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-slate-400">
+      <div className="marketplace courtyard-public-agency mx-auto max-w-2xl px-4 py-16 text-center sm:px-6">
+        <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 market-muted">
           <FaBuilding className="h-6 w-6" aria-hidden="true" />
         </span>
         <h1 className="mt-4 font-display text-2xl font-extrabold text-slate-900">
@@ -79,11 +79,11 @@ export function PublicCompany() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
-      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
-        <div className="bg-slate-950 px-6 py-8 text-white sm:px-10">
+    <div className="marketplace courtyard-public-agency mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+      <section className="card overflow-hidden">
+        <div className="workspace-header">
           <div className="flex flex-wrap items-center gap-5">
-            <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-2xl bg-white/10 text-white">
+            <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[var(--courtyard-paper)] text-[var(--courtyard-ink)]">
               {company.logo ? (
                 <img src={company.logo} alt="" className="h-full w-full object-cover" />
               ) : (
@@ -91,25 +91,26 @@ export function PublicCompany() {
               )}
             </div>
             <div className="min-w-0">
-              <h1 className="font-display text-3xl font-extrabold tracking-tight">
+              <h1 className="buyer-title break-words">
                 {company.name}
               </h1>
-              <p className="mt-1 flex items-center gap-2 text-sm text-slate-300">
+              <p className="mt-1 flex items-center gap-2 text-sm market-muted">
                 <FaMapMarkerAlt aria-hidden="true" />
                 {[company.city, company.country].filter(Boolean).join(", ") ||
                   "Location not added"}
               </p>
-              <p className="mt-2 flex items-center gap-2 text-xs text-slate-400">
+              <p className="mt-2 flex items-center gap-2 text-xs market-muted">
                 <FaUsers aria-hidden="true" />
                 {company.teamSize || company.members?.length || 0} team members
               </p>
+              <a href="#agency-listings" className="btn-secondary mt-4">View active listings</a>
             </div>
           </div>
         </div>
 
         <div className="grid gap-6 p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div>
-            <h2 className="font-display text-lg font-bold text-slate-900">
+            <h2 className="workspace-section-title">
               About the agency
             </h2>
             <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-600">
@@ -118,7 +119,7 @@ export function PublicCompany() {
 
             {company.members?.length > 0 && (
               <>
-                <h2 className="mt-6 font-display text-lg font-bold text-slate-900">
+                <h2 className="mt-6 workspace-section-title">
                   Team
                 </h2>
                 <ul className="mt-2 flex flex-wrap gap-2">
@@ -136,7 +137,7 @@ export function PublicCompany() {
           </div>
 
           <aside className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-            <h2 className="font-display text-lg font-bold text-slate-900">
+            <h2 className="workspace-section-title">
               Contact the agency
             </h2>
             <div className="mt-3 space-y-2">
@@ -177,9 +178,9 @@ export function PublicCompany() {
         </div>
       </section>
 
-      <section className="mt-8">
+      <section id="agency-listings" className="mt-8 scroll-mt-24" aria-labelledby="agency-listings-title">
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 className="section-title">Active listings</h2>
+          <h2 id="agency-listings-title" className="section-title">Active listings</h2>
           <Link
             to={`/?company=${encodeURIComponent(company.slug || company._id)}`}
             className="text-sm font-semibold text-brand-700 hover:underline"

@@ -109,10 +109,10 @@ export function ProviderJobs() {
   };
 
   return (
-    <div className="marketplace mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-      <header className="rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-stone)] p-4 sm:p-6">
+    <div className="marketplace workspace-page courtyard-services mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <header className="workspace-header">
         <h1 className="market-section-title">Provider jobs</h1>
-        <nav aria-label="Provider work sections" className="mt-4 flex flex-wrap gap-2">
+        <nav aria-label="Provider work sections" className="workspace-actions mt-4">
           <a className="btn-secondary" href="#assigned-work">Assigned work</a>
           <a className="btn-secondary" href="#available-requests">Available requests</a>
           <a className="btn-secondary" href="#my-quotes">My quotes</a>
@@ -121,7 +121,7 @@ export function ProviderJobs() {
       {notice && <p className="text-sm text-brand-700" role="status">{notice}</p>}
       {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
       <section id="assigned-work" aria-labelledby="assigned-work-title" className="scroll-mt-24">
-        <h2 id="assigned-work-title" className="market-section-title">Assigned work</h2>
+        <h2 id="assigned-work-title" className="market-section-title scroll-mt-24">Assigned work</h2>
         <SectionState resource={assignments} empty={!assignments.data?.assignments.length && "Accepted work will appear here."} />
         <ul className="mt-3 space-y-3">
           {assignments.data?.assignments.map((request) => (
@@ -158,7 +158,7 @@ export function ProviderJobs() {
         </ul>
       </section>
       <section id="available-requests" aria-labelledby="available-requests-title" className="scroll-mt-24">
-        <h2 id="available-requests-title" className="market-section-title">Available requests</h2>
+        <h2 id="available-requests-title" className="market-section-title scroll-mt-24">Available requests</h2>
         {jobs.data?.pendingApproval ? (
           <p className="mt-2 text-sm text-[var(--courtyard-muted)]">An approved <Link to="/provider/profile" className="font-semibold text-brand-700 underline">service profile</Link> is required to quote.</p>
         ) : <SectionState resource={jobs} empty={!jobs.data?.jobs.length && "No matching requests are open."} />}
@@ -181,7 +181,7 @@ export function ProviderJobs() {
         </div>
       </section>
       <section id="my-quotes" aria-labelledby="my-quotes-title" className="scroll-mt-24">
-        <h2 id="my-quotes-title" className="market-section-title">My quotes</h2>
+        <h2 id="my-quotes-title" className="market-section-title scroll-mt-24">My quotes</h2>
         <SectionState resource={quotes} empty={!quotes.data?.quotes.length && "You haven’t submitted a quote yet."} />
         <ul className="mt-3 space-y-3">
           {quotes.data?.quotes.map((quote) => (
