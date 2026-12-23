@@ -780,7 +780,7 @@ async function checkTenancyJourney(browser, options) {
       const queues = page.getByRole("group",{name:"Moderation queues"});
       assert.equal(await queues.getByRole("button",{name:"Listings"}).getAttribute("aria-pressed"),"true");
       await queues.getByRole("button",{name:"Reports"}).click();
-      assert.equal(await queues.getByRole("button",{name:"Reports"}).getAttribute("aria-pressed"),"true");
+      await queues.getByRole("button",{name:"Reports",pressed:true}).waitFor();
       await fits();
       await checkServiceJourney(browser, options);
       console.log("PASS customer and provider service journeys "+name);
