@@ -449,7 +449,7 @@ async function checkTenancyJourney(browser, options) {
           }});
         }
         if (path === "/api/listing/mine") {
-          if (!listingLoadFailed) {
+          if (account.role === "owner" && !listingLoadFailed) {
             listingLoadFailed = true;
             return route.fulfill({status:503,json:{message:"Listings temporarily unavailable"}});
           }
