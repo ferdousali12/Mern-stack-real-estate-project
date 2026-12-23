@@ -221,6 +221,7 @@ export const SignUp = () => {
 
   return (
     <AuthShell
+      courtyard
       title={step === 1 ? `Join ${BRAND.name}` : "Create your account"}
       subtitle={
         step === 1

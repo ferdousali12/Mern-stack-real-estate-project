@@ -686,24 +686,24 @@ export const Profile = () => {
   const canList = ["agent", "owner", "company"].includes(user.role);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+    <div className="marketplace buyer-profile mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
       <section className="card overflow-hidden">
-        <div className="h-24 bg-gradient-to-r from-brand-600 via-brand-500 to-teal-500 sm:h-28" />
+        <div className="buyer-profile-band" />
         <div className="flex flex-col gap-5 px-5 pb-5 sm:flex-row sm:items-end sm:justify-between sm:px-7">
           <div className="flex items-end gap-4">
-            <span className="-mt-10 grid h-20 w-20 shrink-0 place-items-center rounded-2xl border-4 border-white bg-gradient-to-br from-brand-500 to-brand-700 font-display text-2xl font-extrabold text-white shadow-lg">
+            <span className="buyer-profile-avatar -mt-10 grid h-20 w-20 shrink-0 place-items-center rounded-xl border-4 text-2xl font-bold">
               {user.username?.charAt(0).toUpperCase() || "U"}
             </span>
             <div className="min-w-0 pb-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate font-display text-2xl font-extrabold tracking-tight text-slate-900">
+                <h1 className="buyer-title break-all text-2xl">
                   {user.username}
                 </h1>
                 <RoleBadge role={user.role} />
               </div>
-              <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
-                <FaEnvelope aria-hidden="true" />
-                {user.email}
+              <p className="market-muted mt-1 flex items-center gap-1.5 text-sm">
+                <FaEnvelope className="shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-all">{user.email}</span>
               </p>
             </div>
           </div>

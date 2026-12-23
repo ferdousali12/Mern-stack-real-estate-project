@@ -105,7 +105,7 @@ function SavedListings() {
           <h2 className="mt-4 font-display text-lg font-bold text-slate-900">
             No saved properties yet
           </h2>
-          <p className="mt-1 max-w-sm text-sm text-slate-500">
+          <p className="market-muted mx-auto mt-1 max-w-sm text-sm">
             Save a property with the heart on its listing.
           </p>
           <Link to="/" className="btn-primary mt-5">
@@ -142,7 +142,9 @@ export function Saved() {
           Saved searches
         </Link>
       </nav>
-      {showSearches ? <SavedSearches /> : <SavedListings />}
+      <div className="buyer-saved-content">
+        {showSearches ? <SavedSearches /> : <SavedListings />}
+      </div>
     </div>
   );
 }

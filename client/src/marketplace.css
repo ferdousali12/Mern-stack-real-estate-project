@@ -939,3 +939,45 @@ body:has(.market-browse, .listing-page) .site-footer a:hover {
 }
 
 [data-logo-tone="light"] .courtyard-mark { color: var(--courtyard-paper); }
+
+
+.buyer-auth-footer {
+  border-top: 1px solid var(--courtyard-border);
+  padding-top: 1rem;
+}
+
+.buyer-saved .buyer-saved-nav {
+  gap: 0;
+  border-bottom: 1px solid var(--courtyard-border);
+  margin-bottom: 1.5rem;
+}
+
+.buyer-saved .buyer-saved-nav a {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--courtyard-muted);
+}
+
+.buyer-saved .buyer-saved-nav a[aria-current="page"] {
+  border-bottom-color: var(--courtyard-green);
+  color: var(--courtyard-ink);
+}
+
+.buyer-saved-content { min-width: 0; }
+.buyer-saved-content .buyer-search-actions { gap: .6rem; }
+
+.buyer-profile-band {
+  min-height: 5.5rem;
+  background: var(--courtyard-stone);
+}
+
+.buyer-profile-avatar {
+  border-color: var(--courtyard-paper);
+  background: var(--courtyard-green);
+  color: var(--courtyard-paper);
+  font-family: var(--courtyard-serif);
+}
+
+.buyer-profile h1.buyer-title { font-size: clamp(1.6rem, 4vw, 2.4rem); }

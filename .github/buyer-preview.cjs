@@ -497,6 +497,23 @@ async function checkTenancyJourney(browser, options) {
         });
         assert.deepEqual(overflow,[],`Horizontal overflow at ${page.url()}`);
       };
+      await page.goto(origin+"/sign-up");
+      await page.locator(".buyer-auth-panel").getByRole("heading",{level:1}).waitFor();
+      await fits();
+      await page.goto(origin+"/forgot-password");
+      await page.locator(".buyer-auth-panel").getByRole("button",{name:"Send reset link"}).waitFor();
+      await fits();
+      await page.goto(origin+"/reset-password");
+      await page.locator(".buyer-auth-panel").getByRole("link",{name:"Request a new reset link"}).waitFor();
+      await fits();
+      await page.goto(origin+"/reset-password#token="+"a".repeat(43));
+      await page.locator(".buyer-auth-panel").getByLabel("New password",{exact:true}).waitFor();
+      await page.getByLabel("New password",{exact:true}).fill("fixture-password");
+      await page.getByLabel("Confirm new password",{exact:true}).fill("another-password");
+      await page.getByRole("button",{name:"Reset password",exact:true}).click();
+      await page.getByRole("alert").filter({hasText:/passwords don’t match/}).waitFor();
+      await fits();
+
       const params = { searchTerm:"Peshawar",type:"rent",beds:"3",minPrice:"800",maxPrice:"1600",priceCurrency:"USD",sort:"price_asc" };
       await page.goto(origin+"/");
       await page.getByRole("heading",{name:"Find a place to call home"}).waitFor();
@@ -572,6 +589,10 @@ async function checkTenancyJourney(browser, options) {
       await page.goto(origin+"/saved?view=searches");
       await page.getByRole("button",{name:"Delete search: Peshawar budget"}).press("Enter");
       await page.getByRole("heading",{name:"No saved searches yet",exact:true}).waitFor();
+      await page.goto(origin+"/profile");
+      await page.getByRole("heading",{name:"Account settings",exact:true}).waitFor();
+      assert.equal(await page.locator(".buyer-profile").count(),1);
+      await fits();
       account = {...user,role:"owner"};
       await page.goto(origin+"/dashboard");
       const workspace = page.getByRole("region",{name:"Seller dashboard"});

@@ -30,9 +30,9 @@ export function AuthShell({ title, subtitle, children, footer, courtyard = false
         <div className="buyer-auth-photo" aria-hidden="true" />
         <section className="buyer-auth-panel" aria-labelledby="auth-title">
           <h1 id="auth-title" className="buyer-title">{title}</h1>
-          <p className="market-muted mt-2 text-sm">{subtitle}</p>
+          {subtitle && <p className="market-muted mt-2 text-sm leading-relaxed">{subtitle}</p>}
           <div className="mt-6">{children}</div>
-          {footer && <div className="mt-5 text-sm">{footer}</div>}
+          {footer && <div className="buyer-auth-footer mt-5 text-sm">{footer}</div>}
         </section>
       </div>
     );

@@ -51,6 +51,7 @@ export function ResetPassword() {
 
   return (
     <AuthShell
+      courtyard
       title="Choose a new password"
       subtitle={validToken ? "Use at least 6 characters." : undefined}
       footer={
