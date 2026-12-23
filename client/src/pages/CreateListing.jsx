@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FaArrowDown,
   FaArrowLeft,
@@ -163,11 +163,20 @@ const validateForm = (formData) => {
 
 const inputClass = (hasError) => `field ${hasError ? "field-error" : ""}`;
 
-function Section({ icon: Icon, title, description, children }) {
-  const heading = useId();
+const FORM_SECTIONS = [
+  ["listing-information", "Listing information"],
+  ["listing-pricing", "Pricing and availability"],
+  ["listing-details", "Property details"],
+  ["listing-location-title", "Location"],
+  ["listing-features", "Features & amenities"],
+  ["listing-photos", "Photos"],
+  ["listing-submit", "Review and save"],
+];
+
+function Section({ icon: Icon, heading, title, description, children }) {
   return (
     <section aria-labelledby={heading} className="card p-4 sm:p-6">
-      <div className="mb-5 flex items-start gap-3 border-b border-slate-100 pb-4">
+      <div className="mb-5 flex items-start gap-3 border-b border-[var(--courtyard-border)] pb-4">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
           <Icon aria-hidden="true" />
         </span>
@@ -373,7 +382,7 @@ function ListingForm({ id }) {
   const handleFileSelect = (event) => {
     const files = Array.from(event.target.files || []);
     event.target.value = "";
-    if (files.length === 0 || uploadRequest.current) return;
+    if (files.length === 0 || uploadRequest.current || pendingPhotos.length > 0) return;
 
     if (images.length + files.length > 10) {
       setImageError("You can have at most 10 photos per listing.");
@@ -540,13 +549,13 @@ function ListingForm({ id }) {
   const backPath = fromMyListings || (id ? `/listing/${id}` : isAdmin ? "/dashboard" : myListingsPath());
 
   return (
-    <div className="marketplace listing-form mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:py-10">
+    <div className="marketplace listing-form listing-editor mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-10">
       <Link to={backPath} className="listing-back">
         <FaArrowLeft aria-hidden="true" />
         {fromMyListings || (!id && !isAdmin) ? "Back to My Listings" : id ? "Back to listing" : "Back to dashboard"}
       </Link>
 
-      <header className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-stone)] p-4 sm:p-6">
+      <header className="workspace-header mt-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="market-section-title">{id ? "Update listing" : "Create a listing"}</h1>
           <p className="market-muted mt-2 text-sm">
@@ -570,10 +579,30 @@ function ListingForm({ id }) {
           }}>Try again</button>
         </section>
       ) : (
-        <form ref={formRef} className="mt-5" onSubmit={handleSubmit} noValidate>
+        <form ref={formRef} className="listing-editor-layout mt-5" onSubmit={handleSubmit} noValidate>
+          <nav className="listing-editor-nav card" aria-label="Listing form sections">
+            {FORM_SECTIONS.map(([target, label]) => (
+              <a
+                key={target}
+                href={`#${target}`}
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  const section = document.getElementById(target);
+                  if (!section) return;
+                  event.preventDefault();
+                  section.tabIndex = -1;
+                  section.focus({ preventScroll: true });
+                  section.scrollIntoView({ block: "start" });
+                }}
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
           <fieldset disabled={saving} className="min-w-0 space-y-5">
             <Section
               icon={FaInfoCircle}
+              heading="listing-information"
               title="Listing information"
             >
               <label className="flex flex-col gap-1.5 sm:col-span-2" htmlFor="name">
@@ -631,6 +660,7 @@ function ListingForm({ id }) {
 
             <Section
               icon={FaMoneyBillWave}
+              heading="listing-pricing"
               title="Pricing and availability"
             >
               {canSetType && (
@@ -797,6 +827,7 @@ function ListingForm({ id }) {
 
         <Section
           icon={FaBuilding}
+          heading="listing-details"
           title="Property details"
         >
           <label className="flex flex-col gap-1.5" htmlFor="beds">
@@ -992,6 +1023,7 @@ function ListingForm({ id }) {
 
         <Section
           icon={FaCouch}
+          heading="listing-features"
           title="Features & amenities"
         >
           <label className="flex flex-col gap-1.5 sm:col-span-2" htmlFor="amenities">
@@ -1048,6 +1080,7 @@ function ListingForm({ id }) {
 
         <Section
           icon={FaImage}
+          heading="listing-photos"
           title="Photos"
           description="Upload photos or paste image URLs. The first photo is the cover."
         >
@@ -1056,8 +1089,8 @@ function ListingForm({ id }) {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                disabled={uploading || images.length >= 10}
-                className="btn-secondary flex-1 border-dashed py-5"
+                disabled={uploading || pendingPhotos.length > 0 || images.length >= 10}
+                className="listing-editor-upload btn-secondary flex-1 border-dashed py-5"
               >
                 <FaCloudUploadAlt className="h-5 w-5" aria-hidden="true" />
                 {uploading
@@ -1154,7 +1187,8 @@ function ListingForm({ id }) {
             )}
 
             {pendingPhotos.length > 0 && !uploading && (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="listing-editor-recovery mt-3 flex flex-wrap items-center gap-2">
+                <p className="w-full text-sm">{pendingPhotos.length === 1 ? "1 photo is" : `${pendingPhotos.length} photos are`} ready to retry.</p>
                 <button type="button" className="btn-secondary" onClick={() => uploadPhotos(pendingPhotos)}>
                   Retry upload
                 </button>
@@ -1202,8 +1236,8 @@ function ListingForm({ id }) {
           </p>
         )}
 
-        <div className="sticky bottom-[var(--mobile-nav-height)] z-10 flex flex-col gap-2 rounded-xl border border-[var(--courtyard-border)] bg-[var(--courtyard-paper)] p-3 shadow-md sm:flex-row sm:items-center sm:justify-between md:bottom-4">
-          <p className="market-muted text-xs" aria-live="polite">
+        <div id="listing-submit" className="listing-editor-save scroll-mt-24 flex flex-col gap-2 rounded-xl border border-[var(--courtyard-border)] p-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="market-muted text-sm" aria-live="polite">
             {uploading
               ? "Wait for the photo upload to finish."
               : pendingPhotos.length

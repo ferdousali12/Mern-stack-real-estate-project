@@ -678,6 +678,10 @@ async function checkTenancyJourney(browser, options) {
 
       await page.goto(origin+"/create-listing");
       await page.getByRole("heading",{name:"Create a listing",exact:true}).waitFor();
+      const formNav = page.getByRole("navigation",{name:"Listing form sections"});
+      await formNav.getByRole("link",{name:"Photos",exact:true}).click();
+      await page.waitForFunction(() => document.activeElement?.id === "listing-photos");
+      await fits();
       const title = page.locator("#name");
       const description = page.locator("#description");
       const address = page.locator("#address");
@@ -704,6 +708,8 @@ async function checkTenancyJourney(browser, options) {
       await photoInput.setInputFiles(photo);
       await page.getByText("Photo upload temporarily unavailable",{exact:true}).waitFor();
       assert.equal(await submit.isDisabled(),true);
+      assert.equal(await page.getByRole("button",{name:"Choose photos",exact:true}).isDisabled(),true);
+      await page.getByText("1 photo is ready to retry.",{exact:true}).waitFor();
       assert.equal(await title.inputValue(),"Courtyard form rental");
       assert.equal(await price.inputValue(),"1350");
       await page.getByRole("button",{name:"Retry upload",exact:true}).click();
@@ -722,13 +728,21 @@ async function checkTenancyJourney(browser, options) {
       await page.goto(origin+"/update-listing/"+draftId);
       await page.getByRole("button",{name:"Try again",exact:true}).click();
       await page.getByRole("heading",{name:"Update listing",exact:true}).waitFor();
+      await formNav.getByRole("link",{name:"Pricing and availability",exact:true}).click();
+      await page.waitForFunction(() => document.activeElement?.id === "listing-pricing");
+      const save = page.getByRole("button",{name:"Save changes",exact:true});
+      await price.fill("");
+      await save.click();
+      await page.getByText("Enter a price greater than 0.",{exact:true}).waitFor();
+      await page.waitForFunction(() => document.activeElement?.id === "regularPrice");
+      assert.equal(await title.inputValue(),"Courtyard form rental");
+      await page.getByAltText("Listing photo 1",{exact:true}).waitFor();
       await price.fill("1500");
       await photoInput.setInputFiles(photo);
       await page.getByText("Photo upload temporarily unavailable",{exact:true}).waitFor();
       assert.equal(await price.inputValue(),"1500");
       await page.getByAltText("Listing photo 1",{exact:true}).waitFor();
       await page.getByRole("button",{name:"Discard failed photos",exact:true}).click();
-      const save = page.getByRole("button",{name:"Save changes",exact:true});
       await save.click();
       await page.getByText("Please check the updated details",{exact:true}).waitFor();
       assert.equal(await price.inputValue(),"1500");

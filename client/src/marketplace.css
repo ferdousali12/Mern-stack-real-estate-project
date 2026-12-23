@@ -1036,3 +1036,60 @@ body:has(.market-browse, .listing-page) .site-footer a:hover {
     padding: .75rem;
   }
 }
+
+
+.listing-editor-layout {
+  display: grid;
+  gap: 1rem;
+}
+
+.listing-editor-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .55rem;
+  align-self: start;
+  padding: .5rem;
+}
+
+.listing-editor-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: .6rem;
+  color: var(--courtyard-green);
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.listing-editor-nav a:hover { text-decoration: underline; }
+.listing-editor h2[id] { scroll-margin-top: 6rem; }
+
+.listing-editor .listing-editor-upload {
+  background: var(--courtyard-stone);
+}
+
+.listing-editor-recovery,
+.listing-editor-save {
+  color: var(--courtyard-ink);
+  background: var(--courtyard-stone);
+}
+
+.listing-editor-recovery {
+  border-radius: 8px;
+  padding: .75rem;
+}
+
+.listing-editor :is(.btn-primary, .btn-secondary) { min-height: 44px; }
+
+@media (min-width: 1024px) {
+  .listing-editor-layout {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: 1.4rem;
+  }
+
+  .listing-editor-nav {
+    position: sticky;
+    top: 6rem;
+    flex-direction: column;
+  }
+}
