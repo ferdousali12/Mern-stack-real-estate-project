@@ -78,6 +78,24 @@ The marketplace, service workflow, and tenancy management are implemented.
    company/invite isolation and expiry, report permissions and moderation
    logging, the per-IP inquiry rate limit, and pending-listing visibility.
 
+## Courtyard browser review
+
+Use a local or dedicated test database with an active rental, a seller account,
+and an agency manager account. Start the app with `npm run dev:all`, open the
+client URL printed by Vite, and check that `/api/health` reports `"db": true`.
+
+Run these checks in an iPhone-sized WebKit view and a laptop-sized Chromium view:
+
+| Journey | What to verify |
+| --- | --- |
+| Rental discovery | Search by neighborhood. Apply a budget and open a rental. Check monthly rent, deposit, agent fee, and the last seller confirmation. Use **Back to listings** and confirm the original filters and budget currency return. |
+| Inquiry | Open **Send inquiry** on a rental. Use test contact details. Confirm the message appears in the intended seller or agency inbox and an authorized agency manager can assign it. |
+| Listing editor | Create or edit a rental. Submit with a missing price, then try a photo upload that fails. Confirm the form keeps entered details and existing photos, then recover and check the status shown after saving. |
+
+Record the browser, viewport, route, and reproduction steps for each failure.
+The [release checklist](docs/release-checklist.md) covers the separate staging
+checks for email, storage, and other integrations.
+
 ## Admin access
 
 Admin accounts cannot be created from the signup form. Promote an existing
