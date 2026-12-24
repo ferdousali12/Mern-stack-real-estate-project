@@ -536,6 +536,7 @@ async function checkTenancyJourney(browser, options) {
       await page.waitForURL(url=>url.searchParams.get("type")==="rent"&&url.searchParams.get("searchTerm")==="Peshawar");
 
       await page.goto(origin+"/?searchTerm=Peshawar&type=rent&beds=3&sort=price_asc&priceCurrency=USD");
+      await page.getByRole("heading",{name:/Rentals matching/}).waitFor();
       const filtersToggle = page.getByRole("button",{name:/^Filters/});
       if (await filtersToggle.isVisible()) {
         await filtersToggle.click();
@@ -548,13 +549,15 @@ async function checkTenancyJourney(browser, options) {
       const maxPrice = page.getByRole("spinbutton",{name:"Maximum price"});
       await minPrice.fill("800");
       await maxPrice.fill("500");
+      assert.equal(await minPrice.inputValue(),"800");
+      assert.equal(await maxPrice.inputValue(),"500");
       const applyFilters = page.getByRole("button",{name:"Apply filters",exact:true});
-      await applyFilters.click();
+      await applyFilters.press("Enter");
       await page.getByText("Maximum price must be at least the minimum price.",{exact:true}).waitFor();
       await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Maximum price");
       assert.equal(await minPrice.inputValue(),"800");
       await maxPrice.fill("1600");
-      await applyFilters.click();
+      await applyFilters.press("Enter");
       await page.waitForURL(url=>Object.entries(params).every(([key,value])=>url.searchParams.get(key)===value));
       const confirmedCard = page.locator(".market-card-result").filter({hasText:"Courtyard home"});
       await confirmedCard.getByText("Availability last confirmed by seller", {exact:false}).waitFor();
