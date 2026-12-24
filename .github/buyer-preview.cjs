@@ -535,7 +535,30 @@ async function checkTenancyJourney(browser, options) {
       await page.getByRole("button",{name:"Find homes"}).click();
       await page.waitForURL(url=>url.searchParams.get("type")==="rent"&&url.searchParams.get("searchTerm")==="Peshawar");
 
-      await page.goto(origin+"/?"+new URLSearchParams(params));
+      await page.goto(origin+"/?searchTerm=Peshawar&type=rent&beds=3&sort=price_asc&priceCurrency=USD");
+      await page.getByRole("heading",{name:/Rentals matching/}).waitFor();
+      const filtersToggle = page.getByRole("button",{name:/^Filters/});
+      if (await filtersToggle.isVisible()) {
+        await filtersToggle.click();
+        await page.waitForFunction(() => document.activeElement?.id === "search-filters-heading");
+        await page.keyboard.press("Escape");
+        assert.equal(await filtersToggle.getAttribute("aria-expanded"),"false");
+        await filtersToggle.click();
+      }
+      const minPrice = page.getByRole("spinbutton",{name:"Minimum price"});
+      const maxPrice = page.getByRole("spinbutton",{name:"Maximum price"});
+      await minPrice.fill("800");
+      await maxPrice.fill("500");
+      assert.equal(await minPrice.inputValue(),"800");
+      assert.equal(await maxPrice.inputValue(),"500");
+      const applyFilters = page.getByRole("button",{name:"Apply filters",exact:true});
+      await applyFilters.press("Enter");
+      await page.getByText("Maximum price must be at least the minimum price.",{exact:true}).waitFor();
+      await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Maximum price");
+      assert.equal(await minPrice.inputValue(),"800");
+      await maxPrice.fill("1600");
+      await applyFilters.press("Enter");
+      await page.waitForURL(url=>Object.entries(params).every(([key,value])=>url.searchParams.get(key)===value));
       const confirmedCard = page.locator(".market-card-result").filter({hasText:"Courtyard home"});
       await confirmedCard.getByText("Availability last confirmed by seller", {exact:false}).waitFor();
       assert.equal(await confirmedCard.locator("time").getAttribute("datetime"), confirmationDate);
@@ -720,6 +743,14 @@ async function checkTenancyJourney(browser, options) {
       await page.getByRole("button",{name:"Retry upload",exact:true}).click();
       await page.getByAltText("Listing photo 1",{exact:true}).waitFor();
       await fits();
+      const pastedPhoto = page.locator("#imageUrls");
+      await pastedPhoto.fill(origin+uploadedPhoto);
+      await submit.click();
+      await page.getByText("Add the pasted photo URLs or clear the field before saving.",{exact:true}).waitFor();
+      await page.waitForFunction(() => document.activeElement?.id === "imageUrls");
+      assert.equal(await pastedPhoto.inputValue(),origin+uploadedPhoto);
+      assert.equal(createAttempts,0);
+      await pastedPhoto.fill("");
       await submit.click();
       await page.getByText("Please check the property details",{exact:true}).waitFor();
       assert.equal(await price.inputValue(),"1350");
