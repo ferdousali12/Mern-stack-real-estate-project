@@ -246,6 +246,9 @@ export const Home = () => {
   const hasSearch = searchParams.size > 0;
   const appliedFilters = readFilters(searchParams);
   const resultsHeading = useRef(null);
+  const filterHeading = useRef(null);
+  const filterToggle = useRef(null);
+  const maximumPrice = useRef(null);
   const savedPriceCurrency = searchParams.get("priceCurrency");
   const priceCurrency = SUPPORTED_CURRENCIES.includes(savedPriceCurrency)
     ? savedPriceCurrency
@@ -487,6 +490,7 @@ export const Home = () => {
     event.preventDefault();
     if (filters.minPrice && filters.maxPrice && Number(filters.minPrice) > Number(filters.maxPrice)) {
       setPriceError("Maximum price must be at least the minimum price.");
+      requestAnimationFrame(() => maximumPrice.current?.focus());
       return;
     }
 
@@ -603,7 +607,7 @@ export const Home = () => {
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700">
             <FaFilter aria-hidden="true" />
           </span>
-          <h2 id="search-filters-heading" className="font-display text-base font-bold text-slate-900">
+          <h2 id="search-filters-heading" ref={filterHeading} tabIndex={-1} className="scroll-mt-24 font-display text-base font-bold text-slate-900">
             Filters
           </h2>
           {activeFilterCount > 0 && (
@@ -694,23 +698,22 @@ export const Home = () => {
               min="0"
               placeholder="Min"
               aria-label="Minimum price"
-              aria-invalid={Boolean(priceError)}
-              aria-describedby={priceError ? "search-budget-error" : undefined}
               value={filters.minPrice}
               onChange={updateFilter("minPrice")}
-              className="field w-1/2"
+              className="field min-w-0 flex-1"
             />
             <span className="text-slate-400">–</span>
             <input
               type="number"
               min="0"
               placeholder="Max"
+              ref={maximumPrice}
               aria-label="Maximum price"
               aria-invalid={Boolean(priceError)}
               aria-describedby={priceError ? "search-budget-error" : undefined}
               value={filters.maxPrice}
               onChange={updateFilter("maxPrice")}
-              className="field w-1/2"
+              className={`field min-w-0 flex-1 ${priceError ? "field-error" : ""}`}
             />
           </div>
           {priceError && <p id="search-budget-error" role="alert" className="text-sm text-red-700">{priceError}</p>}
@@ -948,9 +951,13 @@ export const Home = () => {
             <div className="flex max-w-full flex-wrap items-center gap-2">
               <button
                 type="button"
+                ref={filterToggle}
                 aria-expanded={showFilters}
                 aria-controls="search-filters"
-                onClick={() => setShowFilters((open) => !open)}
+                onClick={() => {
+                  setShowFilters(!showFilters);
+                  if (!showFilters) requestAnimationFrame(() => filterHeading.current?.focus());
+                }}
                 className="btn-secondary lg:hidden"
               >
                 {showFilters ? <FaTimes aria-hidden="true" /> : <FaFilter aria-hidden="true" />}
@@ -1015,6 +1022,11 @@ export const Home = () => {
 
         <aside
           id="search-filters"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || !showFilters || !filterToggle.current?.getClientRects().length) return;
+            setShowFilters(false);
+            filterToggle.current.focus();
+          }}
           className={`${showFilters ? "mt-4 block" : "hidden"} lg:sticky lg:top-24 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:block`}
         >
           {filterForm}
