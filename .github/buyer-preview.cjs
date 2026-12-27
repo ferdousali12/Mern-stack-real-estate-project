@@ -546,6 +546,7 @@ async function checkTenancyJourney(browser, options) {
         await page.keyboard.press("Escape");
         assert.equal(await filtersToggle.getAttribute("aria-expanded"),"false");
         await filtersToggle.click();
+        await page.waitForFunction(() => document.activeElement?.id === "search-filters-heading");
       }
       const minPrice = page.getByRole("spinbutton",{name:"Minimum price"});
       const maxPrice = page.getByRole("spinbutton",{name:"Maximum price"});
