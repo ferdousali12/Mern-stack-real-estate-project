@@ -390,8 +390,10 @@ async function checkTenancyJourney(browser, options) {
       let editAttempts = 0;
       const draftId = "000000000000000000000004";
       const uploadedPhoto = "/uploads/courtyard-fixture.png";
+      const createPhotoUrl = origin + "/uploads/courtyard-pasted-create.png";
+      const editPhotoUrl = origin + "/uploads/courtyard-pasted-edit.png";
       const photoBytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=", "base64");
-      await page.route("**"+uploadedPhoto, route => route.fulfill({contentType:"image/png",body:photoBytes}));
+      await page.route("**/uploads/courtyard-*.png", route => route.fulfill({contentType:"image/png",body:photoBytes}));
       let signedIn = false;
       let savedSearches = [];
       let favorite = true;
@@ -427,7 +429,7 @@ async function checkTenancyJourney(browser, options) {
           createAttempts++;
           if (createAttempts === 1) return route.fulfill({status:400,json:{message:"Please check the property details"}});
           formListing = {...route.request().postDataJSON(),_id:draftId,userRef:user._id,listingStatus:"pending"};
-          assert.deepEqual(formListing.images,[uploadedPhoto]);
+          assert.deepEqual(formListing.images,[uploadedPhoto,createPhotoUrl]);
           return route.fulfill({status:201,json:formListing});
         }
         if (path === "/api/listing/"+draftId+"/availability" && method==="PATCH") {
@@ -444,7 +446,7 @@ async function checkTenancyJourney(browser, options) {
           editAttempts++;
           if (editAttempts === 1) return route.fulfill({status:400,json:{message:"Please check the updated details"}});
           formListing = {...formListing,...route.request().postDataJSON(),listingStatus:"active"};
-          assert.deepEqual(formListing.images,[uploadedPhoto]);
+          assert.deepEqual(formListing.images,[uploadedPhoto,createPhotoUrl,editPhotoUrl]);
           return route.fulfill({json:formListing});
         }
         if (path === "/api/dashboard/summary") {
@@ -552,12 +554,13 @@ async function checkTenancyJourney(browser, options) {
       assert.equal(await minPrice.inputValue(),"800");
       assert.equal(await maxPrice.inputValue(),"500");
       const applyFilters = page.getByRole("button",{name:"Apply filters",exact:true});
-      await applyFilters.press("Enter");
+      const submitFilters = () => options.hasTouch ? applyFilters.tap() : applyFilters.click();
+      await submitFilters();
       await page.getByText("Maximum price must be at least the minimum price.",{exact:true}).waitFor();
       await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Maximum price");
       assert.equal(await minPrice.inputValue(),"800");
       await maxPrice.fill("1600");
-      await applyFilters.press("Enter");
+      await submitFilters();
       await page.waitForURL(url=>Object.entries(params).every(([key,value])=>url.searchParams.get(key)===value));
       const confirmedCard = page.locator(".market-card-result").filter({hasText:"Courtyard home"});
       await confirmedCard.getByText("Availability last confirmed by seller", {exact:false}).waitFor();
@@ -744,13 +747,15 @@ async function checkTenancyJourney(browser, options) {
       await page.getByAltText("Listing photo 1",{exact:true}).waitFor();
       await fits();
       const pastedPhoto = page.locator("#imageUrls");
-      await pastedPhoto.fill(origin+uploadedPhoto);
+      await pastedPhoto.fill(createPhotoUrl);
       await submit.click();
       await page.getByText("Add the pasted photo URLs or clear the field before saving.",{exact:true}).waitFor();
       await page.waitForFunction(() => document.activeElement?.id === "imageUrls");
-      assert.equal(await pastedPhoto.inputValue(),origin+uploadedPhoto);
+      assert.equal(await pastedPhoto.inputValue(),createPhotoUrl);
       assert.equal(createAttempts,0);
-      await pastedPhoto.fill("");
+      const addPhotoUrls = page.getByRole("button",{name:"Add image URLs",exact:true});
+      await addPhotoUrls.click();
+      await page.getByAltText("Listing photo 2",{exact:true}).waitFor();
       await submit.click();
       await page.getByText("Please check the property details",{exact:true}).waitFor();
       assert.equal(await price.inputValue(),"1350");
@@ -779,6 +784,16 @@ async function checkTenancyJourney(browser, options) {
       assert.equal(await price.inputValue(),"1500");
       await page.getByAltText("Listing photo 1",{exact:true}).waitFor();
       await page.getByRole("button",{name:"Discard failed photos",exact:true}).click();
+      await pastedPhoto.fill(editPhotoUrl);
+      await save.click();
+      await page.getByText("Add the pasted photo URLs or clear the field before saving.",{exact:true}).waitFor();
+      assert.equal(await pastedPhoto.inputValue(),editPhotoUrl);
+      assert.equal(await price.inputValue(),"1500");
+      assert.equal(editAttempts,0);
+      await page.getByAltText("Listing photo 1",{exact:true}).waitFor();
+      await page.getByAltText("Listing photo 2",{exact:true}).waitFor();
+      await addPhotoUrls.click();
+      await page.getByAltText("Listing photo 3",{exact:true}).waitFor();
       await save.click();
       await page.getByText("Please check the updated details",{exact:true}).waitFor();
       assert.equal(await price.inputValue(),"1500");
