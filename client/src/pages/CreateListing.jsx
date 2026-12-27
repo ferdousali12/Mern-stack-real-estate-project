@@ -377,6 +377,7 @@ function ListingForm({ id }) {
       return merged.slice(0, 10);
     });
     setImageUrlText("");
+    setFieldErrors((current) => ({ ...current, imageUrls: undefined }));
   };
 
   const handleFileSelect = (event) => {
@@ -481,6 +482,9 @@ function ListingForm({ id }) {
     if (saving || uploadRequest.current || pendingPhotos.length > 0) return;
 
     const validationErrors = validateForm(formData);
+    if (imageUrlText.trim()) {
+      validationErrors.imageUrls = "Add the pasted photo URLs or clear the field before saving.";
+    }
 
     if (Object.keys(validationErrors).length > 0) {
       setFieldErrors(validationErrors);
@@ -1208,9 +1212,19 @@ function ListingForm({ id }) {
                   className="field resize-none"
                   id="imageUrls"
                   value={imageUrlText}
-                  onChange={(event) => setImageUrlText(event.target.value)}
+                  aria-invalid={Boolean(fieldErrors.imageUrls)}
+                  aria-describedby={fieldErrors.imageUrls ? "image-urls-error" : undefined}
+                  onChange={(event) => {
+                    setImageUrlText(event.target.value);
+                    if (!event.target.value.trim()) {
+                      setFieldErrors((current) => ({ ...current, imageUrls: undefined }));
+                    }
+                  }}
                 />
               </label>
+              {fieldErrors.imageUrls && (
+                <p id="image-urls-error" className="mt-1 text-sm text-red-700" role="alert">{fieldErrors.imageUrls}</p>
+              )}
               <button
                 type="button"
                 onClick={addImageUrls}
