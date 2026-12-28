@@ -379,6 +379,8 @@ async function checkTenancyJourney(browser, options) {
       let account = user;
       const teammate = {_id:"000000000000000000000006",username:"Sana",email:"sana@example.test",memberRole:"agent"};
       const inquiry = {_id:"000000000000000000000005",name:"Buyer inquiry",message:"Is this home still available?",phone:"+923001234567",email:"inquiry@example.test",status:"new",createdAt:"2026-12-18T08:00:00Z",listingRef:home};
+      let submittedInquiry = null;
+      let inquiryAttempts = 0;
       let inboxManager = true;
       let assignedTo = null;
       let listingLoadFailed = false;
@@ -404,16 +406,27 @@ async function checkTenancyJourney(browser, options) {
         if (path === "/api/admin/users") return route.fulfill({json:[]});
         if (path === "/api/admin/reports") return route.fulfill({json:{reports:[],total:0}});
         if (path === "/api/company/me") return route.fulfill({json:{name:"Courtyard Realty",city:"Peshawar",country:"PK",slug:"courtyard-realty",approvalStatus:"approved",isManager:inboxManager,members:[teammate]}});
+        if (path === "/api/inquiry" && method === "POST") {
+          const body = route.request().postDataJSON();
+          assert.deepEqual(body,{listingId:id,name:inquiry.name,phone:inquiry.phone,email:inquiry.email,message:inquiry.message,website:""});
+          if (++inquiryAttempts === 1) {
+            return route.fulfill({status:503,json:{message:"Inquiry temporarily unavailable"}});
+          }
+          if (submittedInquiry) return route.fulfill({json:{success:true,duplicate:true}});
+          const { name, phone, email, message } = body;
+          submittedInquiry = {...inquiry,name,phone,email,message};
+          return route.fulfill({status:201,json:{success:true,inquiry:{_id:inquiry._id,status:"new",createdAt:inquiry.createdAt}}});
+        }
         if (path === "/api/inquiry") {
           const search = new URL(route.request().url()).searchParams.get("search");
-          return route.fulfill({json:{inquiries:search && !inquiry.name.toLowerCase().includes(search.toLowerCase()) ? [] : [{...inquiry,assignedTo}]}});
+          return route.fulfill({json:{inquiries:!submittedInquiry || (search && !submittedInquiry.name.toLowerCase().includes(search.toLowerCase())) ? [] : [{...submittedInquiry,assignedTo}]}});
         }
         if (path === "/api/inquiry/"+inquiry._id+"/assign" && method==="PATCH") {
           assert.equal(route.request().postDataJSON().assignedTo,teammate._id);
           assignedTo=teammate;
-          return route.fulfill({json:{...inquiry,assignedTo}});
+          return route.fulfill({json:{...submittedInquiry,assignedTo}});
         }
-        if (path === "/api/inquiry/"+inquiry._id) return route.fulfill({json:{...inquiry,assignedTo}});
+        if (path === "/api/inquiry/"+inquiry._id) return route.fulfill({json:{...submittedInquiry,assignedTo}});
         if (path === "/api/auth/signin") { signedIn = true; return route.fulfill({ json:user }); }
         if (path === "/api/auth/me") return route.fulfill(signedIn ? {json:account} : {status:401,json:{}});
         if (path === "/api/user/favorites") return route.fulfill({json:{ids:favorite?[id]:[],listings:favorite?[home]:[]}});
@@ -581,9 +594,33 @@ async function checkTenancyJourney(browser, options) {
       await costs.getByText("Deposit",{exact:true}).waitFor();
       await costs.getByText("Agent fee",{exact:true}).waitFor();
       assert.equal(await costs.locator("time").getAttribute("datetime"),confirmationDate);
-      await page.getByRole("button",{name:"Send inquiry",exact:true}).click();
-      await page.getByRole("dialog").getByRole("heading",{name:"Send an inquiry"}).waitFor();
-      await page.getByRole("button",{name:"Close inquiry form"}).click();
+      const openInquiry = page.getByRole("button",{name:"Send inquiry",exact:true});
+      const dialog = page.getByRole("dialog",{name:"Send an inquiry"});
+      const fillInquiry = async () => {
+        if (options.hasTouch) await openInquiry.tap();
+        else await openInquiry.click();
+        await dialog.getByLabel("Your name").fill(inquiry.name);
+        await dialog.getByLabel("Phone",{exact:true}).fill(inquiry.phone);
+        await dialog.getByLabel("Email (optional)").fill(inquiry.email);
+        await dialog.getByLabel("Message",{exact:true}).fill(inquiry.message);
+      };
+      const sendInquiry = dialog.getByRole("button",{name:"Send inquiry",exact:true});
+      const submitInquiry = () => options.hasTouch ? sendInquiry.tap() : sendInquiry.click();
+      await fillInquiry();
+      await submitInquiry();
+      await dialog.getByRole("alert").filter({hasText:"Inquiry temporarily unavailable"}).waitFor();
+      assert.equal(await dialog.getByLabel("Message",{exact:true}).inputValue(),inquiry.message);
+      assert.equal(await dialog.getByLabel("Phone",{exact:true}).inputValue(),inquiry.phone);
+      await submitInquiry();
+      await dialog.getByRole("status").filter({hasText:/^Inquiry sent$/}).waitFor();
+      const done = dialog.getByRole("button",{name:"Done"});
+      await page.waitForFunction(() => document.activeElement?.textContent === "Done");
+      await done.click();
+      await fillInquiry();
+      await submitInquiry();
+      await dialog.getByRole("status").filter({hasText:"Inquiry already sent"}).waitFor();
+      assert.equal(inquiryAttempts,3);
+      await done.click();
       assert.equal(await page.getByRole("banner").locator(".courtyard-mark path").getAttribute("d"),logoMark);
       await fits();
       await page.getByRole("link",{name:"Back to listings"}).click();
@@ -701,6 +738,7 @@ async function checkTenancyJourney(browser, options) {
       await page.getByRole("button",{name:/Buyer inquiry/}).press("Enter");
       await detail.getByText(/Assigned to Sana/).waitFor();
       assert.equal(await detail.getByLabel("Assign inquiry").count(),0);
+      console.log("PASS rental inquiry submission, retry, duplicate feedback, and inbox assignment "+name);
       await page.goto(origin+"/company");
       await page.getByRole("region",{name:"Company profile"}).getByText("Read-only").waitFor();
       assert.equal(await page.getByRole("button",{name:"Save company"}).count(),0);

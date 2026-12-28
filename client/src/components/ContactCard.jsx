@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FaCheckCircle,
   FaEnvelope,
@@ -33,6 +33,12 @@ function InquiryDialog({ listing, onClose }) {
   });
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
+  const doneButton = useRef(null);
+  const complete = status === "sent" || status === "duplicate";
+
+  useEffect(() => {
+    if (complete) doneButton.current?.focus();
+  }, [complete]);
 
   const handleChange = (event) => {
     setForm((current) => ({
@@ -73,7 +79,7 @@ function InquiryDialog({ listing, onClose }) {
         throw new Error(data.message || "Could not send your inquiry");
       }
 
-      setStatus("sent");
+      setStatus(data.duplicate ? "duplicate" : "sent");
     } catch (err) {
       setStatus("idle");
       setError(friendlyErrorMessage(err));
@@ -102,23 +108,27 @@ function InquiryDialog({ listing, onClose }) {
           <button
             type="button"
             onClick={onClose}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 transition hover:bg-slate-200"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 transition hover:bg-slate-200"
             aria-label="Close inquiry form"
           >
             <FaTimes aria-hidden="true" />
           </button>
         </div>
 
-        {status === "sent" ? (
+        {complete ? (
           <div className="mt-6 flex flex-col items-center rounded-2xl bg-brand-50 p-6 text-center">
             <span className="grid h-12 w-12 place-items-center rounded-full bg-brand-600 text-white">
               <FaCheckCircle className="h-6 w-6" aria-hidden="true" />
             </span>
-            <p className="mt-3 font-semibold text-brand-800" role="status">Inquiry sent</p>
-            <p className="mt-1 text-sm text-brand-700">
-              The poster will get back to you soon.
+            <p className="mt-3 font-semibold text-brand-800" role="status">
+              {status === "duplicate" ? "Inquiry already sent" : "Inquiry sent"}
             </p>
-            <button type="button" onClick={onClose} className="btn-primary mt-5">
+            <p className="mt-1 text-sm text-brand-700">
+              {status === "duplicate"
+                ? "You contacted this poster about this listing within the last 7 days."
+                : "Your message is in the poster’s inbox."}
+            </p>
+            <button ref={doneButton} type="button" onClick={onClose} className="btn-primary mt-5">
               Done
             </button>
           </div>
