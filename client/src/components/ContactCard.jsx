@@ -171,8 +171,9 @@ function InquiryDialog({ listing, onClose }) {
             </div>
 
             <label className="flex flex-col gap-1.5" htmlFor="message">
-              <span className="field-label">Message</span>
+              <span id="inquiry-message-label" className="field-label">Message</span>
               <textarea
+                aria-labelledby="inquiry-message-label"
                 id="message"
                 rows="4"
                 className="field resize-none"
