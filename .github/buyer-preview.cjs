@@ -65,7 +65,10 @@ async function checkServiceJourney(browser, options) {
         return route.fulfill({json:{providers:category && reviewedProfile?.approvalStatus==="approved" ? [{...reviewedProfile,categories:[category]}] : []}});
       }
       if (path === "/api/service-requests/mine") {
-        return route.fulfill({json:{requests:request ? [{...request,hasMatchingProvider:approved,quotes:quote ? [quote] : [],review}] : []}});
+        const target = new URL(route.request().url()).searchParams.get("requestId");
+        // A completed request can fall outside the latest 50 results.
+        const visible = request && (request.status !== "done" || target === id);
+        return route.fulfill({json:{requests:visible ? [{...request,hasMatchingProvider:approved,quotes:quote ? [quote] : [],review}] : []}});
       }
       if (path === "/api/service-requests" && method === "POST") {
         assert.equal(body().category,"cctv_alarms");
@@ -173,6 +176,7 @@ async function checkServiceJourney(browser, options) {
     const assignments = page.getByRole("region",{name:"Assigned work"});
     await jobs.getByText("Send a price and describe what the quote covers.",{exact:true}).waitFor();
     await jobs.getByText(/Peshawar · Hayatabad/).waitFor();
+    assert.equal(await jobs.getByText("Private fixture address",{exact:true}).count(),0);
     const bell = page.getByRole("button",{name:/Service notifications/});
     const notice = page.getByRole("region",{name:"Service notifications"});
     await bell.click();
@@ -203,8 +207,11 @@ async function checkServiceJourney(browser, options) {
     await page.goto(origin+"/service-requests");
     await page.getByText(/Compare prices and messages/).waitFor();
     await bell.click();
-    await notice.getByRole("link",{name:/New quote received/}).waitFor();
+    await notice.getByRole("link",{name:/New quote received/}).click();
+    await page.waitForURL(url=>url.searchParams.get("requestId")===id && url.hash==="#service-request-"+id);
+    await page.waitForFunction(id=>document.activeElement?.id==="service-request-"+id,id);
     await fits();
+    await bell.click();
     await notice.getByRole("link",{name:/Provider updated a quote.*Unread/}).click();
     await page.waitForURL(url=>url.searchParams.get("requestId")===id && url.hash==="#service-request-"+id);
     await page.waitForFunction(id=>document.activeElement?.id==="service-request-"+id,id);
@@ -234,7 +241,7 @@ async function checkServiceJourney(browser, options) {
     await page.goto(origin+"/providers");
     await bell.click();
     await notice.getByRole("link",{name:/Job completed.*Unread/}).click();
-    await page.waitForURL(url=>url.pathname==="/service-requests" && url.hash==="#service-request-"+id);
+    await page.waitForURL(url=>url.pathname==="/service-requests" && url.searchParams.get("requestId")===id && url.hash==="#service-request-"+id);
     await page.waitForFunction(id=>document.activeElement?.id==="service-request-"+id,id);
     await page.getByText("Leave a review for your provider.",{exact:true}).waitFor();
     await page.getByText("Leave a review",{exact:true}).click();

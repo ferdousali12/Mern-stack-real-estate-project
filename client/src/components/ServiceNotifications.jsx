@@ -6,6 +6,7 @@ import { serviceRequestJson } from "../utils/serviceRequests.js";
 const endpoint = "/api/service-requests/notifications";
 
 function notificationTarget(item) {
+  const customerRequest = `/service-requests?requestId=${item.requestId}#service-request-${item.requestId}`;
   switch (item.kind) {
     case "request":
       return { title: "Matching service request", to: "/provider/jobs" };
@@ -17,12 +18,12 @@ function notificationTarget(item) {
     case "quote-withdrawn":
       return {
         title: item.kind === "quote-updated" ? "Provider updated a quote" : "Provider withdrew a quote",
-        to: `/service-requests?requestId=${item.requestId}#service-request-${item.requestId}`,
+        to: customerRequest,
       };
     case "job-completed":
-      return { title: "Job completed", to: `/service-requests#service-request-${item.requestId}` };
+      return { title: "Job completed", to: customerRequest };
     default:
-      return { title: "New quote received", to: "/service-requests" };
+      return { title: "New quote received", to: customerRequest };
   }
 }
 
