@@ -273,6 +273,7 @@ async function checkTenancyJourney(browser, options) {
   const tenant = {...user,_id:"000000000000000000000007",username:"Tenant",role:"buyer"};
   let account = landlord;
   let tenancy;
+  let creates = 0;
   let uploads = 0;
   try {
     await page.route("**/api/**", async route => {
@@ -283,7 +284,13 @@ async function checkTenancyJourney(browser, options) {
       if (path === "/api/tenancy/owned") return route.fulfill({json:{tenancies:tenancy && account===landlord ? [tenancy] : []}});
       if (path === "/api/tenancy/mine") return route.fulfill({json:{tenancies:tenancy && account===tenant ? [tenancy] : []}});
       if (path === "/api/tenancy" && method === "POST") {
-        tenancy = {...route.request().postDataJSON(),_id:id,listingRef:home,ownerRef:landlord,tenantRef:tenant,status:"active",documents:[],nextRentDue:"2027-01-05",updatedAt:"2026-12-19T00:00:00.000Z"};
+        const body = route.request().postDataJSON();
+        assert.equal(body.listingId,id);
+        assert.equal(body.tenantEmail,"tenant@example.test");
+        assert.equal(body.rentAmount,"1100");
+        assert.equal(body.dueDay,"5");
+        if (++creates === 1) return route.fulfill({status:503,json:{message:"Tenancy setup temporarily unavailable"}});
+        tenancy = {...body,_id:id,listingRef:home,ownerRef:landlord,tenantRef:tenant,status:"active",documents:[],nextRentDue:"2027-01-05",updatedAt:"2026-12-19T00:00:00.000Z"};
         return route.fulfill({status:201,json:tenancy});
       }
       if (path === tenancyPath && [landlord,tenant].includes(account)) {
@@ -303,13 +310,13 @@ async function checkTenancyJourney(browser, options) {
         return route.fulfill({status:201,json:tenancy.documents[0]});
       }
       if (path === documentPath && method === "GET" && account===tenant) {
-        return route.fulfill({contentType:"application/pdf",headers:{"Content-Disposition":"attachment; filename=lease.pdf"},body:bytes});
+        return route.fulfill({contentType:"application/pdf",headers:{"Content-Disposition":"attachment; filename=lease.pdf","Cache-Control":"private, no-store"},body:bytes});
       }
       if (path === documentPath && method === "DELETE" && account===landlord) {
         tenancy.documents = tenancy.documents.filter(item=>item._id!==documentId);
         return route.fulfill({json:{success:true}});
       }
-      if (path.startsWith(tenancyPath)) return route.fulfill({status:404,json:{message:"Tenancy not found"}});
+      if (path.startsWith(tenancyPath)) return route.fulfill({status:404,headers:{"Cache-Control":"private, no-store"},json:{message:"Tenancy not found"}});
       return route.fulfill({json:{rates:{USD:1}}});
     });
     const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -320,9 +327,20 @@ async function checkTenancyJourney(browser, options) {
     await page.getByLabel("Tenant account email",{exact:false}).fill("tenant@example.test");
     await page.getByLabel("Monthly rent",{exact:true}).fill("1100");
     await page.getByLabel("Start date",{exact:true}).fill("2026-12-19");
+    await page.getByLabel("Monthly due day",{exact:true}).fill("5");
     await fits();
-    await page.getByRole("button",{name:"Create tenancy",exact:true}).press("Enter");
+    const create = page.getByRole("button",{name:"Create tenancy",exact:true});
+    await create.press("Enter");
+    await page.getByRole("alert").filter({hasText:"Tenancy setup temporarily unavailable"}).waitFor();
+    assert.equal(await page.getByLabel("Rental property").inputValue(),id);
+    assert.equal(await page.getByLabel("Tenant account email",{exact:false}).inputValue(),"tenant@example.test");
+    assert.equal(await page.getByLabel("Monthly rent",{exact:true}).inputValue(),"1100");
+    assert.equal(await page.getByLabel("Start date",{exact:true}).inputValue(),"2026-12-19");
+    assert.equal(await page.getByLabel("Monthly due day",{exact:true}).inputValue(),"5");
+    await create.press("Enter");
     await page.getByText(/Tenancy created/).waitFor();
+    await page.getByText("Day 5 of each month",{exact:true}).waitFor();
+    await page.getByText("Jan 5, 2027",{exact:true}).waitFor();
     await page.getByRole("link",{name:"Share a document",exact:true}).click();
     await page.waitForURL(url=>url.hash==="#share-document");
     const docs = page.getByRole("region",{name:"Shared documents"});
@@ -337,6 +355,8 @@ async function checkTenancyJourney(browser, options) {
     assert.equal(await file.evaluate(input => input.files[0]?.name),"lease.pdf");
     await share.press("Enter");
     await docs.getByRole("link",{name:"Download Signed lease",exact:true}).waitFor();
+    assert.equal(await title.inputValue(),"");
+    assert.equal(await file.evaluate(input => input.files.length),0);
     await page.getByRole("button",{name:"Edit tenancy",exact:true}).press("Enter");
     await page.getByLabel("Tenancy status",{exact:true}).selectOption("ended");
     await page.getByRole("button",{name:"Save tenancy",exact:true}).press("Enter");
@@ -356,6 +376,11 @@ async function checkTenancyJourney(browser, options) {
     const downloadRequest = page.waitForRequest(request => request.url() === origin+documentPath && request.method() === "GET");
     await docs.getByRole("link",{name:"Download Signed lease",exact:true}).click();
     await downloadRequest;
+    const fetchDocument = () => page.evaluate(async (url) => {
+      const response = await fetch(url);
+      return {status:response.status,cache:response.headers.get("Cache-Control"),content:await response.text()};
+    }, documentPath);
+    assert.deepEqual(await fetchDocument(),{status:200,cache:"private, no-store",content:bytes.toString()});
     if (download) assert.equal((await download).suggestedFilename(),"lease.pdf");
     await fits();
 
@@ -363,6 +388,10 @@ async function checkTenancyJourney(browser, options) {
     await page.goto(origin+"/tenancies/"+id);
     await page.getByRole("alert").filter({hasText:"Tenancy not found"}).waitFor();
     assert.equal(await docs.count(),0);
+    const denied = await fetchDocument();
+    assert.equal(denied.status,404);
+    assert.equal(denied.cache,"private, no-store");
+    assert.doesNotMatch(denied.content,/%PDF|Signed lease/);
 
     account = landlord;
     await page.goto(origin+"/tenancies/"+id);

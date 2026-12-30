@@ -188,7 +188,8 @@ function TenancyDocuments({ tenancy, canManage, onChanged }) {
 
   const share = async (event) => {
     event.preventDefault();
-    const body = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const body = new FormData(form);
     if (body.get("document")?.size > maxDocumentBytes) {
       setError("Choose a PDF, PNG, or JPG file that is 5 MB or smaller.");
       return;
@@ -199,6 +200,7 @@ function TenancyDocuments({ tenancy, canManage, onChanged }) {
       const response = await fetch(endpoint, { method: "POST", body });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "Could not share the document");
+      form.reset();
       onChanged("Document shared.");
     } catch (err) {
       setError(friendlyErrorMessage(err));
