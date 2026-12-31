@@ -28,4 +28,12 @@ Run this checklist on a staging build with separate data and test accounts. Reco
 
 ## Latest local evidence
 
-See the [13 December 2026 verification record](v1-release-verification.md) for local results and pending staging checks. Use the checklist above for the staging sign-off.
+### 31 December 2026 · `38fa2f9`
+
+- Client lint and production build passed on Windows with Node 25.3.0. Lint reported three React `set-state-in-effect` warnings in Company and Admin.
+- All 257 API smoke checks passed against an isolated database on local MongoDB 8.3. A supplemental check confirmed the landlord and tenant received the exact uploaded file as a private attachment. An unrelated account received HTTP 404 and a guest received HTTP 401.
+- Desktop Chromium, Pixel 7 Chromium emulation, and iPhone 15 WebKit emulation passed rental inquiry submission and agency assignment, quote and completion notification links, and tenancy document sharing, download, and access feedback. These runs used fixture API responses against the local production build.
+- Chromium ran on Playwright 1.66.1. The bundled WebKit failed to launch on Windows, so the iPhone checks used Playwright 1.58.2 with WebKit 26.0. That run logged notification fetch errors during the broader fixture suite and passed all notification assertions.
+- The isolated API verified the password-reset SMTP failure path and used the USD-only exchange-rate fallback. Live provider delivery and staging sign-off are pending.
+
+See the [13 December 2026 verification record](v1-release-verification.md) for earlier coverage.
