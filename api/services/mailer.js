@@ -59,7 +59,7 @@ export const sendPasswordResetEmail = async ({ to, url, expiresInMinutes }) => {
   try {
     await getTransporter().sendMail({
       from: process.env.SMTP_FROM || process.env.SMTP_USER,
-      to,
+      to: { address: to },
       subject: `Reset your ${APP_NAME} password`,
       text: [
         `We received a password reset request for your ${APP_NAME} account.`,

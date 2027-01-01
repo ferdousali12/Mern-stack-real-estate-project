@@ -8,6 +8,7 @@ import {
   getMe,
 } from "../controllers/auth.controller.js";
 import { verifyUser } from "../middleware/auth.middleware.js";
+import { privateAccountResponse, sameOriginAccountWrite } from "../middleware/accountRequest.middleware.js";
 import { createRateLimit } from "../middleware/rateLimit.middleware.js";
 
 const router = express.Router();
@@ -18,10 +19,7 @@ const redeemResetLimit = createRateLimit({ scope: "redeem-password-reset", windo
 const signupLimit = createRateLimit({ scope: "signup", windowMs: resetWindowMs, max: 20 });
 const signinLimit = createRateLimit({ scope: "signin", windowMs: resetWindowMs, max: 30 });
 
-router.use((req, res, next) => {
-  res.set("Cache-Control", "private, no-store");
-  next();
-});
+router.use(privateAccountResponse, sameOriginAccountWrite);
 
 router.post("/signup", signupLimit, signup);
 router.post("/signin", signinLimit, signin);

@@ -14,7 +14,7 @@ Run this checklist on a staging build with separate data and test accounts. Reco
 - [ ] Buyer signs up, signs in and out, uses the approved recovery flow, edits a profile, saves a property, and reopens or removes a saved search.
 - [ ] Owner, agent, and company owner reach the correct forms, upload supported photos, submit a listing, and manage its status. A company owner can reach create, edit, and inbox through normal navigation.
 - [ ] An admin approves and rejects a listing, reviews a company and provider, and moderates a report. The affected users see the result.
-- [ ] An agency manager invites a teammate, receives an inquiry, and assigns it. An ordinary team member and a second agency encounter their intended access limits.
+- [ ] An agency manager shares a private invitation link, the invited teammate opens it and joins, and the manager assigns an inquiry. The invited email alone gives no agency access. An ordinary team member and a second agency encounter their intended access limits.
 - [ ] A customer opens a service request. An eligible provider submits a quote. The customer accepts one quote, follows completion, and adds a review. Two simultaneous acceptance attempts still produce a single assignment.
 - [ ] A landlord sets up a tenancy. The tenant sees their record and approved documents. An unrelated account cannot access the record or download its documents. Ending a tenancy updates the participant views correctly.
 - [ ] Repeat key flows on desktop and mobile. Check keyboard navigation, inline validation, and loading, empty, and failure states.

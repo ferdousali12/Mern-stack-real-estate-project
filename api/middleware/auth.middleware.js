@@ -23,8 +23,14 @@ export const verifyUser = async (req, res, next) => {
     return next(errorHandler(401, "You must be signed in"));
   }
 
+  let decoded;
   try {
-    const decoded = readSession(token);
+    decoded = readSession(token);
+  } catch {
+    return next(errorHandler(401, "Your session is invalid or has expired"));
+  }
+
+  try {
     const user = await getSessionUser(token, decoded);
 
     if (!user) {
@@ -39,7 +45,7 @@ export const verifyUser = async (req, res, next) => {
     req.authUser = user;
     next();
   } catch (err) {
-    next(errorHandler(401, "Your session is invalid or has expired"));
+    next(err);
   }
 };
 

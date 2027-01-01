@@ -7,9 +7,11 @@ import {
   getSavedSearches,
 } from "../controllers/savedSearch.controller.js";
 import { verifyUser } from "../middleware/auth.middleware.js";
+import { privateAccountResponse, sameOriginAccountWrite } from "../middleware/accountRequest.middleware.js";
 
 const router = express.Router();
 
+router.use(privateAccountResponse, sameOriginAccountWrite);
 router.get("/favorites", verifyUser, getFavorites);
 router.get("/saved-searches", verifyUser, getSavedSearches);
 router.post("/saved-searches", verifyUser, addSavedSearch);

@@ -101,6 +101,7 @@ export const Header = () => {
   const [accountOpen, setAccountOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
   const [unreadInquiries, setUnreadInquiries] = useState(0);
   const prefsRef = useRef(null);
   const mobileMenuRef = useRef(null);
@@ -193,18 +194,19 @@ export const Header = () => {
   };
 
   const handleSignOut = async () => {
+    setSignOutFailed(false);
     try {
       setSigningOut(true);
-      await fetch("/api/auth/signout", {
+      const response = await fetch("/api/auth/signout", {
         method: "POST",
         credentials: "include",
       });
+      if (!response.ok) throw new Error("Sign out failed");
       setUser(null);
       closeMenus();
       navigate("/");
     } catch {
-      setUser(null);
-      navigate("/");
+      setSignOutFailed(true);
     } finally {
       setSigningOut(false);
     }
@@ -444,6 +446,11 @@ export const Header = () => {
                           ? "Signing out…"
                           : STRINGS.common.signOut}
                       </button>
+                      {signOutFailed && (
+                        <p role="alert" className="px-3 py-2 text-sm text-red-600">
+                          Couldn’t sign out. Try again.
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}

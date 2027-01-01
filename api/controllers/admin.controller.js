@@ -1,5 +1,6 @@
 import User from "../model/user.model.js";
 import { errorHandler } from "../error.js";
+import { revokeAccountSessions } from "../utils/sessions.js";
 
 const allowedRoles = [
   "admin",
@@ -53,11 +54,11 @@ export const updateUserStatus = async (req, res, next) => {
       return next(errorHandler(400, "Invalid status"));
     }
 
-    const user = await User.findByIdAndUpdate(
-      req.params.userId,
-      { $set: { status } },
-      { new: true },
-    ).select(adminUserFields);
+    const user = await User.findOneAndUpdate(
+      { _id: req.params.userId, status: { $ne: status } },
+      { $set: { status }, ...revokeAccountSessions() },
+      { returnDocument: "after" },
+    ).select(adminUserFields) || await User.findById(req.params.userId).select(adminUserFields);
 
     if (!user) {
       return next(errorHandler(404, "User not found"));

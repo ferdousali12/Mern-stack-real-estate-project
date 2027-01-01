@@ -2,6 +2,7 @@ import { isValidObjectId } from "mongoose";
 import Report from "../model/report.model.js";
 import Listing from "../model/listing.model.js";
 import User from "../model/user.model.js";
+import { revokeAccountSessions } from "../utils/sessions.js";
 import { errorHandler } from "../error.js";
 
 const REASONS = ["spam", "wrong-info", "unavailable", "safety", "other"];
@@ -122,8 +123,8 @@ export const updateReport = async (req, res, next) => {
       report.status = "resolved";
     } else if (action === "ban" && report.listingRef?.userRef) {
       await User.updateOne(
-        { _id: report.listingRef.userRef },
-        { $set: { status: "disabled" } },
+        { _id: report.listingRef.userRef, status: { $ne: "disabled" } },
+        { $set: { status: "disabled" }, ...revokeAccountSessions() },
       );
       report.status = "resolved";
     } else if (action === "dismiss") {

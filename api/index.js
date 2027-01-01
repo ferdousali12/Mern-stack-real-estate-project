@@ -97,6 +97,8 @@ async function start() {
     await applyListingStatusDefaults();
     await applyRoleProfileDefaults();
     await applyReportStatusDefaults();
+    stage = "account indexes";
+    await User.init();
     stage = "HTTP listener";
     const server = app.listen(config.port, (error) => {
       if (error) return;

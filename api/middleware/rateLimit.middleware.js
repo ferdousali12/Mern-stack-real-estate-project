@@ -4,7 +4,7 @@ const prune = (entries, cutoff) => {
   while (entries.length > 0 && entries[0] < cutoff) entries.shift();
 };
 
-// Small in-memory fixed-window limiter. Good enough for a single API process;
+// Small in-memory sliding-window limiter. Good enough for a single API process;
 // swap for a shared store (Redis) when running multiple instances.
 export const createRateLimit = ({
   scope = "default",
@@ -44,7 +44,7 @@ export const createRateLimit = ({
       }
     }
 
-    next();
+    return next();
   };
 };
 

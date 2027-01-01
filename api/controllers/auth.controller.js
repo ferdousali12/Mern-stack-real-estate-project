@@ -1,35 +1,28 @@
 import User from "../model/user.model.js";
 import bcrypt from "bcryptjs";
 import RevokedSession from "../model/revokedSession.model.js";
-import { cookieOptions, issueSession, readSession, sessionKey, validNewPassword, newPasswordMessage } from "../utils/sessions.js";
+import {
+  activeSessionFilter, cookieOptions, issueSession, newPasswordMessage, readSession,
+  revokeAccountSessions, sessionKey, validNewPassword,
+} from "../utils/sessions.js";
 import { createHash, randomBytes } from "node:crypto";
 import { errorHandler } from "../error.js";
-import { acceptPendingInvites } from "../utils/companyInvites.js";
+import { accountResponse, isAccountEmail, normalizeAccountEmail } from "../utils/account.js";
 import { getPasswordResetUrl, sendPasswordResetEmail } from "../services/mailer.js";
 
 const dummyPasswordHash = bcrypt.hash("unused-account-password", 10);
 
-const toPublicUser = (user) => {
-  const publicUser = user.toObject();
-  delete publicUser.password;
-  delete publicUser.sessionVersion;
-  publicUser.role = publicUser.role || "buyer";
-  return publicUser;
-};
-
 export const signup = async (req, res, next) => {
   const username =
-    typeof req.body?.username === "string" ? req.body?.username.trim() : "";
-  const email =
-    typeof req.body?.email === "string"
-      ? req.body?.email.trim().toLowerCase()
-      : "";
+    typeof req.body?.username === "string" ? req.body.username.trim() : "";
+  const email = normalizeAccountEmail(req.body?.email);
   const { password } = req.body ?? {};
   const role = req.body?.role ?? "buyer";
 
   if (!username || !email || !password) {
     return next(errorHandler(400, "Username, email, and password are required"));
   }
+  if (!isAccountEmail(email)) return next(errorHandler(400, "Enter a valid email address"));
 
   if (!["buyer", "owner", "agent", "company", "provider"].includes(role)) {
     return next(
@@ -56,20 +49,14 @@ export const signup = async (req, res, next) => {
 
     await newUser.save();
 
-    // A pending company invite wins over the role picked on the form.
-    await acceptPendingInvites(newUser);
-
-    issueSession(res, newUser).status(201).json(toPublicUser(newUser));
+    issueSession(res, newUser).status(201).json(accountResponse(newUser));
   } catch (err) {
     next(err);
   }
 };
 
 export const signin = async (req, res, next) => {
-  const email =
-    typeof req.body?.email === "string"
-      ? req.body?.email.trim().toLowerCase()
-      : "";
+  const email = normalizeAccountEmail(req.body?.email);
   const { password } = req.body ?? {};
   const remember = req.body?.remember === true;
 
@@ -78,7 +65,7 @@ export const signin = async (req, res, next) => {
   }
 
   try {
-    const validUser = await User.findOne({ email }).select("+sessionVersion");
+    const validUser = await User.findOne({ email }).select("+password +sessionVersion");
 
     const validPassword = await bcrypt.compare(password, validUser?.password || await dummyPasswordHash);
     if (!validUser || !validPassword) return next(errorHandler(401, "Wrong credentials"));
@@ -86,10 +73,7 @@ export const signin = async (req, res, next) => {
       return next(errorHandler(403, "Your account has been disabled"));
     }
 
-    // Join any company that invited this email before issuing the session.
-    await acceptPendingInvites(validUser);
-
-    issueSession(res, validUser, remember).status(200).json(toPublicUser(validUser));
+    issueSession(res, validUser, remember).status(200).json(accountResponse(validUser));
   } catch (err) {
     next(err);
   }
@@ -98,7 +82,6 @@ export const signin = async (req, res, next) => {
 const RESET_MINUTES = 30;
 const RESET_LIFETIME_MS = RESET_MINUTES * 60 * 1000;
 const RESET_COOLDOWN_MS = 60 * 1000;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RESET_REQUEST_MESSAGE =
   "If an active account matches that email, you’ll receive a password reset link.";
 const INVALID_RESET_MESSAGE = "This reset link is invalid or has expired. Request a new link.";
@@ -106,9 +89,8 @@ const INVALID_RESET_MESSAGE = "This reset link is invalid or has expired. Reques
 const hashResetToken = (token) => createHash("sha256").update(token).digest("hex");
 
 export const forgotPassword = async (req, res, next) => {
-  const email =
-    typeof req.body?.email === "string" ? req.body?.email.trim().toLowerCase() : "";
-  if (email.length > 254 || !EMAIL_PATTERN.test(email)) {
+  const email = normalizeAccountEmail(req.body?.email);
+  if (!isAccountEmail(email)) {
     return next(errorHandler(400, "Enter a valid email address"));
   }
 
@@ -183,8 +165,7 @@ export const resetPassword = async (req, res, next) => {
     const hashedPassword = await bcrypt.hash(password, 10);
     const result = await User.updateOne(resetFilter(), {
       $set: { password: hashedPassword },
-      $unset: { passwordResetHash: 1, passwordResetExpiresAt: 1 },
-      $inc: { sessionVersion: 1 },
+      ...revokeAccountSessions(),
     });
     if (!result.matchedCount) {
       return next(errorHandler(400, INVALID_RESET_MESSAGE));
@@ -224,17 +205,13 @@ export const signout = async (req, res, next) => {
 
 export const getMe = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user.id).select("-password");
+    const user = await User.findOne(activeSessionFilter(req.authUser));
 
     if (!user) {
-      return next(errorHandler(404, "User not found"));
+      return next(errorHandler(401, "Your session is invalid or has expired"));
     }
 
-    if (user.status === "disabled") {
-      return next(errorHandler(403, "Your account has been disabled"));
-    }
-
-    res.status(200).json(toPublicUser(user));
+    res.status(200).json(accountResponse(user));
   } catch (err) {
     next(err);
   }

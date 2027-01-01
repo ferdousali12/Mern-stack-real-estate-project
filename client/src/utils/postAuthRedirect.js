@@ -15,7 +15,8 @@ export const getRoleHome = (role) => ROLE_HOME[role] || "/dashboard";
 /** Only allow same-site paths, never protocol-relative or absolute URLs. */
 export const safeInternalPath = (value) => {
   if (typeof value !== "string") return null;
-  if (!value.startsWith("/") || value.startsWith("//")) return null;
+  // Browsers normalize backslashes and strip tabs and line breaks in URLs.
+  if (!value.startsWith("/") || value.startsWith("//") || /[\\\t\r\n]/.test(value)) return null;
   return value;
 };
 

@@ -4,7 +4,7 @@ The Express API is mounted under `/api`. This guide documents the current endpoi
 
 ## Authentication and errors
 
-Sign-up and sign-in issue the HTTP-only `access_token` cookie. Send that cookie on protected routes. `GET /api/auth/me` restores the signed-in session, and sign-out clears it. Admin access is provisioned separately.
+Sign-up and sign-in issue the HTTP-only `access_token` cookie. Send that cookie on protected routes. `GET /api/auth/me` restores the signed-in session, and sign-out revokes that session and clears its cookie. Browser account changes use the same origin as the app. Admin access is provisioned separately.
 
 For handled errors, responses use fields such as `success`, `statusCode`, and `message`. A protected request can return `401` for an invalid session, `403` for a disallowed role or action, or `404` for a missing or inaccessible record, depending on the route.
 
@@ -15,7 +15,7 @@ For handled errors, responses use fields such as `success`, `statusCode`, and `m
 | `POST /api/auth/signup`, `POST /api/auth/signin`, `POST /api/auth/signout`, `GET /api/auth/me` | Account sessions and account creation. |
 | `POST /api/auth/forgot-password` | Accepts `email`. Returns the same `202` acknowledgment for valid addresses regardless of account status. Requires configured reset mail. |
 | `POST /api/auth/reset-password` | Accepts the emailed `token` and a new `password`. Returns `200` after consuming the token and ending earlier sessions. Invalid, expired, or used links return `400`. |
-| `PUT /api/user/:userId/update`, `GET /api/user/favorites` | Update one's profile and read favorites. |
+| `PUT /api/user/:userId/update`, `GET /api/user/favorites` | Update one's profile and read favorites. Changing email or password requires the current password and revokes earlier sessions and reset links. Password confirmations are limited to ten per account per 15 minutes per API process. |
 | `GET /api/user/saved-searches`, `POST /api/user/saved-searches`, `DELETE /api/user/saved-searches/:id` | Manage the account's own saved searches. Creation takes `label` and a Home search path in `query`, such as `/?type=rent&beds=2`. Each account can keep up to 20 searches. |
 | `GET /api/listing/get`, `GET /api/listing/:id`, `GET /api/listing/:id/public` | Search properties and read a listing subject to visibility. The public detail route includes public poster fields. |
 | `POST /api/listing/:id/reveal-phone`, `POST /api/listing/:id/favorite` | Reveal the public contact phone or toggle a signed-in user's favorite. |
@@ -27,9 +27,9 @@ For handled errors, responses use fields such as `success`, `statusCode`, and `m
 | `GET /api/company`, `GET /api/company/:id` | Browse approved companies. The detail handler accepts a public slug. |
 | `GET/POST/PATCH /api/company/me`, `GET /api/company/me/listings`, `GET /api/company/me/stats` | Signed-in agency workspace, listings, and stats. |
 | `POST /api/company/me/members`, `GET /api/company/me/invites`, `DELETE /api/company/me/invites/:id`, `PATCH/DELETE /api/company/me/members/:userId` | Manage agency invitations and members. |
-| `POST /api/company/join`, `POST /api/company/accept-invites` | Accept an invitation. |
+| `POST /api/company/join`, `POST /api/company/accept-invites` | Accept an invitation with its private `token` and the signed-in account for the invited email. The compatibility endpoint returns zero accepted invitations if called without a token. |
 | `POST /api/report` | Submit a listing report. |
-| `GET /api/admin/users`, `PATCH /api/admin/users/:userId/role`, `PATCH /api/admin/users/:userId/status` | Search and moderate user accounts as an admin. |
+| `GET /api/admin/users`, `PATCH /api/admin/users/:userId/role`, `PATCH /api/admin/users/:userId/status` | Search and moderate user accounts as an admin. Disabling or re-enabling an account revokes its prior sessions and pending password reset links. |
 | `GET /api/admin/companies`, `PATCH /api/admin/companies/:id/approval` | Review company profiles as an admin. |
 | `GET /api/admin/reports`, `PATCH /api/admin/reports/:id` | Review the admin report queue and record moderation actions. |
 | `GET /api/dashboard/summary` | Read the signed-in account's dashboard information. |

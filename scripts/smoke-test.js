@@ -134,7 +134,7 @@ const request = async (route, { method = "GET", body, cookie, headers: extraHead
     data = null;
   }
 
-  return { status: res.status, data, cookie: nextCookie };
+  return { status: res.status, data, cookie: nextCookie, headers: res.headers };
 };
 
 const listingPayload = (overrides) => ({
@@ -664,6 +664,28 @@ const run = async () => {
 
   // 3. Session lifecycle.
   const oldCookie = ownerCookie;
+  const foreignSignOut = await request("/api/auth/signout", {
+    method: "POST", cookie: oldCookie, headers: { Origin: "https://unrelated.example.test" },
+  });
+  expect("a browser sign-out from another origin is denied without clearing the session",
+    foreignSignOut.status === 403 && !foreignSignOut.headers.has("set-cookie") &&
+    (await request("/api/auth/me", { cookie: oldCookie })).status === 200);
+
+  const malformedSignin = await request("/api/auth/signin", {
+    method: "POST", body: { email: { address: ownerUser.email }, password },
+  });
+  expect("sign-in requires a scalar email before querying MongoDB", malformedSignin.status === 400);
+
+  const addressList = `first_${suffix}@example.com,second_${suffix}@example.com`;
+  const invalidSignup = await request("/api/auth/signup", {
+    method: "POST", body: { username: `smoke_invalid_mail_${suffix}`, email: addressList, password },
+  });
+  const invalidRecovery = await request("/api/auth/forgot-password", {
+    method: "POST", body: { email: addressList },
+  });
+  expect("account creation and recovery require a single email address",
+    invalidSignup.status === 400 && invalidRecovery.status === 400);
+
   const parallelOwnerSession = await request("/api/auth/signin", {
     method: "POST", body: { email: ownerUser.email, password },
   });
@@ -699,11 +721,13 @@ const run = async () => {
   res = await request(`/api/user/${ownerId}/update`, {
     method: "PUT",
     cookie: ownerCookie,
-    body: { preferredCurrency: "AED" },
+    body: { preferredCurrency: "AED", role: "buyer", status: "disabled" },
   });
   expect(
-    "update preferred currency",
-    res.status === 200 && res.data?.preferredCurrency === "AED",
+    "profile saves preferences and keeps role and status server-controlled",
+    res.status === 200 && res.data?.preferredCurrency === "AED" &&
+      res.data?.role === "admin" && res.data?.status === "active" &&
+      res.headers.get("cache-control") === "private, no-store" && !("password" in res.data),
     `status ${res.status} currency=${res.data?.preferredCurrency}`,
   );
 
@@ -727,6 +751,18 @@ const run = async () => {
   buyerCookie = res.cookie;
   expect("sign up buyer", res.status === 201, `status ${res.status}`);
   const buyerId = res.data?._id;
+
+  const otherProfile = await request(`/api/user/${ownerId}/update`, {
+    method: "PUT", cookie: buyerCookie, body: { preferredCurrency: "USD" },
+  });
+  const missingProfileBody = await request(`/api/user/${buyerId}/update`, {
+    method: "PUT", cookie: buyerCookie,
+  });
+  const malformedProfile = await request(`/api/user/${buyerId}/update`, {
+    method: "PUT", cookie: buyerCookie, body: { email: { address: buyerUser.email } },
+  });
+  expect("profile changes require the owning session and valid field types",
+    otherProfile.status === 403 && missingProfileBody.status === 400 && malformedProfile.status === 400);
 
   res = await request(`/api/admin/users/${buyerId}/role`, {
     method: "PATCH",
@@ -1036,7 +1072,7 @@ const run = async () => {
   });
   const expiredUserCookie = res.cookie;
   expect(
-    "expired invite does not auto-join on signup",
+    "sign-up leaves company membership unchanged",
     res.status === 201 && res.data?.role === "buyer",
     `status ${res.status} role=${res.data?.role}`,
   );
@@ -1059,10 +1095,37 @@ const run = async () => {
   const companyAgentCookie = res.cookie;
   const companyAgentId = res.data?._id;
   expect(
-    "invited agent joins automatically on signup",
-    res.status === 201 && res.data?.role === "agent",
+    "an invited email can sign up without gaining agency access",
+    res.status === 201 && res.data?.role === "buyer",
     `status ${res.status} role=${res.data?.role}`,
   );
+
+  const pendingSignin = await request("/api/auth/signin", {
+    method: "POST", body: { email: companyAgentUser.email, password },
+  });
+  const withoutLink = await request("/api/company/accept-invites", {
+    method: "POST", cookie: pendingSignin.cookie,
+  });
+  const notJoined = await request("/api/company/me", { cookie: pendingSignin.cookie });
+  expect("sign-in and tokenless invitation acceptance cannot grant agency access",
+    pendingSignin.status === 200 && pendingSignin.data?.role === "buyer" &&
+    withoutLink.status === 200 && withoutLink.data?.accepted === 0 &&
+    notJoined.status === 200 && notJoined.data === null);
+
+  const followAgentInvite = (cookie) => request("/api/company/join", {
+    method: "POST", cookie, body: { token: agentInviteToken },
+  });
+  expect("a valid invitation is restricted to the invited account",
+    (await followAgentInvite(expiredUserCookie)).status === 403);
+
+  const joinAttempts = await Promise.all([followAgentInvite(companyAgentCookie), followAgentInvite(companyAgentCookie)]);
+  const invitedAccount = await request("/api/auth/me", { cookie: companyAgentCookie });
+  const joinedCompany = await Company.findById(companyId).select("members").lean();
+  expect("repeated use of a valid invite gives one agency membership",
+    joinAttempts.every((attempt) => attempt.status === 200 && attempt.data?.company?._id === companyId) &&
+    joinAttempts.filter((attempt) => attempt.data?.alreadyJoined).length === 1 &&
+    joinedCompany?.members.filter((member) => String(member.userRef) === companyAgentId).length === 1 &&
+    invitedAccount.data?.role === "agent");
 
   res = await request("/api/company/me", { cookie: companyAgentCookie });
   expect(
@@ -1561,6 +1624,20 @@ const run = async () => {
     res.status === 403,
     `status ${res.status}`,
   );
+
+  const statusPath = `/api/admin/users/${otherCompanyOwnerId}/status`;
+  const reenableAccount = (cookie) => request(statusPath, { method: "PATCH", cookie, body: { status: "active" } });
+  expect("a separate account cannot reverse the suspension", (await reenableAccount(buyerCookie)).status === 403);
+  expect("a suspension revokes the existing session immediately",
+    (await request("/api/auth/me", { cookie: otherCompanyOwnerCookie })).status === 401);
+  const reenabled = await reenableAccount(ownerCookie);
+  const reenabledSession = await request("/api/auth/signin", {
+    method: "POST", body: { email: otherCompanyOwnerUser.email, password },
+  });
+  expect("re-enabling an account requires a fresh sign-in",
+    reenabled.status === 200 && reenabled.data?.status === "active" && reenabledSession.status === 200 &&
+    (await request("/api/auth/me", { cookie: otherCompanyOwnerCookie })).status === 401 &&
+    (await request("/api/auth/me", { cookie: reenabledSession.cookie })).status === 200);
 
   res = await request("/api/auth/signup", { method: "POST", body: providerUser });
   const providerCookie = res.cookie;
@@ -2094,15 +2171,19 @@ const run = async () => {
     `status ${res.status}`,
   );
   const recoveredCookie = res.cookie;
-  const profileUpdate = (body) => request(`/api/user/${buyerId}/update`, {
-    method: "PUT", cookie: recoveredCookie, body,
+  const profileUpdate = (body, cookie = recoveredCookie) => request(`/api/user/${buyerId}/update`, {
+    method: "PUT", cookie, body,
   });
   expect("credential changes require current-password confirmation",
     (await profileUpdate({ password: "new-smoke-password" })).status === 400 &&
     (await profileUpdate({ email: `changed_${suffix}@example.com`, currentPassword: "wrong-password" })).status === 403);
-  const securedProfile = await profileUpdate({ password: "new-smoke-password", currentPassword: replacementPassword });
+  const newProfilePassword = "new-smoke-password";
+  const changePassword = () => profileUpdate({ password: newProfilePassword, currentPassword: replacementPassword });
+  const changes = await Promise.all([changePassword(), changePassword()]);
+  const securedProfile = changes.find((attempt) => attempt.status === 200);
   expect("confirmed password change replaces the current session and revokes the old one",
-    securedProfile.status === 200 && !("sessionVersion" in securedProfile.data) &&
+    securedProfile?.status === 200 && !("sessionVersion" in securedProfile.data) &&
+    changes.some((attempt) => [401, 409].includes(attempt.status)) &&
     (await request("/api/auth/me", { cookie: recoveredCookie })).status === 401 &&
     (await request("/api/auth/me", { cookie: securedProfile.cookie })).status === 200);
 
@@ -2118,8 +2199,9 @@ const run = async () => {
     });
     const known = await requestReset(buyerUser.email);
     const missing = await requestReset(`missing_${suffix}@example.com`);
-    expect("recovery requests give a uniform response", known.status === 202 && missing.status === 202 &&
-      known.data?.message === missing.data?.message);
+    const disabled = await requestReset(secondServiceProvider.email);
+    expect("recovery requests give a uniform response for active, missing, and disabled accounts",
+      [known, missing, disabled].every((attempt) => attempt.status === 202 && attempt.data?.message === known.data?.message));
     let state;
     for (let attempt = 0; attempt < 30; attempt += 1) {
       state = await User.findOne(buyerFilter).select("+passwordResetHash +passwordResetExpiresAt").lean();
@@ -2133,6 +2215,30 @@ const run = async () => {
     expect("immediate recovery retry leaves the existing cooldown in place",
       state?.passwordResetExpiresAt?.getTime() === retried?.passwordResetExpiresAt?.getTime());
   }
+
+  const pendingToken = randomBytes(32).toString("base64url");
+  await User.updateOne(buyerFilter, { $set: {
+    passwordResetHash: createHash("sha256").update(pendingToken).digest("hex"),
+    passwordResetExpiresAt: new Date(Date.now() + 60_000),
+  } });
+  const updatedEmail = `changed_${suffix}@example.com`;
+  const changedProfile = await profileUpdate({ email: updatedEmail, currentPassword: newProfilePassword }, securedProfile?.cookie);
+  const previousReset = await request("/api/auth/reset-password", {
+    method: "POST", body: { token: pendingToken, password: replacementPassword },
+  });
+  expect("changing email revokes the existing reset link and earlier sessions",
+    changedProfile.status === 200 && changedProfile.data?.email === updatedEmail && previousReset.status === 400 &&
+    (await request("/api/auth/me", { cookie: securedProfile?.cookie })).status === 401 &&
+    (await request("/api/auth/me", { cookie: changedProfile.cookie })).status === 200);
+
+  let confirmation;
+  for (let attempt = 0; attempt <= 10; attempt += 1) {
+    confirmation = await profileUpdate({ password: "followup-fixture-password", currentPassword: "wrong-password" }, changedProfile.cookie);
+    if (confirmation.status === 429) break;
+  }
+  expect("profile password confirmations are throttled without blocking preference changes",
+    confirmation?.status === 429 && confirmation.headers.has("retry-after") &&
+    (await profileUpdate({ preferredCurrency: "AED" }, changedProfile.cookie)).status === 200);
 };
 
 const cleanup = async () => {
